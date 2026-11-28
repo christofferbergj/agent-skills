@@ -456,6 +456,8 @@ class PriorityLine(unittest.TestCase):
         for name, write in [("an impossible until", lambda: path.write_text(good.format(until="2026-13-45 99:99"))),
                             ("an impossible said", lambda: path.write_text(
                                 good.replace("2026-11-28 01:00", "2026-02-30 01:00").format(until="2999-01-01 00:00"))),
+                            ("an empty term", lambda: path.write_text(
+                                good.replace("match: Ana", "match: Ana,").format(until="2999-01-01 00:00"))),
                             ("invalid UTF-8", lambda: path.write_bytes(b"- \xff\xfe\n")),
                             ("a directory", path.mkdir)]:
             with self.subTest(name):

@@ -462,7 +462,10 @@ def priority(root: Path, now: datetime | None = None) -> Priority | None:
     found = [PRIORITY_LINE.match(line) for line in text.splitlines() if line.startswith("- ")]
     if len(found) != 1 or not found[0]:
         raise ProjectError(f"{path} holds no one priority line it can read: run `priority set` or `priority clear`")
-    held = Priority(*found[0].groups()[:3], tuple(term.strip() for term in found[0][4].split(",")), found[0][5])
+    terms = tuple(term.strip() for term in found[0][4].split(","))
+    if not all(terms):
+        raise ProjectError(f"{path} holds an empty match term: run `priority set` or `priority clear`")
+    held = Priority(*found[0].groups()[:3], terms, found[0][5])
     try:
         until, _ = datetime.strptime(held.until, STAMP), _said(held)
     except ValueError as error:
@@ -1087,11 +1090,11 @@ def main(argv: list[str]) -> int:
             elif args.action == "done":
                 item = queue_done(lines, args.ident, sys.stdin.read() if args.answer == "-" else args.answer)
                 head = [f"done {item.id}: {item.kind} · {item.name}"]
-            if head:
-                _write(path, "\n".join(lines))
             held = _held(args.dir)
             note = priority_note(lines, held)
             shown = queue_show(queued(lines, _ahead(held, lines), held_since=_said(held)))
+            if head:  # after the response is built, so a failure to build it leaves the file as it was
+                _write(path, "\n".join(lines))
             print("\n".join([*head, shown, *([note] if note else [])]))
             return 0
         if args.command in ("decide", "learn"):
