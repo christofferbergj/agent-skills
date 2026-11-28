@@ -1,14 +1,14 @@
 # project.md
 
-The coordinator's memory for one project, at `~/.local/state/coordinator/<project>/project.md`. Start it with `scripts/project.py <folder> init`, and write decisions, learnings, Workers rows, Queue items, and Listening lines with its `decide`, `learn`, `worker`, `queue`, and `listen` commands. End a phase with `phase`, and start the next one on a parked project with `start`, as [phases](phases.md) says. `--help` shows each command. Its sections:
+The coordinator's memory for one project, at `~/.local/state/coordinator/<project>/project.md`. Start it with `scripts/project.py <folder> init`, and write decisions, learnings, Workers rows, Queue items, and Listening lines with its `decide`, `learn`, `worker`, `queue`, and `listen` commands, and the user's priority with `priority`. End a phase with `phase`, and start the next one on a parked project with `start`, as [phases](phases.md) says. `--help` shows each command. Its sections:
 
 - **Goal**: the current phase's goal, one sentence a stranger could act on, its `Proof:`, and `Follow-ups:`, the scope drift workers found, kept out of the goal. `init`, `phase`, and `start` write it, and you edit it by hand when the plan or its follow-ups change. Record `Delivery: multi-pr` or the one-PR integration branch, original target base, and integrator as [one-PR delivery](one-pr.md#establish-ownership) specifies. Resolve legacy delivery through coordinator step 2, rather than inferring it from PR count. A parked project's Goal reads `Parked <date>: <reason>`, its Delivery line, and its Follow-ups, with no `Proof:`.
 - **Phases**: one line per finished phase, `- <date> · <NN>-<slug>: <result> · phases/<NN>-<slug>.md`, which `phase` adds under Goal.
-- **Queue**: what waits on the user, in step 5's order: a row per real call, stuck run, or Do, with kind `stuck`, `call`, or `do`, an id never reused, and `Next id:` above the table. `queue add` and `queue done` are its only writers; `done` removes the row and adds `<from> asked <name> → <answer>` under Decisions. `queue show` prints the strip and every item. `queue add` starts the section on a project from before the queue. A phase end carries it over.
+- **Queue**: what waits on the user, in step 5's order: a row per real call, stuck run, or Do, with kind `stuck`, `call`, or `do`, an id never reused, and `Next id:` above the table, and a Batch column once a call names one. `queue add`, `queue batch` (a call queued before its batch was known), and `queue done` are its only writers; `done` removes the row and adds `<from> asked <name> → <answer>` under Decisions. `queue show` prints the strip, or one strip for the top item and the rest of its batch, every item, and, while a priority holds, what it moves first here. A card keeps to its top item's priority band, except that a `merge:` batch carries its whole stack, since merging a layer merges each one under it. `queue add` starts the section on a project from before the queue. A phase end carries it over.
 - **Decisions**: `<worker> asked <question> → <answer> · <source>`, the source being "the user: '<their words>'", the plan, standing rule <n>, or what a probe showed.
 - **Workers**: one row per unit or subthread, with the columns below. A new row needs `--state`.
 - **Learnings**: `<worker>: <lesson a sibling worker should know>`.
-- **Listening**: `Heartbeat`, `tick` while the [tick](tick.md) checks the project, or none; `Startup`, a scheduled task id or none; `Reset`, the id of the timer [usage limits](usage-limits.md) keeps, or none; and `Watches`, every watched PR with its owner on one line. `listen` replaces a whole line, so pass the full list.
+- **Listening**: `Priority`, the time of the priority this thread echoed, which `queue show` prints; `Heartbeat`, `tick` while the [tick](tick.md) checks the project, or none; `Startup`, a scheduled task id or none; `Reset`, the id of the timer [usage limits](usage-limits.md) keeps, or none; and `Watches`, every watched PR with its owner on one line. `listen` replaces a whole line, so pass the full list.
 
 ## Workers
 
@@ -20,6 +20,10 @@ The coordinator's memory for one project, at `~/.local/state/coordinator/<projec
 - **Last side effect**: the newest commit, push, or PR event seen, with its time, and for a worker on another machine its thread's `itemCount`.
 
 The tick keeps what it last saw in `tick.json` beside `project.md`, and is its only writer.
+
+## Priority
+
+`priority set` writes the user's priority to `priority.md` in the folder that holds every project folder, so each project's `queue show` and queued units follow it with no message between coordinators. Its one line holds when it was said, to the microsecond, the project that heard it, when it ends (a day later unless `--until` names a date or time), its terms, and the user's words. A term that is only PRs, such as `#41`, `acme/api#41`, `#20–#22`, or a PR URL, matches each PR an item names in any of those forms, and an owner rules out only another owner; any other term matches as written. `priority show` prints it and `priority clear` ends it. A file it can't read is named on standard error, and the queue goes on in its usual order.
 
 ## Phase end
 
