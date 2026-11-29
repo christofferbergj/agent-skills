@@ -3,10 +3,10 @@
 When the user asks where the project stands, answer with one overview and change nothing else: no plan change, message, retry, or `project.md` write.
 
 1. Run `scripts/project.py <folder> status` once. It prints the data below as JSON. It reads `project.md`, the thread of every live worker on this machine, and each open row's PRs and checks. It writes nothing, and names any read that fails on standard error with the CLI's reason.
-2. Lay the overview out by /reply-shape, as text: the headline says where the project stands against its goal; a table holds one row per unit, grouped by state in the order printed, with its worker linked to its thread, its State when that says more than its group, its thread status, each PR with its title, state, draft, and checks, its Issue, and what it waits on; name each unread row; Decisions and Phases go in the fold. Write PR titles and cells as text, escaping each `<`, so raw HTML from a title can't fold or hide the reply.
-3. End on the queue's top item as step 5 says.
+2. Lay the overview out as text, by /reply-shape when it is active: the headline says where the project stands against its goal; a table holds one row per unit, grouped by state in the order printed, with its worker linked to its thread, its State when that says more than its group, its thread status, each PR with its title, state, draft, and checks, its Issue, and what it waits on; name each unread row; Decisions and Phases go in the fold. Write PR titles and cells as text, escaping each `<`, so raw HTML from a title can't fold or hide the reply.
+3. End on the queue's top item as step 5 says. With an empty queue, end on step 5's one-line status. With the queue missing, as in a project from before the queue, or unread, say the queue is unknown and queue nothing.
 
-**Complete when:** the reply shows every group, unit, PR, and unread row the run printed, ends on the queue's top item, and the project folder is unchanged.
+**Complete when:** the reply shows every group, unit, PR, and unread row the run printed, ends on the queue's top item, step 5's empty-queue status, or the unknown-queue line, and the project folder is unchanged.
 
 ## The data
 
