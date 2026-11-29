@@ -57,6 +57,8 @@ export const scheduleParser = object(
     batch_slots: withDefault(array(clock), ["13:00", "17:00"]),
     daily_deltas: withDefault(count, 6),
     slack_wait_minutes: withDefault(count, 30),
+    /** The wait for a message in a conversation the user wrote in during the 2 hours before it. */
+    slack_engaged_wait_minutes: withDefault(count, 120),
     /** Resends of an undelivered batch before the unit fails. */
     retries: withDefault(count, 1),
     /** Failed scans in a row before the unit fails. */

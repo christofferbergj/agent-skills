@@ -38,6 +38,53 @@ test("a DM wakes the thread after 30 unanswered minutes, across two scans, once"
   assert.equal(org.sent().length, 2);
 });
 
+test("an app's DM or mention never waits, so it wakes nothing", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  org.world.slack.messages = [
+    { channel: "D0APP", ts: slackTs("09:20"), from: "U0APP", bot: true },
+    { channel: "C0ENG", ts: slackTs("09:21"), from: "U0APP", bot: true, mentions: ["U0ME"] },
+  ];
+  org.save();
+  org.scan("10:05");
+  assert.deepEqual(org.waiting(), []);
+  assert.equal(org.sent().length, 1);
+});
+
+test("a reply in a DM the user just wrote in waits two hours, so their answer comes first", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  const messages = org.world.slack.messages;
+  messages.push({ channel: "D0ALEX", ts: slackTs("09:10"), from: "U0ME" });
+  org.save();
+  org.scan("09:15"); // reads the user's message, which the next scans remember
+  messages.push({ channel: "D0ALEX", ts: slackTs("09:20"), from: "U0ALEX" });
+  org.save();
+  for (const clock of ["10:05", "11:05"]) org.scan(clock); // past 30 minutes, inside two hours
+  assert.equal(org.sent().length, 1);
+  org.scan("11:20");
+  assert.deepEqual(org.kinds(org.lastSent()), [`slack.waiting slack:D0ALEX:${slackTs("09:20")}`]);
+});
+
+test("a reply in a DM the user just wrote in, answered within two hours, wakes nothing", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  const messages = org.world.slack.messages;
+  messages.push(
+    { channel: "D0ALEX", ts: slackTs("09:10"), from: "U0ME" },
+    { channel: "D0ALEX", ts: slackTs("09:20"), from: "U0ALEX" },
+    { channel: "D0SAM", ts: slackTs("09:20"), from: "U0SAM" }, // a DM the user wasn't in waits 30
+  );
+  org.save();
+  org.scan("10:05");
+  assert.deepEqual(org.kinds(org.lastSent()), [`slack.waiting slack:D0SAM:${slackTs("09:20")}`]);
+  org.deliver();
+  messages.push({ channel: "D0ALEX", ts: slackTs("10:30"), from: "U0ME" });
+  org.save();
+  for (const clock of ["11:05", "11:20", "12:05"]) org.scan(clock);
+  assert.equal(org.sent().length, 2);
+});
+
 test("a reply found in the same scan as the DM wakes nothing", (t) => {
   const org = new Org(t);
   org.startDay();
