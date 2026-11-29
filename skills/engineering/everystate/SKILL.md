@@ -1,6 +1,6 @@
 ---
 name: everystate
-description: "Use to check a TLA+ model with everystate, a model checker that needs no Java: model-check a contract, protocol, or design where several devices, tabs, or writers interleave or a rule says what must eventually happen, also before the code exists; or check a recorded run of the real system against a spec with `everystate conform`. For a chart of the states, use statechart."
+description: "Use to run everystate, a TLA+ model checker that needs no Java: model-check a contract or design where several devices, tabs, or writers interleave or a rule says what must eventually happen, also before the code exists; or check a recorded run of the real system against a spec with `everystate conform`. For a chart of the states, use statechart."
 ---
 
 # Everystate
@@ -19,15 +19,16 @@ npx -y everystate@0.4.2 -config Rung.cfg Spec.tla   # another configuration of t
 npx -y everystate@0.4.2 -json Spec.tla              # the result as one JSON object, the last line of stdout
 ```
 
-| Exit     | Meaning                                                                                              |
-| -------- | ---------------------------------------------------------------------------------------------------- |
-| 0        | Every reachable state was checked, and no rule broke.                                                |
-| 10       | An `ASSUME` is false.                                                                                |
-| 11       | Deadlock: a state has no next step. Set `CHECK_DEADLOCK FALSE` when stopping there is a correct end. |
-| 12       | An `INVARIANT` broke.                                                                                |
-| 13       | A `PROPERTY` broke.                                                                                  |
-| 150, 151 | The spec, or the `.cfg`, does not parse.                                                             |
-| 255      | The checker could not evaluate the spec. The message names the expression.                           |
+| Exit     | Meaning                                                                                                   |
+| -------- | --------------------------------------------------------------------------------------------------------- |
+| 0        | Every reachable state was checked, and no rule broke.                                                     |
+| 10       | An `ASSUME` is false.                                                                                     |
+| 11       | Deadlock: a state has no next step. Set `CHECK_DEADLOCK FALSE` when stopping there is a correct end.      |
+| 12       | An `INVARIANT` broke.                                                                                     |
+| 13       | A `PROPERTY` broke.                                                                                       |
+| 75       | An action leaves a variable without a next value. Name the variable in the action, or in its `UNCHANGED`. |
+| 150, 151 | The spec, or the `.cfg`, does not parse.                                                                  |
+| 255      | The checker could not evaluate the spec. The message names the expression.                                |
 
 The JSON object has `status` and the state counts. On a broken rule it also has `name` and `trace`, the shortest list of `{action, state}` steps that reaches the break.
 
@@ -36,14 +37,14 @@ Two mistakes end in exit 255:
 - A `.cfg` boolean is `TRUE` or `FALSE`. The checker reads `true` as a model value, and the run stops where the spec uses it as a boolean.
 - Comparing values of different types, such as `1 = "done"`, is an error, as in TLC. Give each variable one type in every state.
 
-The checker holds every state in memory, so a few million distinct states is the practical limit. `-workers auto` searches on every core and gives the same result. For a larger model, `-simulate num=10000` checks random behaviours, and a pass then covers only the behaviours it generated. `everystate pcal Spec.tla` translates a PlusCal algorithm in the module.
+The checker holds every state in memory, so a few million distinct states is the practical limit. `-workers auto` searches on every core and gives the same result. For a larger model, `-simulate num=10000` checks random behaviours, and a pass then covers only the behaviours it generated. `npx -y everystate@0.4.2 pcal Spec.tla` translates a PlusCal algorithm in the module.
 
 ## Build a model you can trust
 
 1. **Write the model from the contract.** Take the steps from whatever states the promise: an API contract, a protocol, or the code. Write one variable for each piece of state that a rule is about, and one action for each step that can interleave with another. On each action, write a comment that names the endpoint, message, or function it stands for. One step in the model must be one indivisible step in the system: a read and then a write are two actions, unless a lock or a transaction makes them one. Include the failures: a lost message, a timeout, a retry, a crash. Done when every action names what it stands for.
 2. **Give each assumption its own constant.** An assumption is anything the contract leaves open or the system may not do, such as "the server rejects a stale write" or "a rejected client retries". Write one `.cfg` for each combination worth a question. These configurations are the **ladder**, and each one is a rung. Constants also bound the model: two or three devices and three retries show most design bugs. Done when no action has an assumption fixed inside it.
-3. **State the rules.** Write a type invariant first, because it catches mistakes in the model. Then write each promise as an `INVARIANT` for "never", or as a `PROPERTY` for "eventually", which needs fairness in `Spec`. Keep each rule as the contract states it: a rule that breaks on a rung is a finding about that rung's assumptions.
-4. **Reproduce a known finding first.** When the system has a known bug, or another check has a finding, name the rung on which the model must show it, and run that rung before any other. A model that cannot show what is known to be true is wrong. When nothing is known, say so in the report.
+3. **State the rules.** Write a type invariant first, because it catches mistakes in the model. Then write each promise as an `INVARIANT` for "never", or as a `PROPERTY` for "eventually", which needs fairness in `Spec`. Keep each rule as the contract states it: a rule that breaks on a rung is a finding about that rung's assumptions. Done when the type invariant is in every `.cfg`, every promise is an `INVARIANT` or a `PROPERTY`, and `Spec` has fairness for each `PROPERTY`.
+4. **Reproduce a known finding first.** When the system has a known bug, or another check has a finding, name the rung on which the model must show it, and run that rung before any other. A model that cannot show what is known to be true is wrong. Done when the named rung gives the known finding's exit code and trace, or the report says that nothing was known.
 5. **Keep a control for each promise.** A control is a rung on which the rule must break: exit 12 for an `INVARIANT`, exit 13 for a `PROPERTY`. A rule that has never broken proves nothing. Done when every promise has a control and you have seen its exit code.
 6. **Run every rung.** Retell each trace as a short story in the system's words, and check each of its steps against the contract or the code: either the system can take the step, or the model allows a step that the system cannot take. Done when every rung has an exit code and every trace has that verdict.
 
@@ -68,7 +69,7 @@ npx -y everystate@0.4.2 conform -trace run.jsonl -config Rung.cfg Spec.tla
 
 Exit 20 says that the system and the model differ at that line. Decide against the system which of them is wrong. When a stand-in for the system made the run, such as a mock or a local fake, the line is where the stand-in and the contract differ. Exit 12 says that the real system took a path that breaks the rule on this rung. On a control, that is the finding replayed, and the report's advice to fix the model does not apply. Exit 0 covers the runs you recorded, on the variables you logged. It is a test, not a proof.
 
-To record a run or write a trace, read [the trace format](references/conform.md).
+To record a run, write a trace, or pick a `conform` option such as `-hidden`, read [the trace format and options](references/conform.md).
 
 ## Worked example
 
