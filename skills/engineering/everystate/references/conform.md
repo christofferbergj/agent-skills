@@ -5,7 +5,7 @@
 Write one JSON line for each step of the model, at the place where the step takes effect, with the model's action and variable names. Two places work:
 
 - **In the system.** A small function appends `{action, params, state}` to the file that an environment variable names, and does nothing when the variable is unset. Call it in the code where each step takes effect.
-- **In a client.** A test or a script drives the system and writes one line for each response, with the values that the response shows.
+- **In a client.** A test or a script drives the system and writes one line for each response, with the values that the response shows. A client cannot see a step inside the system, such as a timeout or a lost message, so check its log with `-hidden`.
 
 Write the lines in the order in which the steps happened. With several processes, write through one ordered log, or log each process on its own and check each log with `-hidden`.
 

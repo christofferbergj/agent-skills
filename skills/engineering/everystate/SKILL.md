@@ -30,7 +30,7 @@ npx -y everystate@0.4.2 -json Spec.tla              # the result as one JSON obj
 | 1           | The command line is wrong, such as an option the checker does not know.                                                         |
 | 75, 76, 255 | The checker could not evaluate the spec. The message names what failed, and the code depends on where it failed and on `-json`. |
 
-The JSON object has `status` and the state counts. On a broken rule it also has `name` and `trace`, the shortest list of `{action, state}` steps that reaches the break.
+The JSON object has `status` and the state counts. On a broken rule it also has `trace`, the shortest list of `{action, state}` steps that reaches the break. `name` gives a broken `INVARIANT`. A broken `PROPERTY` has the status `liveness` and can come without `name`, so check one `PROPERTY` in each `.cfg` when you must know which one broke.
 
 Three mistakes end in one of those last three codes:
 
