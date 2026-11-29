@@ -24,13 +24,13 @@ npx -y everystate@0.4.2 -json Spec.tla              # the result as one JSON obj
 | 0           | Every reachable state was checked, and no rule broke.                                                                           |
 | 10          | An `ASSUME` is false.                                                                                                           |
 | 11          | Deadlock: a state has no next step. Set `CHECK_DEADLOCK FALSE` when stopping there is a correct end.                            |
-| 12          | An `INVARIANT` broke.                                                                                                           |
-| 13          | A `PROPERTY` broke.                                                                                                             |
+| 12          | A "never" rule broke: an `INVARIANT`, or a `PROPERTY` of the form `[]P`, which the checker checks as an invariant.              |
+| 13          | Any other `PROPERTY` broke, such as an "eventually" rule.                                                                       |
 | 150, 151    | The spec, or the `.cfg`, does not parse.                                                                                        |
 | 1           | The command line is wrong, such as an option the checker does not know.                                                         |
 | 75, 76, 255 | The checker could not evaluate the spec. The message names what failed, and the code depends on where it failed and on `-json`. |
 
-The JSON object has `status` and the state counts. On a broken rule it also has `trace`, the shortest list of `{action, state}` steps that reaches the break. `name` gives a broken `INVARIANT`. A broken `PROPERTY` has the status `liveness` and can come without `name`, so check one `PROPERTY` in each `.cfg` when you must know which one broke.
+The JSON object has `status` and the state counts. On a broken rule it also has `trace`, the shortest list of `{action, state}` steps that reaches the break. `name` gives a broken "never" rule. A broken "eventually" rule has the status `liveness` and can come without `name`, so check one `PROPERTY` in each `.cfg` when you must know which one broke.
 
 Three mistakes end in one of those last three codes:
 
@@ -46,7 +46,7 @@ The checker holds every state in memory, so a few million distinct states is the
 2. **Give each assumption its own constant.** An assumption is anything the contract leaves open or the system may not do, such as "the server rejects a stale write" or "a rejected client retries". Write one `.cfg` for each combination worth a question. These configurations are the **ladder**, and each one is a rung. Constants also bound the model: two or three devices and three retries show most design bugs. Done when no action has an assumption fixed inside it.
 3. **State the rules.** Write a type invariant first, because it catches mistakes in the model. Then write each promise as an `INVARIANT` for "never", or as a `PROPERTY` for "eventually", which needs fairness in `Spec`. Keep each rule as the contract states it: a rule that breaks on a rung is a finding about that rung's assumptions. Done when the type invariant is in every `.cfg`, every promise is an `INVARIANT` or a `PROPERTY`, and `Spec` has fairness for each `PROPERTY`.
 4. **Reproduce a known finding first.** When the system has a known bug, or another check has a finding, name the rung on which the model must show it, and run that rung before any other. A model that cannot show what is known to be true is wrong. Done when the named rung gives the known finding's exit code and trace, or the report says that nothing was known.
-5. **Keep a control for each promise.** A control is a rung on which the rule must break: exit 12 for an `INVARIANT`, exit 13 for a `PROPERTY`. A rule that has never broken proves nothing. Done when every promise has a control and you have seen its exit code.
+5. **Keep a control for each promise.** A control is a rung on which the rule must break: exit 12 for a "never" rule, exit 13 for an "eventually" rule. A rule that has never broken proves nothing. Done when every promise has a control and you have seen its exit code.
 6. **Run every rung.** Retell each trace as a short story in the system's words, and check each of its steps against the contract or the code: either the system can take the step, or the model allows a step that the system cannot take. Done when every rung has an exit code and every trace has that verdict.
 
 ## Replay on the real system
