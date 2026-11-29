@@ -136,10 +136,9 @@ def _queue_item(row: str, width: int) -> Item:
     return Item(int(cells[0]), *cells[1:5], cells[5] if width > len(QUEUE_HEADER) else "")
 
 
-def _rows(lines: list[str]) -> list[tuple[int, Item]]:
-    """Each open item with the index of its row, in table order; none without a Queue."""
-    table = _table(lines)
-    return [(i, _queue_item(lines[i], table.width)) for i in table.rows] if table else []
+def _rows(lines: list[str], table: Table) -> list[tuple[int, Item]]:
+    """Each open item with the index of its row, in table order."""
+    return [(i, _queue_item(lines[i], table.width)) for i in table.rows]
 
 
 def _since(item: Item) -> datetime:
@@ -153,9 +152,9 @@ def queued(lines: list[str], held: Priority | None = None, now: datetime | None 
     """The open items in the order the user gets them, or None without a Queue. A priority that
     names an item here puts first each item that has waited AGED since it was said, longest-waiting
     first, then the items it takes, then the rest, those two in step 5's order."""
-    if _table(lines) is None:
+    if (table := _table(lines)) is None:
         return None
-    items = sorted((item for _, item in _rows(lines)), key=lambda item: (QUEUE_RANK[item.kind], item.id))
+    items = sorted((item for _, item in _rows(lines, table)), key=lambda item: (QUEUE_RANK[item.kind], item.id))
     if held is None or not any(map(held.takes, items)):  # aging reorders only a queue the priority does
         return items
     old = (now or datetime.now()) - AGED
@@ -164,15 +163,16 @@ def queued(lines: list[str], held: Priority | None = None, now: datetime | None 
     return sorted(banded, key=lambda item: (0, waited(item), _since(item), item.id) if item.band == 0 else (item.band,))
 
 
-def _batch_column(lines: list[str]) -> None:
+def _batch_column(lines: list[str], table: Table) -> Table:
     """Widens a table from before the Batch column, each old row's cell empty, after reading
-    every row, so a table it can't read stays as it is."""
-    rows = _rows(lines)
-    table = _table(lines)
+    every row, so a table it can't read stays as it is, and returns the table as it now is."""
+    rows = _rows(lines, table)
     if table.width == len(QUEUE_HEADER):
         lines[table.head], lines[table.head + 1] = _row(QUEUE_BATCHED), "|" + "---|" * len(QUEUE_BATCHED)
         for i, _ in rows:
             lines[i] = lines[i].rstrip() + "  |"
+        table = replace(table, width=len(QUEUE_BATCHED))
+    return table
 
 
 def _batch_key(key: str) -> str:
@@ -190,14 +190,14 @@ def queue_add(lines: list[str], kind: str, name: str, source: str, now: datetime
     name, source = _line("name", name), _line("from", source)
     if batch:
         _batch_key(batch)
-    if _table(lines) is None:
+    if (table := _table(lines)) is None:
         at = lines.index("## Decisions") if "## Decisions" in lines else len(lines)
         lines[at:at] = ["## Queue", "", f"{COUNTER}1", "", _row(QUEUE_HEADER), "|" + "---|" * len(QUEUE_HEADER), ""]
+        table = _table(lines)
     if batch:
-        _batch_column(lines)
-    table = _table(lines)
+        table = _batch_column(lines, table)
     stored = lines[table.counter][len(COUNTER):].strip()
-    ident = max([int(stored) if stored.isdigit() else 1, *(item.id + 1 for _, item in _rows(lines))])
+    ident = max([int(stored) if stored.isdigit() else 1, *(item.id + 1 for _, item in _rows(lines, table))])
     item = Item(ident, kind, name, source, (now or datetime.now()).strftime("%Y-%m-%d %H:%M"), batch)
     lines.insert(table.last + 1, _queue_row(item.cells(table.width)))
     lines[table.counter] = f"{COUNTER}{ident + 1}"
@@ -208,11 +208,10 @@ def queue_batch(lines: list[str], key: str, idents: list[int]) -> list[Item]:
     """Puts open items in batch key and returns them, each keeping its id, for a call queued
     before its batch was known."""
     _batch_key(key)
-    if _table(lines) is None:
+    if (table := _table(lines)) is None:
         raise ProjectError("project.md has no Queue")
-    _batch_column(lines)
     found = []
-    for i, item in _rows(lines):
+    for i, item in _rows(lines, _batch_column(lines, table)):
         if item.id in idents:
             found.append(replace(item, batch=key))
             lines[i] = _queue_row(found[-1].cells(len(QUEUE_BATCHED)))
@@ -223,9 +222,9 @@ def queue_batch(lines: list[str], key: str, idents: list[int]) -> list[Item]:
 
 def queue_done(lines: list[str], ident: int) -> Item:
     """Removes item `ident` and returns it."""
-    if _table(lines) is None:
+    if (table := _table(lines)) is None:
         raise ProjectError("project.md has no Queue")
-    for i, item in _rows(lines):
+    for i, item in _rows(lines, table):
         if item.id == ident:
             del lines[i]
             return item
