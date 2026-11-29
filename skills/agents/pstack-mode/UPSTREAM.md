@@ -8,9 +8,9 @@
 - Additional supporting sources: `pstack/agents/poteto-agent.md`, `pstack/.cursor-plugin/plugin.json`, `pstack/README.md`, and `pstack/docs/` at the same imported revision. The wrapper and guides inform routing and installation; no Cursor agent registration is required.
 - Tracking policy: upstream `main`, scoped to `pstack/`.
 - Imported from commit: `e5136d82418d2db3165ea1050d17577cd618cc05`.
-- Reviewed through commit: `41e400932eca14f289e7db717a70455256b6d388`.
-- Fidelity checked through: `41e400932eca14f289e7db717a70455256b6d388`.
-- Last upstream review: 2026-11-25.
+- Reviewed through commit: `4d5593ed7f5d978ab643800443aad3d8c131d289`.
+- Fidelity checked through: `4d5593ed7f5d978ab643800443aad3d8c131d289`.
+- Last upstream review: 2026-11-30.
 - License: [MIT, copyright 2026 Lauren Tan](LICENSE). Retain this notice with derived material.
 
 ## Local adaptations to preserve
@@ -71,3 +71,4 @@ Local maintenance on 2026-10-28, by the owner's choice: the rejected-model chain
 Local maintenance on 2026-11-16, by the owner's choice: trivial mechanical edits go to the `swarm workers` model, as upstream's do, through the `fast-code` role, which now follows the `swarm-workers` entry and defaults in Claude Code, and Match the model to the job no longer raises the `hardest tasks` role a step, since its default already holds that step. /swarm's `scripts/target.py` now passes upstream's Claude Code model and effort for each role, with Fable at `xhigh` rather than `max` for hardest tasks; ADR 0001's upstream-defaults revision records why. The upstream reviewed-through position is unchanged.
 
 Local maintenance on 2026-11-26, by the owner's choice: the council consult that Local adaptations records. No upstream revision was reviewed, so the reviewed-through position is unchanged.
+| 2026-11-30 | `4d5593ed7f5d978ab643800443aad3d8c131d289` | Pstack 0.15.48 to 0.15.49 (`4d5593e`, #1366), which adds Lean 4 proof compilation to /statechart; `pstack/skills/poteto-mode/` and `pstack/agents/` are unchanged. Shared inputs: the version bumps in both `plugin.json` files need no local change; the widened `pstack/README.md` row is adapted as the `statechart` listings in the root and engineering READMEs; the `docs/guide/06-verify-and-ship.md` sentence on Lean 4 proofs has no local counterpart, since the guide is read for routing and the /statechart and /pstack-help changes carry it. `sharedReviewedThrough` advances to `4d5593e`. Fidelity passes in both directions. |

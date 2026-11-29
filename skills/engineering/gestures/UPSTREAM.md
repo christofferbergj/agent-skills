@@ -7,9 +7,9 @@
 - Original skill and resources: [`skills/gestures`](https://github.com/emilkowalski/skill/tree/0f2e23b32bb1265e84cff8d3e75785fec953fb1b/skills/gestures), with `SKILL.md`.
 - Tracking policy: upstream `main`; review the listed skill directory and the license.
 - Imported from commit: `0f2e23b32bb1265e84cff8d3e75785fec953fb1b`.
-- Reviewed through commit: `0f2e23b32bb1265e84cff8d3e75785fec953fb1b`.
-- Fidelity checked through: `0f2e23b32bb1265e84cff8d3e75785fec953fb1b`.
-- Last upstream review: 2026-11-14.
+- Reviewed through commit: `cdc447ac47ade70daa931b5134a56f9ba0b26e95`.
+- Fidelity checked through: `cdc447ac47ade70daa931b5134a56f9ba0b26e95`.
+- Last upstream review: 2026-11-30.
 - License: [MIT, copyright 2026 Emil Kowalski](LICENSE), retained from the [pinned upstream license](https://github.com/emilkowalski/skill/blob/0f2e23b32bb1265e84cff8d3e75785fec953fb1b/LICENSE). Retain the notice with derived material.
 
 ## Local adaptations to preserve
@@ -24,6 +24,7 @@ Compare future upstream changes against the reviewed-through revision for the li
 
 ## Review history
 
-| Date       | Candidate revision                         | Decision                                                                                                                                                                                                                      |
-| ---------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-11-14 | `0f2e23b32bb1265e84cff8d3e75785fec953fb1b` | Imported `SKILL.md` as written. First import; the skill was not installed before. Fidelity passes in both directions: the only differences from upstream are formatter output. Repository checks and catalog validation pass. |
+| Date       | Candidate revision                         | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-14 | `0f2e23b32bb1265e84cff8d3e75785fec953fb1b` | Imported `SKILL.md` as written. First import; the skill was not installed before. Fidelity passes in both directions: the only differences from upstream are formatter output. Repository checks and catalog validation pass.                                                                                                                                                                                                                                                                                                                                                                           |
+| 2026-11-30 | `cdc447ac47ade70daa931b5134a56f9ba0b26e95` | Delta `64eb3de..cdc447a`. Adopted `3fea8f7` (#55) as written: drawers and bottom sheets default to Base UI's Drawer, keeping Vaul where a project already uses it; the sheet section becomes the iOS sheet curve with Base UI class names, a rule to drop the transition while `data-swiping` is set, and `data-base-ui-swipe-ignore` in place of `data-vaul-no-drag`; the description adds Base UI Drawer. `cdc447a` (#56) packages the repository as a Claude Code plugin and does not touch this skill. Fidelity passes in both directions: the only differences from upstream are formatter output. |

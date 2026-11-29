@@ -3,7 +3,7 @@ decisions, a Result section, notes under the Workers table, and a learning that 
 into the Listening heading. Each edit changes only its own lines, and a phase end resets
 only the phase's sections.
 Run: python3 -m unittest discover -s skills/agents/coordinator/scripts/tests"""
-import pathlib, re, subprocess, sys, tempfile, unittest
+import json, os, pathlib, re, subprocess, sys, tempfile, unittest
 from datetime import date, datetime, timedelta
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "project.py"
@@ -11,6 +11,8 @@ TODAY = date.today().isoformat()
 sys.path.insert(0, str(SCRIPT.parent))
 import project as p  # noqa: E402
 import project_queue as q  # noqa: E402
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from test_tick import FAKE_GH, FAKE_T3, thread  # noqa: E402
 
 PROJECT = """# ◆ audit
 
@@ -131,6 +133,18 @@ class Project(Fixture, unittest.TestCase):
         result = self.project("worker", "review-quality", "--last", "pushed abc", code=1)
         self.assertEqual(result.stderr, "the 'review-quality' row has 6 cells and the header 7: fix it by hand\n")
         self.assertEqual(self.text(), short)
+
+    def test_an_issue_on_a_table_without_the_column_adds_it_and_keeps_every_other_cell(self):
+        self.project("worker", "review-quality", "--issue", "[DEV-1](https://linear.app/a/issue/DEV-1)")
+        added = PROJECT.replace("| Last side effect |\n|---|---|---|---|---|---|---|\n",
+                                "| Last side effect | Issue |\n|---|---|---|---|---|---|---|---|\n") \
+            .replace("| report written |\n", "| report written |  |\n") \
+            .replace("| launched |\n", "| launched | [DEV-1](https://linear.app/a/issue/DEV-1) |\n")
+        self.assertEqual(self.text(), added)
+        self.project("worker", "review", "--issue", "DEV-2, DEV-3")  # the column exists now
+        self.assertEqual(self.text(), added.replace("| report written |  |", "| report written | DEV-2, DEV-3 |"))
+        self.project("worker", "r5", "--state", "queued")
+        self.assertIn("| r5 | — | — | — | queued | — | — | — |\n", self.text())
 
     def test_listen_replaces_its_line_or_adds_one(self):
         self.project("listen", "Watches", "#1 (owner a)\n#2 (owner b)", code=1)
@@ -653,6 +667,225 @@ Proofs:
             with self.subTest(args=args):
                 self.project("phase", *args, code=code)
                 self.assertEqual((self.text(), self.files()), (PROJECT, ["project.md"]))
+
+
+STATUS = """# ◆ export
+
+Coordinator: <t3-thread://v2/env/lead> · Checkout: {checkout} (on `main`)
+
+## Goal
+
+Ship the export.
+Proof: #12 merged.
+Follow-ups: none
+
+## Phases
+
+- 2026-11-01 · 01-spike: spike done · phases/01-spike.md
+
+## Queue
+
+Next id: 2
+
+| # | Kind | Name | From | Since |
+|---|---|---|---|---|
+| 1 | call | pick the export format | coordinator | 2026-11-20 09:00 |
+
+## Decisions
+
+- 2026-11-20 · coordinator: CSV first.
+
+## Workers
+
+| Worker | Proof | Thread | Branch or PR | State | Waits on | Last side effect | Issue |
+|---|---|---|---|---|---|---|---|
+| build | #12 merged | <t3-thread://v2/env/w1> · task t1 | `export` · #12 | running | — | pushed abc | [DEV-1](https://linear.app/a/issue/DEV-1) |
+| probe | report | [probe](t3-thread://v2/env/w2) · task t2 | #13 | done | — | report | — |
+| remote | report | <t3-thread://v2/other/w3> · task t3 | other#5 | waiting | the user's go | launched |  |
+| odd | broken | row |
+
+## Learnings
+
+## Listening
+
+- Heartbeat: tick
+- Startup: none
+- Watches: #12 (build)
+"""
+
+
+class Status(unittest.TestCase):
+    """status against the tick's fake `t3` and `gh` on PATH, which log every call they get."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        self.fake, self.dir = self.root / "fake", self.root / "coordinator" / "export"
+        (self.fake / "bin").mkdir(parents=True)
+        (self.fake / "userdata").mkdir()
+        (self.fake / "userdata" / "environment-id").write_text("env\n")
+        self.dir.mkdir(parents=True)
+        for name, body in [("t3", FAKE_T3), ("gh", FAKE_GH)]:
+            (self.fake / "bin" / name).write_text(body)
+            (self.fake / "bin" / name).chmod(0o755)
+        self.checkout = self.root / "app"
+        self.git_repo(self.checkout, "acme/app")
+        self.threads = {"lead": thread("completed", 40), "w1": thread(), "w2": thread("completed"), "w3": thread()}
+        self.prs = {"acme/app#12": {"title": "Add the export", "state": "OPEN", "isDraft": True},
+                    "acme/app#13": {"title": "Spike the format", "state": "MERGED", "isDraft": False},
+                    "acme/other#5": {"title": "Fix the parser", "state": "OPEN", "isDraft": False}}
+        self.checks = {"acme/app#12": [0, [{"bucket": "pass"}, {"bucket": "pending"}, {"bucket": "pending"}]],
+                       "acme/app#13": [0, []]}
+        self.write()
+
+    def git_repo(self, path, origin):
+        subprocess.run(["git", "init", "-q", str(path)], check=True)
+        subprocess.run(["git", "-C", str(path), "remote", "add", "origin", f"git@github.com:{origin}.git"], check=True)
+
+    def write(self, text=STATUS, **replace):
+        text = text.format(checkout=self.checkout)
+        for old, new in replace.items():
+            text = text.replace(old, new)
+        (self.dir / "project.md").write_text(text)
+
+    def run_project(self, *args):
+        for name, value in [("threads", self.threads), ("prs", self.prs), ("checks", self.checks)]:
+            (self.fake / f"{name}.json").write_text(json.dumps(value))
+        env = {**os.environ, "FAKE": str(self.fake), "T3CODE_HOME": str(self.fake),
+               "PATH": f"{self.fake / 'bin'}:{os.environ['PATH']}"}
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.dir), *args], capture_output=True, text=True,
+                                env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def calls(self, tool):
+        path = self.fake / f"{tool}-calls.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def status(self, *args):
+        return json.loads(self.run_project("status", *args))
+
+    def units(self, data):
+        return {unit["worker"]: unit for group in data["groups"] for unit in group["units"]}
+
+    def test_status_reads_each_unit_with_its_links_and_live_state_and_writes_nothing(self):
+        before = (self.dir / "project.md").read_text()
+        data = self.status()
+        self.assertEqual({key: data[key] for key in ("project", "goal", "queue", "queue_unread", "decisions", "phases")}, {
+            "project": "export", "goal": "Ship the export.", "queue_unread": None,
+            "queue": [{"id": 1, "kind": "call", "name": "pick the export format", "source": "coordinator",
+                       "since": "2026-11-20 09:00", "batch": ""}],
+            "decisions": ["- 2026-11-20 · coordinator: CSV first."],
+            "phases": ["- 2026-11-01 · 01-spike: spike done · phases/01-spike.md"]})
+        self.assertEqual([(group["state"], [unit["worker"] for unit in group["units"]]) for group in data["groups"]],
+                         [("waiting", ["remote"]), ("running", ["build"]), ("done", ["probe"])])
+        self.assertEqual(data["unread_rows"], ["odd"])
+        self.assertEqual(self.units(data), {
+            "remote": {"worker": "remote", "thread": "t3-thread://v2/other/w3", "state": "waiting",
+                       "thread_status": "unread", "issue": None, "waits_on": "the user's go",
+                       "prs": [{"ref": "acme/other#5", "name": "acme/other#5", "url": "https://github.com/acme/other/pull/5",
+                                "read": True, "title": "Fix the parser", "state": "OPEN", "draft": False, "checks": {}}]},
+            "build": {"worker": "build", "thread": "t3-thread://v2/env/w1", "state": "running", "thread_status": "running",
+                      "issue": "[DEV-1](https://linear.app/a/issue/DEV-1)", "waits_on": None,
+                      "prs": [{"ref": "acme/app#12", "name": "#12", "url": "https://github.com/acme/app/pull/12",
+                               "read": True, "title": "Add the export", "state": "OPEN", "draft": True,
+                               "checks": {"pass": 1, "pending": 2}}]},
+            "probe": {"worker": "probe", "thread": "t3-thread://v2/env/w2", "state": "done", "issue": None,
+                      "waits_on": None,
+                      "prs": [{"ref": "acme/app#13", "name": "#13",  # a done row's PR: named, not read
+                               "url": "https://github.com/acme/app/pull/13"}]}})
+        self.assertEqual((self.dir / "project.md").read_text(), before)
+        self.assertEqual(sorted(path.name for path in self.dir.iterdir()), ["project.md"])
+
+    def test_the_queue_comes_in_queue_shows_order_under_a_priority(self):
+        self.run_project("queue", "add", "call", "approve the urgent export PR")
+        self.run_project("priority", "set", "urgent first", "--match", "urgent")
+        shown = self.run_project("queue", "show")
+        names = [item["name"] for item in self.status("--no-live")["queue"]]
+        self.assertEqual(names, ["approve the urgent export PR", "pick the export format"])
+        self.assertIn(f"need you · {names[0]} · coordinator", shown)
+
+    def test_a_pr_on_two_rows_is_read_once(self):
+        self.write(**{"| other#5 |": "| #12 |"})
+        units = self.units(self.status())
+        self.assertEqual(units["remote"]["prs"], units["build"]["prs"])
+        self.assertEqual(sorted((call["command"], call["key"]) for call in self.calls("gh")),
+                         [("checks", "acme/app#12"), ("view", "acme/app#12")])  # the done row's #13 isn't read
+
+    def test_a_thread_on_another_machine_or_in_a_final_row_is_never_read(self):
+        self.status()
+        self.assertEqual([call[2] for call in self.calls("t3")], ["w1"])
+
+    def test_a_failed_pr_or_checks_read_is_marked_unread(self):
+        self.checks["acme/app#12"] = [1, "HTTP 502"]
+        del self.prs["acme/other#5"]
+        units = self.units(self.status())
+        self.assertIsNone(units["build"]["prs"][0]["checks"])
+        self.assertEqual(units["remote"]["prs"], [{"ref": "acme/other#5", "name": "acme/other#5",
+                                                   "url": "https://github.com/acme/other/pull/5", "read": False}])
+
+    def test_a_pr_whose_repo_is_unknown_is_unresolved_with_no_gh_call(self):
+        subprocess.run(["git", "-C", str(self.checkout), "remote", "remove", "origin"], check=True)
+        self.write(**{"| other#5 |": "| acme/other#5 |"})
+        units = self.units(self.status())
+        self.assertEqual(units["build"]["prs"], [{"ref": "?#12", "name": "#12", "url": None}])
+        self.assertEqual({call["key"] for call in self.calls("gh")}, {"acme/other#5"})
+
+    def test_a_checkout_path_with_parentheses_keeps_them_and_a_note_after_it_is_dropped(self):
+        demo = self.root / "app (demo)"
+        self.git_repo(demo, "other/real")
+        self.write(**{f"Checkout: {self.checkout} (on `main`)": f"Checkout: {demo}"})
+        self.assertEqual(self.units(self.status("--no-live"))["build"]["prs"][0]["ref"], "other/real#12")
+        self.write()  # the fixture's `<checkout> (on `main`)`: the note goes
+        self.assertEqual(self.units(self.status("--no-live"))["build"]["prs"][0]["ref"], "acme/app#12")
+
+    def test_a_markdown_link_to_a_pr_names_only_its_urls_pr(self):
+        self.write(**{"| other#5 |": "| [#5, Their change](https://github.com/acme/other/pull/5) |"})
+        self.status()
+        self.assertEqual({call["key"] for call in self.calls("gh")}, {"acme/app#12", "acme/other#5"})
+
+    def test_a_link_label_with_brackets_or_code_still_names_only_its_urls_pr(self):
+        for label in (r"#7, Fix \[CI\] failure", "#7, Fix [CI] failure"):
+            refs: set[str] = set()
+            q._pr_refs(f"[{label}](https://github.com/other/repo/pull/7)", "acme/app", refs)
+            self.assertEqual(refs, {"other/repo#7"}, label)
+        for label in ("#7, Support [API [v2]]", r"#7, Fix [escape \] in key]", "#7, Handle `[`",
+                      "#7, Keep `` ` `` and `]`"):
+            refs = set()
+            q._pr_refs(f"[{label}](https://github.com/other/repo/pull/7) and #8", "acme/app", refs)
+            self.assertEqual(refs, {"other/repo#7", "acme/app#8"}, label)
+        for url in ("<https://github.com/other/repo/pull/7>", "http://github.com/other/repo/pull/7"):
+            refs = set()
+            q._pr_refs(f"[#7, Fix it]({url})", "acme/app", refs)
+            self.assertEqual(refs, {"other/repo#7"}, url)
+
+    def test_a_project_without_a_queue_or_an_issue_column_reads_and_ticks_the_same(self):
+        old = STATUS.split("## Queue")[0] + "## Decisions" + STATUS.split("## Decisions")[1]
+        old = old.replace(" | Issue |\n|---|---|---|---|---|---|---|---|", " |\n|---|---|---|---|---|---|---|") \
+            .replace(" | [DEV-1](https://linear.app/a/issue/DEV-1) |", " |").replace(" | report | — |", " | report |") \
+            .replace(" | launched |  |", " | launched |")
+        ticked = self.run_project("tick")
+        self.write(old)
+        data = self.status()
+        self.assertEqual((data["queue"], data["queue_unread"]), (None, None))
+        self.assertEqual(self.units(data)["build"]["prs"][0]["checks"], {"pass": 1, "pending": 2})
+        self.assertIsNone(self.units(data)["build"]["issue"])
+        self.assertEqual(data["unread_rows"], ["odd"])
+        self.assertEqual(self.run_project("tick"), ticked)
+
+    def test_no_live_reads_neither_t3_nor_gh_and_leaves_each_live_field_out(self):
+        data = self.status("--no-live")
+        self.assertEqual((self.calls("t3"), self.calls("gh")), ([], []))
+        self.assertEqual(self.units(data)["build"], {
+            "worker": "build", "thread": "t3-thread://v2/env/w1", "state": "running", "issue":
+            "[DEV-1](https://linear.app/a/issue/DEV-1)", "waits_on": None,
+            "prs": [{"ref": "acme/app#12", "name": "#12", "url": "https://github.com/acme/app/pull/12"}]})
+
+    def test_a_project_with_no_workers_decisions_or_phases_reads_empty(self):
+        self.write("# ◆ bare\n\nCoordinator: <t3-thread://v2/env/lead> · Checkout: {checkout}\n\n## Goal\n\nShip.\n")
+        self.assertEqual(self.status(), {"project": "bare", "goal": "Ship.", "queue": None, "queue_unread": None,
+                                         "groups": [], "unread_rows": [], "decisions": [], "phases": []})
 
 
 if __name__ == "__main__":

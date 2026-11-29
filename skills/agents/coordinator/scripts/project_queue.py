@@ -334,13 +334,39 @@ def _ranges(text: str, bound: int = 20) -> str:
         f"#{n}" for n in range(int(m[1]), int(m[2]) + 1)) if 0 < int(m[2]) - int(m[1]) <= bound else m[0], text)
 
 
+PR_LINK = re.compile(r"\]\(<?(https?://github\.com/[\w.-]+/[\w.-]+/pull/\d+)>?[^)]*\)")  # a Markdown link to a PR, from its `](`
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")  # a Markdown code span: a backtick run, closed by one as long
+
+
+def _unlabel(text: str) -> str:
+    """text with each Markdown link to a PR replaced by its URL, so a label such as
+    `[#7, Their change](…/other/repo/pull/7)` names only the URL's PR, not the checkout's #7.
+    The label runs back from the link's `](` to its matching `[`, as CommonMark reads it:
+    brackets nest, a backslash escapes one, and one inside a code span doesn't count."""
+    code = {i for span in CODE_SPAN.finditer(text) for i in range(*span.span())}
+    out, at = [], 0
+    for match in PR_LINK.finditer(text):
+        depth, start = 0, None
+        for i in range(match.start(), at - 1, -1):
+            escaped = (len(text[:i]) - len(text[:i].rstrip("\\"))) % 2
+            if text[i] in "[]" and not escaped and i not in code:
+                depth += 1 if text[i] == "]" else -1
+                if depth == 0:
+                    start = i
+                    break
+        if start is not None:
+            out += [text[at:start], match.group(1)]
+            at = match.end()
+    return "".join(out) + text[at:]
+
+
 def _pr_refs(text: str, origin: str, refs: set[str]) -> None:
     """Adds each PR the text names to refs as `owner/repo#N`: `#N` and `repo#N` resolve
     against the checkout's origin, `owner/repo`, and a range `#20–#22` names each PR in
     it (`#20–22` too, but `#20 - 22` stays one PR, since 22 may count something else). Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which tick reports. A `none` Watches value names none."""
     if text.startswith("none"):
         return
-    text = _ranges(text)
+    text = _ranges(_unlabel(text))
     owner = origin.split("/")[0] if origin else "?"
     for url_repo, url_n, repo, n, local in PR_REF.findall(text):
         repo = url_repo or (repo if not repo or "/" in repo else f"{owner}/{repo}") or origin or "?"
