@@ -10,6 +10,7 @@ SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "project.py"
 TODAY = date.today().isoformat()
 sys.path.insert(0, str(SCRIPT.parent))
 import project as p  # noqa: E402
+import project_queue as q  # noqa: E402
 
 PROJECT = """# ◆ audit
 
@@ -58,7 +59,8 @@ class Fixture:
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.dir = pathlib.Path(temporary.name)
+        self.dir = pathlib.Path(temporary.name) / "audit"  # one level down, so priority.md is this test's own
+        self.dir.mkdir()
         (self.dir / "project.md").write_text(PROJECT)
 
     def project(self, *args, code=0, stdin=None):
@@ -220,10 +222,14 @@ class Queue(Fixture, unittest.TestCase):
 NOW = datetime(2026, 11, 18, 14, 5)
 
 
+def held(*terms, said=NOW):
+    return q.Priority(said, "audit", datetime(2999, 1, 1), terms, "w")
+
+
 def skeleton(*items):
     lines = p.SKELETON.format(project="p", coordinator="c", checkout="x", goal="g", proof="p").split("\n")
     for kind, name in items:
-        p.queue_add(lines, kind, name, "coordinator", NOW)
+        q.queue_add(lines, kind, name, "coordinator", NOW)
     return lines
 
 
@@ -246,61 +252,61 @@ class Batch(Fixture, unittest.TestCase):
 
     def test_the_first_batched_add_writes_the_column_and_keeps_every_row(self):
         lines = skeleton(("call", "keep the v1 export"))
-        p.queue_add(lines, "call", "post the reply to Ana on #41", "rv41", NOW, batch="post")
+        q.queue_add(lines, "call", "post the reply to Ana on #41", "rv41", NOW, batch="post")
         at = lines.index("| # | Kind | Name | From | Since | Batch |")
         self.assertEqual(lines[at:at + 4], [
             "| # | Kind | Name | From | Since | Batch |", "|---|---|---|---|---|---|",
             "| 1 | call | keep the v1 export | coordinator | 2026-11-18 14:05 |  |",
             "| 2 | call | post the reply to Ana on #41 | rv41 | 2026-11-18 14:05 | post |"])
-        self.assertEqual([(item.id, item.batch) for item in p.queued(lines)], [(1, ""), (2, "post")])
-        self.assertEqual(p.queue_done(lines, 1, "keep").name, "keep the v1 export")
+        self.assertEqual([(item.id, item.batch) for item in q.queued(lines)], [(1, ""), (2, "post")])
+        self.assertEqual(q.queue_done(lines, 1).name, "keep the v1 export")
 
     def test_the_top_item_shares_its_card_with_its_batch_alone(self):
         lines = skeleton(("call", "keep the v1 export"))
         for name, batch in [("post the reply to Ana on #41", "post"), ("merge #12 and #13", "merge:receipts"),
                             ("re-request Ana on #42", "post"), ("approve #43 with two comments", "post")]:
-            p.queue_add(lines, "call", name, "rv", NOW, batch=batch)
-        self.assertTrue(p.queue_show(p.queued(lines)).startswith("1 of 5 need you · keep the v1 export · coordinator\n"),
+            q.queue_add(lines, "call", name, "rv", NOW, batch=batch)
+        self.assertTrue(q.queue_show(q.queued(lines)).startswith("1 of 5 need you · keep the v1 export · coordinator\n"),
                         "an unbatched top item shows alone")
-        p.queue_done(lines, 1, "keep")
-        self.assertEqual(p.queue_show(p.queued(lines)).splitlines()[0],
+        q.queue_done(lines, 1)
+        self.assertEqual(q.queue_show(q.queued(lines)).splitlines()[0],
                          "3 of 4 need you, on one card · post · 2 post the reply to Ana on #41; "
                          "4 re-request Ana on #42; 5 approve #43 with two comments")
         for ident in (2, 4, 5):
-            p.queue_done(lines, ident, "posted")
-        self.assertTrue(p.queue_show(p.queued(lines)).startswith("1 of 1 need you · merge #12 and #13 · rv\n"),
+            q.queue_done(lines, ident)
+        self.assertTrue(q.queue_show(q.queued(lines)).startswith("1 of 1 need you · merge #12 and #13 · rv\n"),
                         "a batch of one is a card of one")
 
     def test_a_card_stays_in_its_priority_band(self):
         lines = skeleton()
-        p.queue_add(lines, "call", "priority: post to Ana on #41", "rv41", NOW, batch="post")
-        p.queue_add(lines, "call", "priority: settle the export", "w", NOW)
-        p.queue_add(lines, "call", "post to Bo on #42", "rv42", NOW, batch="post")
-        p.queue_add(lines, "call", "priority: post to Ana on #43", "rv43", NOW, batch="post")
-        ranked = p.queued(lines, lambda item: item.name.startswith("priority"), NOW)
-        self.assertEqual([item.id for item in p.card(ranked)], [1, 4], "Bo's post waits behind the priority's call")
-        self.assertEqual([item.id for item in p.card(p.queued(lines))], [1, 3, 4], "with no priority, one band")
+        q.queue_add(lines, "call", "priority: post to Ana on #41", "rv41", NOW, batch="post")
+        q.queue_add(lines, "call", "priority: settle the export", "w", NOW)
+        q.queue_add(lines, "call", "post to Bo on #42", "rv42", NOW, batch="post")
+        q.queue_add(lines, "call", "priority: post to Ana on #43", "rv43", NOW, batch="post")
+        ranked = q.queued(lines, held("priority:"), NOW)
+        self.assertEqual([item.id for item in q.card(ranked)], [1, 4], "Bo's post waits behind the priority's call")
+        self.assertEqual([item.id for item in q.card(q.queued(lines))], [1, 3, 4], "with no priority, one band")
 
     def test_a_merge_card_takes_its_whole_stack_past_the_priority(self):
         lines = skeleton()
         for n in (12, 13, 14):
-            p.queue_add(lines, "call", f"merge #{n}", "w", NOW, batch="merge:receipts")
-        p.queue_add(lines, "call", "post to Bo on #42", "rv42", NOW, batch="post")
-        p.queue_add(lines, "call", "post to Ana on #43", "rv43", NOW, batch="post")
-        ranked = p.queued(lines, lambda item: item.name in ("merge #14", "post to Ana on #43"), NOW)
-        self.assertEqual([item.id for item in p.card(ranked)], [3, 1, 2])
+            q.queue_add(lines, "call", f"merge #{n}", "w", NOW, batch="merge:receipts")
+        q.queue_add(lines, "call", "post to Bo on #42", "rv42", NOW, batch="post")
+        q.queue_add(lines, "call", "post to Ana on #43", "rv43", NOW, batch="post")
+        ranked = q.queued(lines, held("#14", "#43"), NOW)
+        self.assertEqual([item.id for item in q.card(ranked)], [3, 1, 2])
         for ident in (1, 2, 3):
-            p.queue_done(lines, ident, "merged")
-        self.assertEqual([item.id for item in p.card(p.queued(lines, lambda item: "#43" in item.name, NOW))], [5],
+            q.queue_done(lines, ident)
+        self.assertEqual([item.id for item in q.card(q.queued(lines, held("#43"), NOW))], [5],
                          "any other batch keeps to its band")
 
     def test_open_items_join_a_batch_and_keep_their_ids(self):
         lines = skeleton(("call", "post to Ana on #41"), ("do", "pull the dotfiles"), ("call", "post to Ana on #42"))
-        self.assertEqual([item.id for item in p.queue_batch(lines, "post", [1, 3])], [1, 3])
-        self.assertTrue(p.queue_show(p.queued(lines)).startswith(
+        self.assertEqual([item.id for item in q.queue_batch(lines, "post", [1, 3])], [1, 3])
+        self.assertTrue(q.queue_show(q.queued(lines)).startswith(
             "2 of 3 need you, on one card · post · 1 post to Ana on #41; 3 post to Ana on #42\n"))
-        with self.assertRaisesRegex(p.ProjectError, "no open Queue item 9"):
-            p.queue_batch(lines, "post", [9])
+        with self.assertRaisesRegex(q.ProjectError, "no open Queue item 9"):
+            q.queue_batch(lines, "post", [9])
 
     def test_a_table_it_cant_read_stays_as_it_is(self):
         swapped = ["## Queue", "", "Next id: 2", "", "| # | Kind | Name | Since | From |", "|---|---|---|---|---|",
@@ -308,18 +314,18 @@ class Batch(Fixture, unittest.TestCase):
         bad_row = ["## Queue", "", "Next id: 2", "", "| # | Kind | Name | From | Since |", "|---|---|---|---|---|",
                    "| 1 | blocked | post Ana | rv | 2026-11-18 14:05 |", "", "## Listening", ""]
         for table, error in [(swapped, "the Queue table's header isn't"), (bad_row, "a Queue row it can't read")]:
-            for change in (lambda lines: p.queue_batch(lines, "post", [1]),
-                           lambda lines: p.queue_add(lines, "call", "post Bo", "rv", NOW, batch="post")):
+            for change in (lambda lines: q.queue_batch(lines, "post", [1]),
+                           lambda lines: q.queue_add(lines, "call", "post Bo", "rv", NOW, batch="post")):
                 lines = list(table)
-                with self.assertRaisesRegex(p.ProjectError, error):
+                with self.assertRaisesRegex(q.ProjectError, error):
                     change(lines)
                 self.assertEqual(lines, table)
 
     def test_a_batch_is_one_word(self):
         lines = skeleton()
         for batch in ["post replies", "x" * 41, "post|merge"]:
-            with self.assertRaisesRegex(p.ProjectError, "--batch takes one word"):
-                p.queue_add(lines, "call", "post the reply", "rv", NOW, batch=batch)
+            with self.assertRaisesRegex(q.ProjectError, "--batch takes one word"):
+                q.queue_add(lines, "call", "post the reply", "rv", NOW, batch=batch)
         self.assertNotIn("Batch", " ".join(lines))
 
 
@@ -399,8 +405,35 @@ class PriorityLine(unittest.TestCase):
         self.assertIn("New here", self.run_in(self.other, "queue", "show").stdout,
                       "a second line set in the same minute is echoed too")
 
+    def test_the_note_names_each_aged_item_even_behind_the_priority_own(self):
+        self.run_in(self.heard, "priority", "set", "Ana first", "--match", "Ana")
+        path = self.root / "priority.md"
+        path.write_text(re.sub(r"- \S+ \S+ · (.*) · until \S+ \S+ ·", r"- 2026-01-01 09:00:00.000000 · \1 · until 2999-01-01 00:00 ·",
+                               path.read_text()))
+        text = (self.other / "project.md").read_text()
+        for name, since in [("post the reply to Ana on #41", "2020-01-01 09:00"), ("keep the v1 export", "2020-06-01 09:00")]:
+            text = re.sub(rf"(\| {name} \| \S+ \| )[^|]+", rf"\g<1>{since} ", text)
+        (self.other / "project.md").write_text(text)
+        self.assertEqual(self.order(), ["2", "1", "3"])
+        self.assertIn("first here: 2 post the reply to Ana on #41, 1 keep the v1 export (waited a day under it); units",
+                      self.run_in(self.other, "queue", "show").stdout)
+
+    def test_pr_terms_drop_a_pr_prefix_and_refuse_what_reads_as_part_of_a_pr(self):
+        for term in ("PR #41", "PR#41", "pr #41"):
+            with self.subTest(term=term):
+                said = self.run_in(self.heard, "priority", "set", "Ana first", "--match", term).stdout
+                self.assertIn(" · match: #41 · ", said)
+        self.assertEqual(self.order(), ["2", "1", "3"])
+        for term in ("acme/api#20–#22", "#22–#20", "#1–#5000", "#20-22", "PR #22–#20"):
+            with self.subTest(term=term):
+                refused = self.run_in(self.heard, "priority", "set", "Ana first", "--match", "Ana", term, code=1).stderr
+                self.assertIn(f"--match '{term.removeprefix('PR ')}' is written like a PR but doesn't read as one", refused)
+        self.assertIn(" · match: #41 · ", self.run_in(self.heard, "priority", "show").stdout, "a refused set keeps the last")
+        for term in ("#20–#22", "#20-#22", "#20–22", "acme/api#20", "review #41", "https://github.com/o/r/pull/7"):
+            with self.subTest(term=term):
+                self.run_in(self.heard, "priority", "set", "Ana first", "--match", term)
+
     def test_matching_echo_and_aging_edges(self):
-        line = lambda term, said="2026-01-01 09:00:00": p.Priority(said, "audit", "2999-01-01 00:00", (term,), "w")
         for term, text, hit in [("#6242–#6244", "Review #6242–#6244", True), ("#6242–#6244", "Review #6243", True),
                                 ("https://github.com/o/r/pull/7001", "Review o/r#7001", True),
                                 ("#7001", "post on o/r#7001", True), ("#62", "Review #6243", False),
@@ -417,23 +450,24 @@ class PriorityLine(unittest.TestCase):
                                 ("api#41", "Merge bob/api#41", True), ("alice/api#41", "Merge api#41", True),
                                 ("https://github.com/acme/skills/pull/105", "Re-review skills#105", True),
                                 ("#12", "#12 - 15 files", True), ("#13", "#12 - 15 files", False)]:
-            self.assertEqual(line(term).matches(text), hit, (term, text))
+            self.assertEqual(held(term).matches(text), hit, (term, text))
         root = self.root / "same-second"
         root.mkdir()
         now = datetime(2026, 11, 28, 12, 0, 59)
-        first = p.set_priority(root, "Ana first", ["Ana"], "audit", "2999-01-01", now)
-        second = p.set_priority(root, "Ana now", ["Ana"], "audit", "2999-01-01", now.replace(microsecond=5))
+        first = q.set_priority(root, "Ana first", ["Ana"], "audit", "2999-01-01", now)
+        second = q.set_priority(root, "Ana now", ["Ana"], "audit", "2999-01-01", now.replace(microsecond=5))
         self.assertNotEqual(first.said, second.said)
         lines = skeleton()
-        p.queue_add(lines, "call", "Review old release", "w", now - timedelta(days=3))
-        p.queue_add(lines, "do", "Old task", "w", now - timedelta(days=7))
-        p.queue_add(lines, "call", "Review Ana PR", "w", now)
+        q.queue_add(lines, "call", "Review old release", "w", now - timedelta(days=3))
+        q.queue_add(lines, "do", "Old task", "w", now - timedelta(days=7))
+        q.queue_add(lines, "call", "Review Ana PR", "w", now)
         p.worker(lines, "ana-docs", state="queued", waits="pilot proof")
-        held = line("Ana", (now - timedelta(days=2)).strftime(p.SAID))
-        ranked = p.queued(lines, p._ahead(held, lines), now, held_since=p._said(held))
+        ana = held("Ana", said=now - timedelta(days=2))
+        ranked = q.queued(lines, ana, now)
         self.assertEqual([item.name for item in ranked], ["Old task", "Review old release", "Review Ana PR"])
         self.assertIn("first here: 2 Old task (waited a day under it), 1 Review old release (waited a day under it), "
-                      "3 Review Ana PR; units ana-docs (waits on pilot proof)", p.priority_note(lines, held))
+                      "3 Review Ana PR; units ana-docs (waits on pilot proof)",
+                      q.priority_note(ranked, ana, p._queued_units(lines), ""))
 
     def test_it_ends_at_its_time_and_refuses_what_it_cant_hold(self):
         self.run_in(self.heard, "priority", "set", "Ana first", "--match", "Ana", "--until", "2999-01-01")

@@ -48,18 +48,18 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
-from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
+
+from project_queue import (PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells, _end, _line,
+                           _pr_refs, _row, _section, _write, priority, priority_note, queue_add, queue_batch,
+                           queue_done, queue_show, queued, set_priority)
 
 STATES = ("queued", "overdue", "unknown", "running", "waiting", "stuck", "done", "dropped",
           "replaced by <worker>", "absorbed into <worker>")
 STATE = re.compile(r"(queued|overdue|unknown|running|waiting|stuck|done|dropped)\b|(replaced by|absorbed into) \S")
 COLUMNS = {"proof": "Proof", "thread": "Thread", "pr": "Branch or PR", "state": "State", "waits": "Waits on",
            "last": "Last side effect"}
-CELL = re.compile(r"(?<!\\)\|")
-
 SKELETON = """# ◆ {project}
 
 Coordinator: {coordinator} · Checkout: {checkout}
@@ -94,23 +94,6 @@ Next id: 1
 """
 
 
-class ProjectError(Exception):
-    pass
-
-
-def _section(lines: list[str], name: str) -> tuple[int, int]:
-    """The index of `## name` and the index where its section ends."""
-    try:
-        start = lines.index(f"## {name}")
-    except ValueError:
-        raise ProjectError(f"no `## {name}` section")
-    return start, _end(lines, start)
-
-
-def _end(lines: list[str], start: int) -> int:
-    return next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
-
-
 def _insert(lines: list[str], name: str, line: str) -> None:
     """Puts `line` after the section's last non-blank line, keeping a blank line before
     the next heading."""
@@ -126,14 +109,6 @@ def _bullet(text: str) -> str:
     """text as one list item: every line ending, CRLF and a lone CR too, as an indented
     line, so no line of it reads as a heading or a row of its own."""
     return "- " + text.replace("\r\n", "\n").replace("\r", "\n").strip().replace("\n", "\n  ")
-
-
-def _cells(row: str) -> list[str]:
-    return [cell.strip() for cell in CELL.split(row.strip())[1:-1]]
-
-
-def _row(cells: list[str]) -> str:
-    return "| " + " | ".join(cells) + " |"
 
 
 def _dated(text: str) -> str:
@@ -195,311 +170,14 @@ def listen(lines: list[str], key: str, value: str) -> None:
         _insert(lines, "Listening", line)
 
 
-# The queue: every stuck run, call, and Do that waits on the user, one row each, so a wake or
-# a compaction finds what the user still owes instead of rebuilding it from memory. A Batch
-# column, written the first time `queue add --batch` or `queue batch` names one, marks calls
-# one card can carry, such as `post` or `merge:<stack>`, since on Nov 27, 2026 five review
-# posts for one teammate took six separate goes over 95 minutes.
-QUEUE_HEADER = ["#", "Kind", "Name", "From", "Since"]
-QUEUE_BATCHED = [*QUEUE_HEADER, "Batch"]
-QUEUE_RANK = {"stuck": 0, "call": 1, "do": 2}  # step 5's order; oldest first within a kind
-COUNTER = "Next id: "
-BATCH = re.compile(r"[\w:.#-]{1,40}\Z")
-AGED = timedelta(days=1)  # an item waiting this long under a priority goes first, so none starves
-
-
-@dataclass(frozen=True)
-class Item:
-    id: int
-    kind: str
-    name: str
-    source: str
-    since: str
-    batch: str = ""
-    band: int = 0  # under a priority: 0 waited a day under it, 1 its own, 2 the rest; a card keeps to one
-
-    def cells(self, width: int) -> list[str]:
-        return [str(self.id), self.kind, self.name, self.source, self.since, self.batch][:width]
-
-
-def _queue_cells(row: str) -> list[str]:
-    return [cell.replace("\\|", "|") for cell in _cells(row)]
-
-
-def _queue_row(cells: list[str]) -> str:
-    return _row([cell.replace("|", "\\|") for cell in cells])
-
-
-def _queue_bounds(lines: list[str]) -> tuple[int, int, list[int], int, int] | None:
-    """The Queue heading, its end, its table rows, its `Next id:` line, and the table's width,
-    or None when project.md predates the queue."""
-    if "## Queue" not in lines:
-        return None
-    start, end = _section(lines, "Queue")
-    table = [i for i in range(start + 1, end) if lines[i].startswith("|")]
-    if len(table) < 2 or _queue_cells(lines[table[0]]) not in (QUEUE_HEADER, QUEUE_BATCHED):
-        raise ProjectError(f"the Queue table's header isn't {_row(QUEUE_HEADER)} or {_row(QUEUE_BATCHED)}: "
-                           "fix it by hand")
-    counter = next((i for i in range(start + 1, end) if lines[i].startswith(COUNTER)), None)
-    if counter is None:
-        raise ProjectError(f"the Queue has no `{COUNTER}<n>` line: fix it by hand")
-    return start, end, table, counter, len(_queue_cells(lines[table[0]]))
-
-
-def _queue_item(row: str, width: int) -> Item:
-    cells = _queue_cells(row)
-    if len(cells) != width or not cells[0].isdigit() or cells[1] not in QUEUE_RANK:
-        raise ProjectError(f"a Queue row it can't read: {row.strip()!r}: fix it by hand")
-    return Item(int(cells[0]), *cells[1:5], cells[5] if width > len(QUEUE_HEADER) else "")
-
-
-def _since(item: Item) -> datetime:
-    try:
-        return datetime.strptime(item.since, "%Y-%m-%d %H:%M")
-    except ValueError:  # a hand-edited time: never aged
-        return datetime.max
-
-
-def queued(lines: list[str], ahead: Callable[[Item], bool] | None = None, now: datetime | None = None,
-           held_since: datetime | None = None) -> list[Item] | None:
-    """The open items in the order the user gets them, or None without a Queue. ahead, the
-    priority's test, said at held_since, puts first each item that has waited AGED under it,
-    longest-waiting first, then the items it matches, then the rest, those two in step 5's order."""
-    bounds = _queue_bounds(lines)
-    if bounds is None:
-        return None
-    items = sorted((_queue_item(lines[i], bounds[4]) for i in bounds[2][2:]),
-                   key=lambda item: (QUEUE_RANK[item.kind], item.id))
-    if ahead is None:
-        return items
-    old, said = (now or datetime.now()) - AGED, held_since or datetime.min
-    waited = lambda item: max(_since(item), said)
-    banded = [replace(item, band=0 if waited(item) <= old else 1 if ahead(item) else 2) for item in items]
-    return sorted(banded, key=lambda item: (0, waited(item), _since(item), item.id) if item.band == 0 else (item.band,))
-
-
-def _batch_column(lines: list[str]) -> None:
-    """Widens a table from before the Batch column, each old row's cell empty, after reading
-    every row, so a table it can't read stays as it is."""
-    _, _, table, _, width = _queue_bounds(lines)
-    for i in table[2:]:
-        _queue_item(lines[i], width)
-    if width == len(QUEUE_HEADER):
-        lines[table[0]], lines[table[1]] = _row(QUEUE_BATCHED), "|" + "---|" * len(QUEUE_BATCHED)
-        for i in table[2:]:
-            lines[i] = lines[i].rstrip() + "  |"
-
-
-def _batch_key(key: str) -> str:
-    if not BATCH.match(key):
-        raise ProjectError("--batch takes one word of up to 40 characters, such as post or merge:receipts")
-    return key
-
-
-def queue_add(lines: list[str], kind: str, name: str, source: str, now: datetime | None = None,
-              batch: str = "") -> Item:
-    """Adds an item with the next id, never reused, and returns it. A project from before the
-    queue gets an empty Queue above Decisions first, and a batch widens the table first."""
-    if kind not in QUEUE_RANK:
-        raise ProjectError(f"kind {kind!r} isn't one of: {', '.join(QUEUE_RANK)}")
-    name, source = _line("name", name), _line("from", source)
-    if batch:
-        _batch_key(batch)
-    if _queue_bounds(lines) is None:
-        at = lines.index("## Decisions") if "## Decisions" in lines else len(lines)
-        lines[at:at] = ["## Queue", "", f"{COUNTER}1", "", _row(QUEUE_HEADER), "|" + "---|" * len(QUEUE_HEADER), ""]
-    if batch:
-        _batch_column(lines)
-    _, _, table, counter, width = _queue_bounds(lines)
-    stored = lines[counter][len(COUNTER):].strip()
-    ident = max([int(stored) if stored.isdigit() else 1, *(_queue_item(lines[i], width).id + 1 for i in table[2:])])
-    item = Item(ident, kind, name, source, (now or datetime.now()).strftime("%Y-%m-%d %H:%M"), batch)
-    lines.insert(table[-1] + 1, _queue_row(item.cells(width)))
-    lines[counter] = f"{COUNTER}{ident + 1}"
-    return item
-
-
-def queue_batch(lines: list[str], key: str, idents: list[int]) -> list[Item]:
-    """Puts open items in batch key and returns them, each keeping its id, for a call queued
-    before its batch was known."""
-    _batch_key(key)
-    if _queue_bounds(lines) is None:
-        raise ProjectError("project.md has no Queue")
-    _batch_column(lines)
-    found = []
-    for i in _queue_bounds(lines)[2][2:]:
-        item = _queue_item(lines[i], len(QUEUE_BATCHED))
-        if item.id in idents:
-            found.append(replace(item, batch=key))
-            lines[i] = _queue_row(found[-1].cells(len(QUEUE_BATCHED)))
-    if missing := sorted(set(idents) - {item.id for item in found}):
-        raise ProjectError(f"no open Queue item {', '.join(map(str, missing))}")
-    return found
-
-
-def queue_done(lines: list[str], ident: int, answer: str) -> Item:
-    """Removes item `ident`, records `<from> asked <name> → <answer>` under Decisions, and
-    returns it."""
+def resolve(lines: list[str], ident: int, answer: str) -> Item:
+    """Takes item `ident` off the queue, records `<from> asked <name> → <answer>` under
+    Decisions, and returns it."""
     if not answer.strip():
         raise ProjectError("--answer takes the pick in words and the user's own")
-    bounds = _queue_bounds(lines)
-    if bounds is None:
-        raise ProjectError("project.md has no Queue")
-    for i in bounds[2][2:]:
-        item = _queue_item(lines[i], bounds[4])
-        if item.id == ident:
-            del lines[i]
-            decide(lines, f"{item.source} asked {item.name} → {answer.strip()}")
-            return item
-    raise ProjectError(f"no open Queue item {ident}")
-
-
-def card(items: list[Item]) -> list[Item]:
-    """The items the next card shows: the top one, and each other of its batch in its priority
-    band, so a card never carries an item past one the priority puts first. A `merge:` batch
-    goes whole, since merging a stack's layer merges each one under it."""
-    top = items[0]
-    whole = top.batch.startswith("merge:")
-    return [top, *(item for item in items[1:]
-                   if top.batch and item.batch == top.batch and (whole or item.band == top.band))]
-
-
-def queue_show(items: list[Item] | None) -> str:
-    """The strip a reply carries, `1 of <total> need you · <name> · <from>`, or for a card of
-    several `<n> of <total> need you, on one card · <batch> · <id> <name>; ...`, then every item."""
-    if items is None:
-        return "No Queue yet: queue every call still open with `queue add`."
-    if not items:
-        return "Nothing waits on the user."
-    shows = card(items)
-    if len(shows) > 1:
-        strip = (f"{len(shows)} of {len(items)} need you, on one card · {shows[0].batch} · "
-                 + "; ".join(f"{item.id} {item.name}" for item in shows))
-    else:
-        strip = f"1 of {len(items)} need you · {items[0].name} · {items[0].source}"
-    return "\n".join([strip, *(f"  {item.id} {item.kind} · {item.name} · {item.source} · since {item.since}"
-                               + (f" · {item.batch}" if item.batch else "") for item in items)])
-
-
-# The priority: the user says one once, in their words, and every coordinator on the machine
-# orders its queue and queued units by it. On Nov 27, 2026 the user set one by hand, a
-# teammate's PRs being "the most important right now", and every queue still ran oldest first.
-PRIORITY_FILE = "priority.md"  # in the folder that holds every project folder
-PRIORITY_LINE = re.compile(r"- (\d{4}-\d\d-\d\d \d\d:\d\d(?::\d\d(?:\.\d{6})?)?) · ([^·]+?) · until "
-                           r"(\d{4}-\d\d-\d\d \d\d:\d\d) · match: (.+?) · \"(.*)\"\Z")
-PRIORITY_HEAD = """# Priority
-
-The user's priority, in their words, which every coordinator on this machine reads: what its
-terms match goes first in each Queue and among each project's queued units, behind only what
-has waited a day under it. `project.py <folder> priority set` writes it and `priority clear`
-removes it.
-"""
-STAMP = "%Y-%m-%d %H:%M"
-SAID = f"{STAMP}:%S.%f"  # to the microsecond, since it names the line a coordinator echoed
-LASTS = timedelta(days=1)  # a priority with no --until holds for a day
-SPAN_MAX = 1000  # PRs a priority's range may name, so a typo like #1–#99999 stays one range
-
-
-@dataclass(frozen=True)
-class Priority:
-    said: str  # SAID
-    heard_in: str  # the project whose coordinator heard it
-    until: str  # STAMP
-    terms: tuple[str, ...]
-    words: str
-
-    def matches(self, text: str) -> bool:
-        """Whether a term is in text. A term that is only PRs, a range, a URL, `owner/repo#N`,
-        or `repo#N`, matches each PR text names in its fullest form; an owner rules out only
-        text naming another owner, so `alice/api#41` takes `api#41` but not `bob/api#41`.
-        Any other term matches as written, also against each PR text names as `#N`."""
-        named = _prs(text)
-        if any(refs and any(_names(named, ref) for ref in refs) for refs in map(_only_prs, self.terms)):
-            return True
-        text = f"{text} {' '.join(named)}"
-        return any(re.search(("(?<!\\w)" if term[0].isalnum() else "") + re.escape(term)
-                             + ("(?!\\w)" if term[-1].isalnum() else ""), text, re.I)
-                   for term in self.terms if not _only_prs(term))
-
-    def line(self) -> str:
-        return f"- {self.said} · {self.heard_in} · until {self.until} · match: {', '.join(self.terms)} · \"{self.words}\""
-
-
-def _prs(text: str) -> list[str]:
-    """Each PR text names, lowercase, as `#N`, and as `repo#N` and `owner/repo#N` when it names them."""
-    found = []
-    for url_repo, url_n, repo, n, local in PR_REF.findall(_ranges(text, SPAN_MAX)):
-        number, named = url_n or n or local, (url_repo or repo).lower()
-        found += [f"#{number}", *([f"{named.split('/')[-1]}#{number}"] if named else []),
-                  *([f"{named}#{number}"] if "/" in named else [])]
-    return found
-
-
-def _names(named: list[str], ref: str) -> bool:
-    """Whether named holds ref; an `owner/repo#N` ref also takes a `repo#N` named with no owner."""
-    repo = ref.partition("/")[2]
-    return ref in named or bool(repo) and repo in named and not any(n.endswith(f"/{repo}") for n in named)
-
-
-def _only_prs(term: str) -> list[str]:
-    """The PRs a term names when it is nothing else, each in its fullest form, else []."""
-    if not re.fullmatch(r"(?:\S+#\d+|#\d+(?:\s*[–-]\s*#|–)\d+|https?://\S+/pull/\d+)", term.strip()):
-        return []
-    found = _prs(term)
-    return [ref for ref in found if "/" in ref] or [ref for ref in found if not ref.startswith("#")] or found
-
-
-def priority(root: Path, now: datetime | None = None) -> Priority | None:
-    """The priority in root's PRIORITY_FILE while it holds, else None. Raises ProjectError on
-    a file it can't read."""
-    path = root / PRIORITY_FILE
-    try:
-        text = path.read_text()
-    except FileNotFoundError:  # none, or another coordinator just cleared it
-        return None
-    except (OSError, UnicodeDecodeError) as error:  # a directory, a disk fault, a hand edit
-        raise ProjectError(f"{path} can't be read ({error}): fix it or remove it by hand") from error
-    found = [PRIORITY_LINE.match(line) for line in text.splitlines() if line.startswith("- ")]
-    if len(found) != 1 or not found[0]:
-        raise ProjectError(f"{path} holds no one priority line it can read: run `priority set` or `priority clear`")
-    terms = tuple(term.strip() for term in found[0][4].split(","))
-    if not all(terms):
-        raise ProjectError(f"{path} holds an empty match term: run `priority set` or `priority clear`")
-    held = Priority(*found[0].groups()[:3], terms, found[0][5])
-    try:
-        until, _ = datetime.strptime(held.until, STAMP), _said(held)
-    except ValueError as error:
-        raise ProjectError(f"{path} holds a date that isn't one ({error}): run `priority set` or "
-                           "`priority clear`") from error
-    return held if until > (now or datetime.now()) else None
-
-
-def set_priority(root: Path, words: str, terms: list[str], heard_in: str, until: str | None = None,
-                 now: datetime | None = None) -> Priority:
-    now = now or datetime.now()
-    words, terms = _line("words", words), [_line("match", term) for term in terms or []]
-    if not terms or any("," in term or "·" in term for term in terms):
-        raise ProjectError("priority set takes at least one --match TERM, each without a comma or ·")
-    try:
-        end = datetime.strptime(until, STAMP if " " in until else "%Y-%m-%d") if until else now + LASTS
-    except ValueError:
-        raise ProjectError(f"--until takes YYYY-MM-DD or YYYY-MM-DD HH:MM, not {until!r}")
-    if end <= now:
-        raise ProjectError("--until is already past")
-    held = Priority(now.strftime(SAID), heard_in, end.strftime(STAMP), tuple(terms), words)
-    _write(root / PRIORITY_FILE, f"{PRIORITY_HEAD}\n{held.line()}\n")
-    return held
-
-
-def _said(held: Priority | None) -> datetime | None:
-    return datetime.fromisoformat(held.said) if held else None
-
-
-def _ahead(held: Priority | None, lines: list[str]) -> Callable[[Item], bool] | None:
-    """The Queue's priority test, or None when no priority holds or it names no item here, so
-    aging reorders only a queue the priority does."""
-    test = (lambda item: held.matches(f"{item.name} {item.source}")) if held else None
-    return test if test and any(map(test, queued(lines) or [])) else None
+    item = queue_done(lines, ident)
+    decide(lines, f"{item.source} asked {item.name} → {answer.strip()}")
+    return item
 
 
 def _queued_units(lines: list[str]) -> list[tuple[str, str, str]]:
@@ -508,27 +186,6 @@ def _queued_units(lines: list[str]) -> list[tuple[str, str, str]]:
     return [(row.get("Worker", "?").split(" (")[0],
              " ".join(value for key, value in row.items() if key != COLUMNS["waits"]), row.get(COLUMNS["waits"], ""))
             for row in _workers(lines)[0] if row.get(COLUMNS["state"], "").startswith("queued")]
-
-
-def priority_note(lines: list[str], held: Priority | None) -> str | None:
-    """The line `queue show` adds while a priority holds: what it moves first here, and, until
-    Listening's Priority line holds its time, that the coordinator echoes it once."""
-    if held is None:
-        return None
-    items = queued(lines, _ahead(held, lines), held_since=_said(held)) or []
-    hit = lambda item: held.matches(f"{item.name} {item.source}")
-    last = max((at for at, item in enumerate(items) if hit(item)), default=-1)
-    first = [f"{item.id} {item.name}" + ("" if hit(item) else " (waited a day under it)") for item in items[:last + 1]]
-    units = [slug + (f" (waits on {waits})" if waits not in ("", "—", "slot") else "")
-             for slug, text, waits in _queued_units(lines) if held.matches(text)]
-    head = f'priority ({held.said[5:16]} in {held.heard_in}, until {held.until[5:]}): "{held.words}"'
-    if not first and not units:
-        return f"{head} · names nothing here"
-    head += " · first here: " + "; ".join([*([", ".join(first)] if first else []),
-                                           *([f"units {' ▸ '.join(units)}"] if units else [])])
-    if _listened(lines, "Priority") == held.said:
-        return head
-    return f"{head}\nNew here: echo it in one line, then run `project.py <folder> listen Priority '{held.said}'`, so it shows once"
 
 
 def _held(folder: Path) -> Priority | None:
@@ -606,12 +263,6 @@ def start(lines: list[str], goal: str, proof: str) -> None:
     if not _parked(lines):
         raise ProjectError("the project's phase is running: end it with phase")
     _goal(lines, _next(goal, proof))
-
-
-def _line(name: str, value: str) -> str:
-    if not value.strip() or "\n" in value.strip() or "\r" in value:
-        raise ProjectError(f"--{name} takes one non-empty line")
-    return value.strip()
 
 
 def _next(goal: str, proof: str) -> list[str]:
@@ -705,9 +356,6 @@ ACTIVE = {"preparing", "queued", "starting", "running", "waiting"}  # T3's run s
 THREAD_ROW = re.compile(r"(running|overdue|unknown)\b")  # a row whose thread should be running
 PR_ROW = re.compile(r"(running|overdue|unknown|waiting|stuck)\b")  # a row whose PR is still open work
 LINK = re.compile(r"t3-thread://v2/([^/>\s)]+)/([^>\s)]+)")  # bare, in <…>, or a Markdown link's (…)
-# A PR as its URL, owner/repo#N, repo#N (the checkout's owner), or #N (the checkout's repo).
-PR_REF = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)|(?<![\w/.-])([\w.-]*\w(?:/[\w.-]+)?)#(\d+)\b"
-                    r"|(?<![\w/#])#(\d+)\b")
 REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 STALL = 3600  # seconds with no new thread item before a running worker counts as stalled
 REPEAT = 3600  # a finding still true this long after it was sent is sent again
@@ -798,25 +446,6 @@ def _listened(lines: list[str], key: str) -> str:
     start, end = _section(lines, "Listening")
     return next((lines[i][len(f"- {key}:"):].strip() for i in range(start + 1, end)
                  if lines[i].startswith(f"- {key}:")), "")
-
-
-def _ranges(text: str, bound: int = 20) -> str:
-    """text with each range `#20–#22` or `#20–22`, up to bound apart, written out as `#20 #21 #22`."""
-    return re.sub(r"(?<![\w/#])#(\d+)(?:\s*[–-]\s*#|–)(\d+)\b", lambda m: " ".join(
-        f"#{n}" for n in range(int(m[1]), int(m[2]) + 1)) if 0 < int(m[2]) - int(m[1]) <= bound else m[0], text)
-
-
-def _pr_refs(text: str, origin: str, refs: set[str]) -> None:
-    """Adds each PR the text names to refs as `owner/repo#N`: `#N` and `repo#N` resolve
-    against the checkout's origin, `owner/repo`, and a range `#20–#22` names each PR in
-    it (`#20–22` too, but `#20 - 22` stays one PR, since 22 may count something else). Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which tick reports. A `none` Watches value names none."""
-    if text.startswith("none"):
-        return
-    text = _ranges(text)
-    owner = origin.split("/")[0] if origin else "?"
-    for url_repo, url_n, repo, n, local in PR_REF.findall(text):
-        repo = url_repo or (repo if not repo or "/" in repo else f"{owner}/{repo}") or origin or "?"
-        refs.add(f"{repo}#{url_n or n or local}")
 
 
 def _origin(checkout: Path | None) -> str:
@@ -936,18 +565,6 @@ def tick_message(lines: list[str], due: list[tuple[str, str]], path: Path) -> st
                       "</coordinator-tick>",
                       f"Read {path} and handle each line with step 4 of the coordinator skill, loading it only "
                       "if it isn't in your context. Fix the line's row in project.md, or the tick repeats it hourly."])
-
-
-def _write(path: Path, text: str) -> None:
-    handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=".project.md.")
-    with os.fdopen(handle, "w") as f:
-        f.write(text)
-    try:
-        mode = path.stat().st_mode
-    except FileNotFoundError:  # a new file, or one another process just removed
-        mode = 0o644
-    os.chmod(tmp, mode)  # mkstemp makes it 0600
-    os.replace(tmp, path)
 
 
 def _tick(folder: Path, lines: list[str], send: bool) -> int:
@@ -1088,11 +705,12 @@ def main(argv: list[str]) -> int:
                 head = [f"batched {item.id}: {item.batch} · {item.name}"
                         for item in queue_batch(lines, args.key, args.idents)]
             elif args.action == "done":
-                item = queue_done(lines, args.ident, sys.stdin.read() if args.answer == "-" else args.answer)
+                item = resolve(lines, args.ident, sys.stdin.read() if args.answer == "-" else args.answer)
                 head = [f"done {item.id}: {item.kind} · {item.name}"]
             held = _held(args.dir)
-            note = priority_note(lines, held)
-            shown = queue_show(queued(lines, _ahead(held, lines), held_since=_said(held)))
+            items = queued(lines, held)
+            note = held and priority_note(items or [], held, _queued_units(lines), _listened(lines, "Priority"))
+            shown = queue_show(items)
             if head:  # after the response is built, so a failure to build it leaves the file as it was
                 _write(path, "\n".join(lines))
             print("\n".join([*head, shown, *([note] if note else [])]))
