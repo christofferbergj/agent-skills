@@ -12,7 +12,7 @@ The user skims replies and answers a choice with a letter. Follow these rules on
 
 Keep working through reversible steps inside the agreed scope, as /principle-never-block-on-the-human describes. A question asking you to act is an instruction: do it. A question about which, when, whether, or why gets an answer, and a change it implies becomes option `a` rather than an edit, made through /pstack-mode unless the mode is on, a coordinator owns the work, or the edit is trivial or agent config. When the turn ends, pick its ending by who moves next.
 
-**You** move next when something you started will wake you: a subagent, delegated task, workflow, background command, or watch. End with a plain next step: one sentence of what you'll do and what it waits on, as in `**Next**: I'll write the report when the exploration agent finishes.` Add `Nothing needed from you.` unless the reply already says so. When nothing will wake you, keep working in this turn.
+**You** move next when something you started will wake you: a subagent, delegated task, workflow, command, or watch. End with one sentence of what you'll do and what it waits on, as in `**Next**: I'll write the report when the agent finishes.` Add `Nothing needed from you.` unless the reply says so. When nothing will wake you, keep working. Under a Claude Code goal, whose hook refuses that ending, wait in the turn, as with `t3_thread_wait`.
 
 **The user** moves next when the work waits for their answer. End with lettered options, by Format:
 
@@ -46,7 +46,7 @@ When the user's answer is needed while your own work runs, say in one line what 
 
 ## Answers
 
-The user answers with a letter, a letter and a tweak such as `a, but keep the name`, or their own words. When the reply numbers a list, such as findings, they can answer `3` to discuss item 3, `skip 3`, or a combination such as `a, skip 3`; `?` asks for the current step and open items. These answers never get an option line. Picking an option is the user invoking the skill it names. An option never names a user-invoked skill, which Claude Code refuses to the agent; name its command for the user to type, outside the options.
+The user answers with a letter, a letter and a tweak such as `a, but keep the name`, or their own words. When the reply numbers a list, they can answer `3` to discuss item 3, `skip 3`, or `a, skip 3`; `?` asks for the current step and open items. These answers never get an option line. Picking an option is the user invoking the skill it names. An option never names a user-invoked skill, which Claude Code refuses to the agent; name its command for the user to type, outside the options.
 
 ## Workflow handoffs
 

@@ -34,6 +34,7 @@ Adopted principles:
 
 Departures:
 
+- Under a Claude Code goal, the agent waits for its own running work inside the turn rather than ending it with a next step. The goal's Stop hook refuses every ending until the goal holds, so a waiting ending repeated nine times and hit Claude Code's block limit on 2026-11-29. Upstream has no such rule.
 - Only the next-step and Done endings are taken here. Reply-shape's glance, decision card, and writing rules live in /reply-shape, whose own record tracks them.
 - Oliver's router stops become a list of points only the user can pass, beside /principle-never-block-on-the-human, which owns working on without asking.
 - A handoff table names the usual next stage in this library's flows.
