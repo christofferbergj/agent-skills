@@ -419,19 +419,34 @@ class PriorityLine(unittest.TestCase):
                       self.run_in(self.other, "queue", "show").stdout)
 
     def test_pr_terms_drop_a_pr_prefix_and_refuse_what_reads_as_part_of_a_pr(self):
-        for term in ("PR #41", "PR#41", "pr #41"):
+        for term in ("PR #41", "pr #41"):
             with self.subTest(term=term):
                 said = self.run_in(self.heard, "priority", "set", "Ana first", "--match", term).stdout
                 self.assertIn(" · match: #41 · ", said)
         self.assertEqual(self.order(), ["2", "1", "3"])
-        for term in ("acme/api#20–#22", "#22–#20", "#1–#5000", "#20-22", "PR #22–#20"):
+        for term in ("acme/api#20–#22", "#22–#20", "#1–#5000", "#20-22", "PR #22–#20", "acme/api#41?"):
             with self.subTest(term=term):
                 refused = self.run_in(self.heard, "priority", "set", "Ana first", "--match", "Ana", term, code=1).stderr
                 self.assertIn(f"--match '{term.removeprefix('PR ')}' is written like a PR but doesn't read as one", refused)
         self.assertIn(" · match: #41 · ", self.run_in(self.heard, "priority", "show").stdout, "a refused set keeps the last")
-        for term in ("#20–#22", "#20-#22", "#20–22", "acme/api#20", "review #41", "https://github.com/o/r/pull/7"):
+        for term in ("#20–#22", "#20-#22", "#20–22", "acme/api#20", "review #41", "https://github.com/o/r/pull/7",
+                     "PR#41", "PR #41 ready"):
             with self.subTest(term=term):
-                self.run_in(self.heard, "priority", "set", "Ana first", "--match", term)
+                said = self.run_in(self.heard, "priority", "set", "Ana first", "--match", term).stdout
+                self.assertIn(f" · match: {term} · ", said, "kept as written")
+
+    def test_a_priority_naming_nothing_here_needs_no_listening(self):
+        text = (self.other / "project.md").read_text()
+        (self.other / "project.md").write_text(text[:text.index("## Listening")])
+        self.run_in(self.heard, "priority", "set", "Zed first", "--match", "Zed")
+        self.assertIn("names nothing here", self.run_in(self.other, "queue", "show").stdout)
+
+    def test_an_echo_compares_the_stamp_as_written(self):
+        until = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d %H:%M")
+        (self.root / "priority.md").write_text(f'- 2026-11-29 09:00 · audit · until {until} · match: Ana · "Ana first"\n')
+        self.assertIn("listen Priority '2026-11-29 09:00'", self.run_in(self.other, "queue", "show").stdout)
+        self.run_in(self.other, "listen", "Priority", "2026-11-29 09:00")
+        self.assertNotIn("New here", self.run_in(self.other, "queue", "show").stdout)
 
     def test_matching_echo_and_aging_edges(self):
         for term, text, hit in [("#6242–#6244", "Review #6242–#6244", True), ("#6242–#6244", "Review #6243", True),
@@ -467,7 +482,7 @@ class PriorityLine(unittest.TestCase):
         self.assertEqual([item.name for item in ranked], ["Old task", "Review old release", "Review Ana PR"])
         self.assertIn("first here: 2 Old task (waited a day under it), 1 Review old release (waited a day under it), "
                       "3 Review Ana PR; units ana-docs (waits on pilot proof)",
-                      q.priority_note(ranked, ana, p._queued_units(lines), ""))
+                      q.priority_note(ranked, ana, p._queued_units(lines), lambda: ""))
 
     def test_it_ends_at_its_time_and_refuses_what_it_cant_hold(self):
         self.run_in(self.heard, "priority", "set", "Ana first", "--match", "Ana", "--until", "2999-01-01")

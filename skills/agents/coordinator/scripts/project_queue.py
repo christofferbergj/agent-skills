@@ -22,6 +22,7 @@ import tempfile
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Callable
 
 CELL = re.compile(r"(?<!\\)\|")
 
@@ -283,6 +284,7 @@ class Priority:
     words: str
     prs: tuple[tuple[str, ...], ...] = field(init=False, repr=False, compare=False)  # each PR term's PRs
     patterns: tuple[re.Pattern, ...] = field(init=False, repr=False, compare=False)  # each other term
+    written: str | None = field(default=None, compare=False)  # said as the file wrote it, which Listening's Priority echoes
 
     def __post_init__(self) -> None:
         named = [tuple(_only_prs(term)) for term in self.terms]
@@ -295,7 +297,7 @@ class Priority:
     @property
     def stamp(self) -> str:
         """When it was said, as the line writes it and Listening's Priority echoes it."""
-        return self.said.strftime(SAID)
+        return self.written or self.said.strftime(SAID)
 
     def matches(self, text: str) -> bool:
         """Whether a term is in text. A term that is only PRs, a range, a URL, `owner/repo#N`,
@@ -324,7 +326,7 @@ PR_RANGE = re.compile(r"#(\d+)(?:\s*[–-]\s*#|–)(\d+)")
 # A term written like a PR, which `priority set` refuses unless it reads whole as one PR or a range.
 PR_LIKE = re.compile(r"\S*#\d+(?:\s*[–-]\s*#?\d+)?|https?://\S+/pull/\S*")
 PR_ONE = re.compile(r"(?:[\w.-]*\w(?:/[\w.-]+)?)?#\d+|https?://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
-PR_PREFIX = re.compile(r"\Apr\s*(?=#)", re.I)  # `PR #41` and `PR#41` mean `#41`
+PR_PREFIX = re.compile(r"\Apr\s+(?=#\d+(?:\s*[–-]\s*#?\d+)?\Z)", re.I)  # `PR #41` means `#41`; `PR#41` is repo pr
 
 
 def _ranges(text: str, bound: int = 20) -> str:
@@ -374,7 +376,7 @@ def _pr_term(term: str) -> str:
     """term without a leading `PR`, refused when it is written like a PR but doesn't read whole
     as one PR or as a range of up to SPAN_MAX in order."""
     term = PR_PREFIX.sub("", term)
-    if not PR_LIKE.fullmatch(term):
+    if not (PR_LIKE.fullmatch(term) or not re.search(r"\s", term) and re.search(r"#\d|/pull/", term)):
         return term
     span = PR_RANGE.fullmatch(term)
     if span and 0 < int(span[2]) - int(span[1]) <= SPAN_MAX or not span and PR_ONE.fullmatch(term):
@@ -401,7 +403,7 @@ def priority(root: Path, now: datetime | None = None) -> Priority | None:
     if not all(terms):
         raise ProjectError(f"{path} holds an empty match term: run `priority set` or `priority clear`")
     try:
-        held = Priority(datetime.fromisoformat(said), heard_in, datetime.strptime(until, STAMP), terms, words)
+        held = Priority(datetime.fromisoformat(said), heard_in, datetime.strptime(until, STAMP), terms, words, said)
     except ValueError as error:
         raise ProjectError(f"{path} holds a date that isn't one ({error}): run `priority set` or "
                            "`priority clear`") from error
@@ -427,7 +429,7 @@ def set_priority(root: Path, words: str, terms: list[str], heard_in: str, until:
 
 
 def priority_note(items: list[Item], held: Priority | None, units: list[tuple[str, str, str]],
-                  echoed: str) -> str | None:
+                  echoed: Callable[[], str]) -> str | None:
     """The line `queue show` adds while a priority holds: the items queued() put ahead of the
     rest and the queued units, (slug, what it is, what it waits on), it names; and, until
     echoed, Listening's Priority line, holds its time, that the coordinator echoes it once."""
@@ -442,6 +444,6 @@ def priority_note(items: list[Item], held: Priority | None, units: list[tuple[st
         return f"{head} · names nothing here"
     head += " · first here: " + "; ".join([*([", ".join(first)] if first else []),
                                            *([f"units {' ▸ '.join(named)}"] if named else [])])
-    if echoed == held.stamp:
+    if echoed() == held.stamp:
         return head
     return f"{head}\nNew here: echo it in one line, then run `project.py <folder> listen Priority '{held.stamp}'`, so it shows once"

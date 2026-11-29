@@ -709,7 +709,7 @@ def main(argv: list[str]) -> int:
                 head = [f"done {item.id}: {item.kind} · {item.name}"]
             held = _held(args.dir)
             items = queued(lines, held)
-            note = held and priority_note(items or [], held, _queued_units(lines), _listened(lines, "Priority"))
+            note = held and priority_note(items or [], held, _queued_units(lines), lambda: _listened(lines, "Priority"))
             shown = queue_show(items)
             if head:  # after the response is built, so a failure to build it leaves the file as it was
                 _write(path, "\n".join(lines))
