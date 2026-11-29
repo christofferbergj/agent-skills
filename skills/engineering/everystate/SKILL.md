@@ -19,21 +19,22 @@ npx -y everystate@0.4.2 -config Rung.cfg Spec.tla   # another configuration of t
 npx -y everystate@0.4.2 -json Spec.tla              # the result as one JSON object, the last line of stdout
 ```
 
-| Exit     | Meaning                                                                                                   |
-| -------- | --------------------------------------------------------------------------------------------------------- |
-| 0        | Every reachable state was checked, and no rule broke.                                                     |
-| 10       | An `ASSUME` is false.                                                                                     |
-| 11       | Deadlock: a state has no next step. Set `CHECK_DEADLOCK FALSE` when stopping there is a correct end.      |
-| 12       | An `INVARIANT` broke.                                                                                     |
-| 13       | A `PROPERTY` broke.                                                                                       |
-| 75       | An action leaves a variable without a next value. Name the variable in the action, or in its `UNCHANGED`. |
-| 150, 151 | The spec, or the `.cfg`, does not parse.                                                                  |
-| 255      | The checker could not evaluate the spec. The message names the expression.                                |
+| Exit        | Meaning                                                                                                                         |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 0           | Every reachable state was checked, and no rule broke.                                                                           |
+| 10          | An `ASSUME` is false.                                                                                                           |
+| 11          | Deadlock: a state has no next step. Set `CHECK_DEADLOCK FALSE` when stopping there is a correct end.                            |
+| 12          | An `INVARIANT` broke.                                                                                                           |
+| 13          | A `PROPERTY` broke.                                                                                                             |
+| 150, 151    | The spec, or the `.cfg`, does not parse.                                                                                        |
+| 1           | The command line is wrong, such as an option the checker does not know.                                                         |
+| 75, 76, 255 | The checker could not evaluate the spec. The message names what failed, and the code depends on where it failed and on `-json`. |
 
 The JSON object has `status` and the state counts. On a broken rule it also has `name` and `trace`, the shortest list of `{action, state}` steps that reaches the break.
 
-Two mistakes end in exit 255:
+Three mistakes end in one of those last three codes:
 
+- An action leaves a variable without a next value. Name the variable in the action, or in its `UNCHANGED`.
 - A `.cfg` boolean is `TRUE` or `FALSE`. The checker reads `true` as a model value, and the run stops where the spec uses it as a boolean.
 - Comparing values of different types, such as `1 = "done"`, is an error, as in TLC. Give each variable one type in every state.
 
