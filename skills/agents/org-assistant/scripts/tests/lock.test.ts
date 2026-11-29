@@ -42,11 +42,10 @@ test("a scan killed while it holds the lock leaves the next one free to run", as
     stdio: "ignore",
   });
   t.after(() => scan.kill("SIGKILL"));
-  // Wait for the scan to reach its slow `thread show` before probing the lock: the probe takes the
-  // lock itself while it is free, so a probe racing the scan's start makes the scan skip.
+  // Wait until the scan is inside its run, at its slow `thread show`, before probing the lock.
   // A deadline, not a count of tries: a slow runner can take seconds to start Node.
   const deadline = Date.now() + 60_000;
-  while (!existsSync(join(org.fake, "show.jsonl"))) {
+  while (org.shown().length === 0) {
     assert.ok(Date.now() < deadline, "the scan never reached its thread show");
     await delay(50);
   }
