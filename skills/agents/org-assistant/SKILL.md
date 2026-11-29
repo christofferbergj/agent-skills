@@ -37,7 +37,7 @@ Take the branch that matches what started this run.
 
 Shape the post as /reply-shape's glance, with the content [the rules](references/rules.md#what-a-post-holds) give the overview and the delta, and only the items that still need the user. Every time is in the profile's timezone. Name each ticket, PR, and message by its id, linked with the URL `batch` printed after its ref, as in `example/web#11 <https://…>`, or, for one you read from a source yourself, with the URL the source gave; never build a link by guessing. End with /next-options: the open call as `a`, repeated with the same letter while it stays open and adding no new option; a new offer becomes the call only when none is open (`ledger <org> call set "<offer>"`), and otherwise joins the queue (`call queue "<offer>"`). Put the batch id and the open call's id in the fold, as `batch <id> · call <id>`, so the scan can tell the post went out and the next `a` can tell which call it answers.
 
-**Complete when** the post shows at most six items, ends on the one open call or on **Done**, and carries the batch id and the call id.
+**Complete when** the post shows at most six items, ends on the one open call, on **Done**, or on the one line that nothing needs the user, and carries the batch id and the call id.
 
 ## 4. Record
 
