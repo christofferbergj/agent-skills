@@ -113,6 +113,7 @@ For a feature or a bug, start with `pstack-mode` and give it the goal and how yo
 - [create-verification-skill](skills/engineering/create-verification-skill/SKILL.md)
 - [diagnosing-bugs](skills/engineering/diagnosing-bugs/SKILL.md)
 - [emil-design-eng](skills/engineering/emil-design-eng/SKILL.md)
+- [everystate](skills/engineering/everystate/SKILL.md)
 - [gestures](skills/engineering/gestures/SKILL.md)
 - [implement](skills/engineering/implement/SKILL.md)
 - [implement-spec](skills/engineering/implement-spec/SKILL.md)
@@ -258,6 +259,7 @@ Skills CLI does not install dependencies transitively. Install each companion's 
 | `interrogate`                                                                                                  | `domain-modeling`, `swarm`, `arena`, `in-your-own-words`                                  |                                                                                                                                                                                                                                       |
 | `create-formal-verification-skill`                                                                             | `writing-for-agents`                                                                      | `statechart` for a generated TLA+ check                                                                                                                                                                                               |
 | `maintain-formal-verification-skill`                                                                           | `writing-for-agents`                                                                      |                                                                                                                                                                                                                                       |
+| `everystate`                                                                                                   |                                                                                           | `statechart` for the TLC cross-check and a chart                                                                                                                                                                                      |
 | `maintain-verification-skill`                                                                                  | `swarm`                                                                                   |                                                                                                                                                                                                                                       |
 | `recall`                                                                                                       | `unslop`, `swarm`                                                                         |                                                                                                                                                                                                                                       |
 | `teach`                                                                                                        | `unslop`                                                                                  | `how` for behavior, `why` for rationale, at least one; `swarm` to run both in parallel                                                                                                                                                |
@@ -279,4 +281,4 @@ Skills CLI does not install dependencies transitively. Install each companion's 
 
 ## License
 
-[MIT](LICENSE). Adapted skills retain the notices and `UPSTREAM.md` records for Matt Pocock, Lauren Tan, Cursor, the OpenClaw Foundation, Emil Kowalski, Oliver Cederborg, Ayoub Ghriss, Hugo Richard, Theo Browne, and Maze inside their own directories.
+[MIT](LICENSE). Adapted skills retain the notices and `UPSTREAM.md` records for Matt Pocock, Lauren Tan, Cursor, the OpenClaw Foundation, Emil Kowalski, Oliver Cederborg, Ayoub Ghriss, Hugo Richard, Theo Browne, Maze, and Matt Carey inside their own directories.

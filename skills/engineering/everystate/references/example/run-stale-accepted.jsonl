@@ -1,0 +1,5 @@
+{"state": {"version": 0, "content": []}}
+{"action": "Load", "params": ["d1"], "state": {"phase": {"d1": "loaded", "...": 0}}}
+{"action": "Load", "params": ["d2"], "state": {"phase": {"d2": "loaded", "...": 0}}}
+{"action": "Save", "params": ["d1"], "state": {"version": 1, "content": ["d1"]}}
+{"action": "Save", "params": ["d2"], "state": {"version": 2, "content": ["d2"]}}
