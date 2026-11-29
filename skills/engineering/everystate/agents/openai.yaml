@@ -1,0 +1,3 @@
+interface:
+  display_name: "Everystate"
+  short_description: "Check a TLA+ model without Java, or a recorded run against it"
