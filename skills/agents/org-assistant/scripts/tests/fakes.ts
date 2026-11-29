@@ -283,6 +283,7 @@ function t3(args: string[]): void {
   if (verb === "list") {
     console.log(JSON.stringify(state.threads));
   } else if (verb === "show") {
+    log("show", args);
     if (state.show_ms) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, state.show_ms);
     if (state.assistant === null) {
       process.stderr.write("the thread is gone\n");

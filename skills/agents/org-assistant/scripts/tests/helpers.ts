@@ -239,6 +239,11 @@ export class Org {
     return this.lines("probe.jsonl");
   }
 
+  /** Every `thread show` the fake t3 received, as its arguments. */
+  shown(): string[][] {
+    return this.lines("show.jsonl");
+  }
+
   private lines<T>(name: string): T[] {
     const path = join(this.fake, name);
     if (!existsSync(path)) return [];
@@ -273,7 +278,11 @@ export class Org {
     return release;
   }
 
-  /** Whether another process holds one of acme's locks with flock(1). */
+  /**
+   * Whether another process holds one of acme's locks with flock(1). The probe takes the lock
+   * itself while it is free, so a scan starting at that moment sees it held and skips, since tests
+   * run with `ORG_ASSISTANT_LOCK_WAIT=0`: call it only once the holder is known to run or be gone.
+   */
   locked(name: string): boolean {
     const args = ["--nonblock", "--conflict-exit-code", "75", this.statePath(name), "true"];
     return spawnSync("flock", args).status === 75;
