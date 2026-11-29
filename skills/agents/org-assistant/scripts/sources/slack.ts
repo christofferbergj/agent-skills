@@ -1,10 +1,12 @@
 /**
- * Slack: direct messages and mentions the user hasn't answered, and a message count for each
- * confirmed channel. The waiting list is kept apart from the search cursors, so a message stays on
- * it across scans until the user answers or it is three days old; each scan that reads the user's
- * replies to their end reports every one past the wait, and the pending state's ids keep it from
- * joining a batch twice. Keeps channel, message, and thread ids only: the search text is parsed for
- * them and dropped, and so is the sender.
+ * Slack: direct messages and mentions from people the user hasn't answered, and a message count for
+ * each confirmed channel. An app's message, such as Linear's or GitHub's Slack app, never waits: the
+ * scan reads those sources itself. A reply in a conversation the user wrote in shortly before waits
+ * longer, since they are in it and will likely see it. The waiting list is kept apart from the
+ * search cursors, so a message stays on it across scans until the user answers or it is three days
+ * old; each scan that reads the user's replies to their end reports every one past the wait, and the
+ * pending state's ids keep it from joining a batch twice. Keeps channel, message, and thread ids
+ * only: the search text is parsed for them and dropped, and so is the sender.
  */
 import { Executor, LIMITED, SourceError, read } from "../calls.ts";
 import type { Change } from "../changes.ts";
@@ -17,9 +19,20 @@ import {
   object,
   optional,
   string,
+  withDefault,
 } from "../parse.ts";
 import type { SlackSource } from "../profile.ts";
-import { DAY, fromSlackTs, isSlackTs, iso, local, localIso, sleep, slackTs } from "../time.ts";
+import {
+  DAY,
+  HOUR,
+  fromSlackTs,
+  isSlackTs,
+  iso,
+  local,
+  localIso,
+  sleep,
+  slackTs,
+} from "../time.ts";
 import type { Adapter, Allowance, Context, Window } from "./index.ts";
 
 const TOOL = "tools.slack.mcp.slack_search_public_and_private";
@@ -30,6 +43,8 @@ const LIMIT = 20;
  */
 export const SLACK_CALLS = 40;
 const FORGET = 3 * DAY; // a waiting message older than this leaves the list
+/** How far back a message of the user's makes the conversation one they are in. */
+const ENGAGED = 2 * HOUR;
 /**
  * In this order: the user's replies come after the messages that may await them, and the channels
  * last, so a busy channel never keeps a waiting message from waking the thread.
@@ -42,7 +57,8 @@ const OVERLAP = 600;
 const RESULT = /^### Result (\d+) of (\d+)\s*$/gm;
 const HEADER = /^## Messages \((\d+) results?\)/m;
 const CHANNEL = /^Channel: (.*?)\s*\(ID: ([A-Z0-9]+)\)/m;
-const FROM = /^From: .*\(ID: ([A-Z0-9]+)\)/m;
+const FROM = /^From: .*\(ID: ([A-Z0-9]+)\)(.*)$/m;
+const BOT = /\[BOT\]/;
 const TS = /^Message_ts: ([0-9]+\.[0-9]+)/m;
 const THREAD = /[?&]thread_ts=([0-9]+\.[0-9]+)/;
 const CURSOR = /`([A-Za-z0-9+/=_-]{8,})`/;
@@ -72,6 +88,10 @@ const waiting = object({
 });
 type Waiting = Infer<typeof waiting>;
 
+/** A message of the user's, kept while it can still make a later message's conversation theirs. */
+const mine = object({ channel: string, ts: slackTs, thread: nullable(string) });
+type Mine = Infer<typeof mine>;
+
 const section = object({
   cursors: object({
     dm: optional(cursor),
@@ -80,12 +100,13 @@ const section = object({
     replies: optional(cursor),
   }),
   waiting: array(waiting),
+  mine: withDefault(array(mine), []),
 });
 type Section = Infer<typeof section>;
 
 const page = object({ results: string, pagination_info: optional(nullable(string)) });
 
-type Message = MessageId & { from: string; thread: string | null; dm: boolean };
+type Message = MessageId & { from: string; bot: boolean; thread: string | null; dm: boolean };
 
 const refOf = (item: MessageId) => `slack:${item.channel}:${item.ts}`;
 
@@ -99,10 +120,12 @@ function messageOf(fields: string): Message | null {
   if (channel === null || ts === undefined || !isSlackTs(ts)) return null;
   const thread = THREAD.exec(fields)?.[1] ?? null;
   const label = channel[1] ?? "";
+  const from = FROM.exec(fields);
   return {
     channel: channel[2] ?? "",
     ts,
-    from: FROM.exec(fields)?.[1] ?? "",
+    from: from?.[1] ?? "",
+    bot: BOT.test(from?.[2] ?? ""),
     thread: thread !== ts ? thread : null,
     dm: label.startsWith("DM") || label.startsWith("Group DM"),
   };
@@ -235,17 +258,23 @@ function search(ask: Ask, input: Record<string, unknown>, start: Cursor) {
   }
 }
 
-/** The user wrote after it in the same DM, or in the same channel thread. */
-function answered(item: Waiting, mine: Message[]): boolean {
-  return mine.some(
-    (reply) =>
-      reply.channel === item.channel &&
-      Number(reply.ts) > Number(item.ts) &&
-      (item.dm ||
-        (reply.thread ?? reply.ts) === (item.thread ?? item.ts) ||
-        reply.thread === item.ts),
+/** The user's message is in the same DM as the waiting one, or in its channel thread. */
+const together = (item: Waiting, own: Mine) =>
+  own.channel === item.channel &&
+  (item.dm || (own.thread ?? own.ts) === (item.thread ?? item.ts) || own.thread === item.ts);
+
+/** The user wrote after it in the same conversation. */
+const answered = (item: Waiting, own: readonly Mine[]) =>
+  own.some((reply) => together(item, reply) && Number(reply.ts) > Number(item.ts));
+
+/** The user wrote in the same conversation in the ENGAGED before it. */
+const engaged = (item: Waiting, own: readonly Mine[]) =>
+  own.some(
+    (earlier) =>
+      together(item, earlier) &&
+      Number(earlier.ts) < Number(item.ts) &&
+      Number(item.ts) - Number(earlier.ts) <= ENGAGED / 1000,
   );
-}
 
 function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
   const ask = asker(new Executor(source, [TOOL]), ctx.allowance);
@@ -263,9 +292,12 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
     replies: prev?.cursors.replies ?? begin,
   };
   const wait = ctx.schedule.slack_wait_minutes * 60;
+  const engagedWait = ctx.schedule.slack_engaged_wait_minutes * 60;
   const recent = (item: MessageId) => now - Number(item.ts) < FORGET / 1000;
   const list = (prev?.waiting ?? []).filter(recent);
-  if (window.kind === "baseline") return { section: { cursors, waiting: list }, changes: [] };
+  if (window.kind === "baseline") {
+    return { section: { cursors, waiting: list, mine: [] }, changes: [] };
+  }
 
   const known = new Set(list.map(refOf));
   /**
@@ -273,7 +305,7 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
    * was on the list are read again: the replies cursor goes back to it, and forgets those it saw.
    */
   const awaits = (message: Message) => {
-    if (message.from === me || BOTS.has(message.from) || !recent(message)) return;
+    if (message.from === me || message.bot || BOTS.has(message.from) || !recent(message)) return;
     if (known.has(refOf(message))) return;
     known.add(refOf(message));
     // The sender's id is needed only for the check above, so it stays out of the snapshot.
@@ -319,12 +351,21 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
 
   // A reply takes its message off the list whenever it is read. The rest are known unanswered only
   // when the replies were read to their end, so only then does one past the wait wake the thread.
+  // The user's own messages are kept as long as one can still lengthen a waiting message's wait.
+  const keepFrom = now - (ENGAGED / 1000 + Math.max(wait, engagedWait));
+  const kept = new Map<string, Mine>();
+  for (const own of [...(prev?.mine ?? []), ...found.replies]) {
+    if (Number(own.ts) >= keepFrom) {
+      kept.set(refOf(own), { channel: own.channel, ts: own.ts, thread: own.thread });
+    }
+  }
+  const own = [...kept.values()].sort((a, b) => Number(a.ts) - Number(b.ts));
   const waiting = list.filter((item) => !answered(item, found.replies));
   const unanswered = repliesRead ? waiting : [];
   const changes: Change[] = [];
   for (const item of unanswered) {
     const age = now - Number(item.ts);
-    if (age < wait) continue;
+    if (age < (engaged(item, own) ? engagedWait : wait)) continue;
     changes.push(
       ctx.change("slack.waiting", {
         ref: refOf(item),
@@ -354,7 +395,7 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
     );
   }
   return {
-    section: { cursors, waiting },
+    section: { cursors, waiting, mine: own },
     changes,
     ...(stuck !== null
       ? {

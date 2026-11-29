@@ -58,6 +58,8 @@ export type SlackMessage = {
   text?: string;
   /** A record the tool sent without its `Message_ts:` line. */
   broken?: boolean;
+  /** An app's message, which the tool marks `[BOT]`. */
+  bot?: boolean;
 };
 export type Check = { status: string; conclusion: string; name?: string; __typename?: string };
 export type Pr = {
@@ -146,7 +148,7 @@ function slackPage(messages: SlackMessage[], limit: number, offset: number) {
     lines.push(
       `### Result ${index + 1} of ${shown.length}`,
       `Channel: ${label} (ID: ${m.channel})`,
-      `From: Invented Person <invented@example.com> (ID: ${m.from}) `,
+      `From: Invented Person <invented@example.com> (ID: ${m.from}) ${m.bot ? " [BOT]" : ""}`,
       "Time: 2026-11-26 10:00:00 CET",
       ...(m.broken ? [] : [`Message_ts: ${m.ts}`]),
       `Permalink: [link](https://example.slack.com/archives/${m.channel}/p${m.ts.replace(".", "")}${thread})`,

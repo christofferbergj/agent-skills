@@ -114,6 +114,7 @@ test("a loaded profile fills the schedule's defaults and reads ~ as the home fol
     batch_slots: ["13:00", "17:00"],
     daily_deltas: 6,
     slack_wait_minutes: 30,
+    slack_engaged_wait_minutes: 120,
     retries: 1,
     source_failures: 3,
   });
