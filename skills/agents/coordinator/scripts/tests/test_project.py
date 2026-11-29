@@ -430,7 +430,7 @@ class PriorityLine(unittest.TestCase):
                 self.assertIn(f"--match '{term.removeprefix('PR ')}' is written like a PR but doesn't read as one", refused)
         self.assertIn(" · match: #41 · ", self.run_in(self.heard, "priority", "show").stdout, "a refused set keeps the last")
         for term in ("#20–#22", "#20-#22", "#20–22", "acme/api#20", "review #41", "https://github.com/o/r/pull/7",
-                     "PR#41", "PR #41 ready"):
+                     "PR#41", "PR #41 ready", "packages/pull/README.md"):
             with self.subTest(term=term):
                 said = self.run_in(self.heard, "priority", "set", "Ana first", "--match", term).stdout
                 self.assertIn(f" · match: {term} · ", said, "kept as written")

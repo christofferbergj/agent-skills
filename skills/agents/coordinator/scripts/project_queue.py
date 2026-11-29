@@ -375,7 +375,7 @@ def _pr_term(term: str) -> str:
     """term without a leading `PR`, refused when it is written like a PR but doesn't read whole
     as one PR or as a range of up to SPAN_MAX in order."""
     term = PR_PREFIX.sub("", term)
-    if not (PR_LIKE.fullmatch(term) or not re.search(r"\s", term) and re.search(r"#\d|/pull/", term)):
+    if not (PR_LIKE.fullmatch(term) or not re.search(r"\s", term) and re.search(r"#\d", term)):
         return term
     span = PR_RANGE.fullmatch(term)
     if span and 0 < int(span[2]) - int(span[1]) <= SPAN_MAX or not span and PR_ONE.fullmatch(term):
