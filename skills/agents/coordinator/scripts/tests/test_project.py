@@ -3,7 +3,7 @@ decisions, a Result section, notes under the Workers table, and a learning that 
 into the Listening heading. Each edit changes only its own lines, and a phase end resets
 only the phase's sections.
 Run: python3 -m unittest discover -s skills/agents/coordinator/scripts/tests"""
-import json, os, pathlib, re, subprocess, sys, tempfile, unittest
+import base64, json, os, pathlib, re, subprocess, sys, tempfile, unittest, unittest.mock
 from datetime import date, datetime, timedelta
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "project.py"
@@ -721,8 +721,9 @@ class Status(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = pathlib.Path(temporary.name)
-        self.fake, self.dir = self.root / "fake", self.root / "coordinator" / "export"
+        self.fake, self.dir, self.tmp = self.root / "fake", self.root / "coordinator" / "export", self.root / "tmp"
         (self.fake / "bin").mkdir(parents=True)
+        self.tmp.mkdir()
         (self.fake / "userdata").mkdir()
         (self.fake / "userdata" / "environment-id").write_text("env\n")
         self.dir.mkdir(parents=True)
@@ -752,7 +753,7 @@ class Status(unittest.TestCase):
     def run_project(self, *args):
         for name, value in [("threads", self.threads), ("prs", self.prs), ("checks", self.checks)]:
             (self.fake / f"{name}.json").write_text(json.dumps(value))
-        env = {**os.environ, "FAKE": str(self.fake), "T3CODE_HOME": str(self.fake),
+        env = {**os.environ, "FAKE": str(self.fake), "T3CODE_HOME": str(self.fake), "TMPDIR": str(self.tmp),
                "PATH": f"{self.fake / 'bin'}:{os.environ['PATH']}"}
         result = subprocess.run([sys.executable, str(SCRIPT), str(self.dir), *args], capture_output=True, text=True,
                                 env=env)
@@ -886,6 +887,53 @@ class Status(unittest.TestCase):
         self.write("# ◆ bare\n\nCoordinator: <t3-thread://v2/env/lead> · Checkout: {checkout}\n\n## Goal\n\nShip.\n")
         self.assertEqual(self.status(), {"project": "bare", "goal": "Ship.", "queue": None, "queue_unread": None,
                                          "groups": [], "unread_rows": [], "decisions": [], "phases": []})
+
+    def test_html_reads_live_state_once_and_adds_the_pages_path(self):
+        alone = self.status()
+        t3_alone, gh_alone = len(self.calls("t3")), len(self.calls("gh"))
+        self.assertEqual((t3_alone, gh_alone), (1, 4))  # w1's thread; view and checks for the 2 PRs on rows not done
+        for tool in ("t3", "gh"):
+            (self.fake / f"{tool}-calls.jsonl").unlink()
+        data = self.status("--html")
+        self.assertEqual((len(self.calls("t3")), len(self.calls("gh"))), (t3_alone, gh_alone))
+        path = pathlib.Path(data.pop("html_path"))
+        self.assertEqual(data, alone)
+        self.assertEqual(path, self.tmp / f"coordinator-status-{os.getuid()}" / "export.html")
+        block = path.read_text().split('<script type="application/json" id="status-data">')[1].split("</script>")[0]
+        self.assertEqual(json.loads(base64.b64decode(json.loads(block)).decode()), data)
+        self.assertNotIn("html_path", self.status())
+        self.assertEqual(sorted(entry.name for entry in self.dir.iterdir()), ["project.md"])
+
+    def test_the_page_goes_to_a_private_folder_and_never_through_a_planted_link(self):
+        project_md = self.dir / "project.md"
+        folder = self.tmp / f"coordinator-status-{os.getuid()}"
+        folder.mkdir(mode=0o700)
+        (folder / "export.html").symlink_to(project_md)
+        before = project_md.read_text()
+        with unittest.mock.patch.object(p.tempfile, "gettempdir", return_value=str(self.tmp)):
+            page = p._write_page("export", "<p>page</p>")
+            self.assertEqual((page, page.is_symlink(), page.read_text()), (folder / "export.html", False, "<p>page</p>"))
+            self.assertEqual((project_md.read_text(), page.stat().st_mode & 0o777), (before, 0o600))
+            folder.chmod(0o755)
+            with self.assertRaisesRegex(p.ProjectError, "only this user can open"):
+                p._write_page("export", "<p>page</p>")
+
+    def test_html_bakes_the_data_into_one_block_that_round_trips_and_no_text_escapes_it(self):
+        hostile = "</script><script>alert(1)</script> <!-- <script> x"
+        self.write(**{"the user's go": hostile, "CSV first.": "<img src=x onerror=alert(1)>"})
+        self.prs["acme/app#12"]["title"] = "</script><b>x</b>"
+        data = self.status()
+        path = pathlib.Path(self.status("--html")["html_path"])
+        self.assertTrue(path.is_absolute())
+        page = path.read_text()
+        pasted = re.sub(r"\\u([0-9a-fA-F]{4})", lambda match: chr(int(match.group(1), 16)), page)  # html_render's `html`
+        for text in (page, pasted):
+            opener = '<script type="application/json" id="status-data">'
+            self.assertEqual(text.count(opener), 1)
+            block = text.split(opener)[1].split("</script>")[0]
+            self.assertEqual(json.loads(base64.b64decode(json.loads(block)).decode()), data)
+            self.assertNotRegex(text, r"(?i)alert\(1\)|<b>|<img|<(script|link)[^>]+src=|https?://|innerHTML")
+        self.assertIn("function draw(data)", page)
 
 
 if __name__ == "__main__":

@@ -35,9 +35,12 @@ Result. Every edit leaves the rest of the file byte for byte and replaces the fi
                                     project beside DIR: items and queued units a TERM names
                                     go first, until WHEN (default a day); `priority clear`
                                     ends it, `priority show` prints it
-  project.py DIR status [--no-live] print the project's overview as JSON (references/status.md),
-                                    reading thread, PR, and check state live; --no-live skips
-                                    t3 and gh. Never writes DIR
+  project.py DIR status [--html] [--no-live]
+                                    print the project's overview as JSON (references/status.md),
+                                    reading thread, PR, and check state live; --html also writes
+                                    it into a copy of scripts/status.html in the temp folder and
+                                    adds that file's path as `html_path`; --no-live skips t3
+                                    and gh. Never writes DIR
 
 TEXT, VALUE, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
 and a label. State starts with one of STATES; detail may follow, as in
@@ -45,9 +48,11 @@ and a label. State starts with one of STATES; detail may follow, as in
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -648,6 +653,39 @@ def status_data(lines: list[str], *, live: bool = True, held: Priority | None = 
     return data
 
 
+STATUS_PAGE = Path(__file__).with_name("status.html")
+STATUS_DATA = '<script type="application/json" id="status-data">null</script>'  # draw(data)'s feed
+
+
+def status_html(data: dict) -> str:
+    """status.html with status_data's data baked into its status-data block, so the page
+    draws it with no network. The block holds the data's UTF-8 JSON in base64, as a JSON
+    string: no project.md text can end the block, even when html_render's `html` input
+    turns each `\\uXXXX` back into its character, and the page sets text through textContent."""
+    page = STATUS_PAGE.read_text()
+    if page.count(STATUS_DATA) != 1:
+        raise ValueError(f"{STATUS_PAGE} must hold the status-data block exactly once")
+    encoded = base64.b64encode(json.dumps(data, ensure_ascii=False).encode()).decode()
+    return page.replace(STATUS_DATA, STATUS_DATA.replace("null", f'"{encoded}"'))
+
+
+def _write_page(name: str, text: str) -> Path:
+    """Writes status's page as `<name>.html` in a temp folder only this user can open, and
+    returns its path. The file is replaced whole, so a link planted at its path is never
+    followed."""
+    folder = Path(tempfile.gettempdir()) / f"coordinator-status-{os.getuid()}"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    seen = os.lstat(folder)
+    if not stat.S_ISDIR(seen.st_mode) or seen.st_uid != os.getuid() or seen.st_mode & 0o077:
+        raise ProjectError(f"{folder} isn't a folder only this user can open: remove it, then run status again")
+    handle, tmp = tempfile.mkstemp(dir=folder, prefix=".status.", suffix=".html")  # mode 0600
+    with os.fdopen(handle, "w") as f:
+        f.write(text)
+    page = folder / f"{name}.html"
+    os.replace(tmp, page)
+    return page
+
+
 def _body(lines: list[str], name: str) -> list[str]:
     """The non-blank lines of `## name`, or [] when it has none or isn't there."""
     if f"## {name}" not in lines:
@@ -770,7 +808,9 @@ def main(argv: list[str]) -> int:
     starting.add_argument("--goal", required=True)
     starting.add_argument("--proof", required=True)
     commands.add_parser("tick", allow_abbrev=False).add_argument("--send", action="store_true")
-    commands.add_parser("status", allow_abbrev=False).add_argument("--no-live", action="store_true")
+    showing = commands.add_parser("status", allow_abbrev=False)
+    showing.add_argument("--html", action="store_true")
+    showing.add_argument("--no-live", action="store_true")
     queue = commands.add_parser("queue", allow_abbrev=False).add_subparsers(dest="action", required=True)
     adding = queue.add_parser("add", allow_abbrev=False)
     adding.add_argument("kind", choices=QUEUE_RANK)
@@ -836,6 +876,8 @@ def main(argv: list[str]) -> int:
             return _tick(args.dir, lines, args.send)
         if args.command == "status":
             data = status_data(lines, live=not args.no_live, held=_held(args.dir))
+            if args.html:
+                data = {**data, "html_path": str(_write_page(args.dir.resolve().name, status_html(data)))}
             print(json.dumps(data, ensure_ascii=False, indent=2))
             return 0
         if args.command == "queue":
