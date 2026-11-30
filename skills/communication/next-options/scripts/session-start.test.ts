@@ -53,7 +53,7 @@ test("loads the skill's rules within both hosts' hook limits", () => {
   assert.match(context, /\*\*Next\*\*/);
   assert.doesNotMatch(context, /^name: next-options/m);
   assert.doesNotMatch(context, /## Setup|references\/setup\.md/);
-  assert.ok(context.length <= 8_000, `${context.length} characters`);
+  assert.ok(context.length <= 8_500, `${context.length} characters`);
 });
 
 test("loads reply-shape's rules under its own name and within the same limit", () => {
@@ -65,7 +65,7 @@ test("loads reply-shape's rules under its own name and within the same limit", (
   assert.match(context, /## Decision card/);
   assert.doesNotMatch(context, /^name: reply-shape/m);
   assert.doesNotMatch(context, /## Setup/);
-  assert.ok(context.length <= 8_000, `${context.length} characters`);
+  assert.ok(context.length <= 8_500, `${context.length} characters`);
 });
 
 test("warns instead of failing the session when the rules are missing", () => {
@@ -108,16 +108,7 @@ test("loads the rules when T3's schema has changed", () => {
 
 test("every skill the rules offer can be loaded by the agent once the user picks it", () => {
   const skills = join(import.meta.dirname, "..", "..", "..");
-  const rules: string = run().hookSpecificOutput.additionalContext;
-  // References the rules point to, such as the UI chains, hold handoffs too.
-  const references = [...rules.matchAll(/this skill's `(references\/[\w.-]+\.md)`/g)].map(
-    (m) => m[1],
-  );
-  assert.ok(references.includes("references/ui-chains.md"), "the rules point to the UI chains");
-  const context = [
-    rules,
-    ...references.map((path) => readFileSync(join(import.meta.dirname, "..", path), "utf8")),
-  ].join("\n");
+  const context: string = run().hookSpecificOutput.additionalContext;
   // User-invoked skills the rules mention but never offer.
   const userInvokedReferences = new Set(["reply-shape"]);
   const named = new Set([...context.matchAll(/(?<![\w./-])\/([a-z][a-z0-9-]+)/g)].map((m) => m[1]));

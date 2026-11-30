@@ -12,8 +12,8 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 // Claude Code previews context past 10,000 characters and Codex past about 2,500 tokens;
-// 8,000 characters of Markdown stays under both.
-const LIMIT = 8_000;
+// 8,500 characters of these rules measured about 2,050 tokens, under both.
+const LIMIT = 8_500;
 const SETUP = /^## Setup\s*$/m;
 // T3CODE_HOME moves T3's data directory, as T3's own CLI reads it.
 const T3_STATE_DB =
