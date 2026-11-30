@@ -62,7 +62,7 @@ When a stage of this library's flows finishes, the usual `a` is the next unsettl
 - A Clean review without a PR → open a draft PR through /pr
 - A draft PR with code /thermos hasn't seen → /thermos, fix in-scope findings, re-review them with /review-loop, then mark it ready
 - A draft PR → watch it, or address its review comments
-- A stage of a chain in this skill's `references/ui-chains.md` → that chain's next stage
+- A UI skill finished → its next stage in this skill's `references/ui-chains.md`
 
 While the /thermos line applies, `b` is its pass over the whole PR up to mark-ready, then /babysit-and-ship; on a PR, the /review-loop line's `b` is that review, then /babysit-and-ship. The pass's fixes, /review-loop's included, and a rebase that keeps patch-ids count as seen. A PR that fits /review-loop's small-diff tier skips that line.
 
