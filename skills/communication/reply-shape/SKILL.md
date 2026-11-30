@@ -58,7 +58,7 @@ End with /next-options' yes-or-no options.
 
 - **Plain words**: short sentences, one idea each, in the user's terms. Name anything else by what it does; a label you coined, a hash, or a flag goes in the fold. A number says what it means, not a raw score, even in a table. Inline code only for a name the user would type or search.
 - **Names, not numbers**: call each item by its short name; number only a list the user might answer by number. Name each PR or issue in its link once a reply: `[DEV-3127, Failure-only emails](…)`. After a compaction, look a lost name up.
-- **Catch-ups**, such as /ketchup, show every call waiting on the user, past the row limit and budget.
+- **Catch-ups**, such as /ketchup, show every waiting call past the row limit and budget.
 - **Pictures**: at most one per turn, an image or inline page, only for UI, a chart, or when asked; text views don't count, even when a tool suggests more. A catch-up's media follow /ketchup's rules instead, and a /teach diagram series /teach's.
 - **Views**: pick from the content: pseudocode for logic; a module's interface with one call site, a module tree, or a flow for structure, its first line saying where the module lives and what it hides; a `diff` of that view for a change; a table comparing items on the same points; one real example traced through each step with its value, `←` where it matters, for how something works; a screenshot or mockup for UI. A branching flow can be Mermaid, five boxes or fewer. A text view is a code block of at most 15 lines or a table of at most six rows, the rest in the fold, with a count. Show real code only when it's mostly new or the user will copy it.
 - **Errors**: cause and fix, matter-of-fact.
@@ -69,7 +69,7 @@ End with /next-options' yes-or-no options.
 
 ## Before sending
 
-Delete an opening sentence that announces, a recap, and a closing sign-off. Read only the headline, the table or items, and the ending: they alone must say what happened, what it means for the user, and what comes next, with no "what's X?" left. On a card, they must let the user answer yes or no. Cut each row that doesn't change that, then check the limits.
+Delete an announcing opener, a recap, and a sign-off. Read only the headline, the table or items, and the ending: they alone must say what happened, what it means for the user, and what comes next, with no "what's X?" left. On a card, they must let the user answer yes or no. Cut each row that doesn't change that, then check the limits and that every not, only, except, and unit stays.
 
 ## Setup
 
