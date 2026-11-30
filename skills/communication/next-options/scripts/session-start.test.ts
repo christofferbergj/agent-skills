@@ -108,12 +108,16 @@ test("loads the rules when T3's schema has changed", () => {
 
 test("every skill the rules offer can be loaded by the agent once the user picks it", () => {
   const skills = join(import.meta.dirname, "..", "..", "..");
-  // The UI chains the rules point to are handoffs too.
-  const chains = readFileSync(
-    join(import.meta.dirname, "..", "references", "ui-chains.md"),
-    "utf8",
+  const rules: string = run().hookSpecificOutput.additionalContext;
+  // References the rules point to, such as the UI chains, hold handoffs too.
+  const references = [...rules.matchAll(/this skill's `(references\/[\w.-]+\.md)`/g)].map(
+    (m) => m[1],
   );
-  const context = `${run().hookSpecificOutput.additionalContext}\n${chains}`;
+  assert.ok(references.includes("references/ui-chains.md"), "the rules point to the UI chains");
+  const context = [
+    rules,
+    ...references.map((path) => readFileSync(join(import.meta.dirname, "..", path), "utf8")),
+  ].join("\n");
   // User-invoked skills the rules mention but never offer.
   const userInvokedReferences = new Set(["reply-shape"]);
   const named = new Set([...context.matchAll(/(?<![\w./-])\/([a-z][a-z0-9-]+)/g)].map((m) => m[1]));
