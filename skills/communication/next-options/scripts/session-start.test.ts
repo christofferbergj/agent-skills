@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -53,7 +61,7 @@ test("loads the skill's rules within both hosts' hook limits", () => {
   assert.match(context, /\*\*Next\*\*/);
   assert.doesNotMatch(context, /^name: next-options/m);
   assert.doesNotMatch(context, /## Setup|references\/setup\.md/);
-  assert.ok(context.length <= 8_000, `${context.length} characters`);
+  assert.ok(context.length <= 8_500, `${context.length} characters`);
 });
 
 test("loads reply-shape's rules under its own name and within the same limit", () => {
@@ -65,7 +73,41 @@ test("loads reply-shape's rules under its own name and within the same limit", (
   assert.match(context, /## Decision card/);
   assert.doesNotMatch(context, /^name: reply-shape/m);
   assert.doesNotMatch(context, /## Setup/);
-  assert.ok(context.length <= 8_000, `${context.length} characters`);
+  assert.ok(context.length <= 8_500, `${context.length} characters`);
+});
+
+test("warns only past the hook limit", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rules-"));
+  const prefix =
+    "These are the user's reply rules from the fixture skill. Follow them when replying to the user.\n\n";
+  const sized = (length: number) => {
+    const path = join(dir, `${length}.md`);
+    writeFileSync(path, `---\nname: fixture\n---\n${"x".repeat(length - prefix.length)}\n`);
+    return run(path);
+  };
+
+  assert.equal(sized(8_500).systemMessage, undefined);
+  assert.match(sized(8_501).systemMessage, /over the 8,500-character hook limit/);
+});
+
+test("offers each UI chain's skills", () => {
+  const context: string = run().hookSpecificOutput.additionalContext;
+  for (const skill of [
+    "design-prototype",
+    "animate",
+    "break-ui",
+    "review-animations",
+    "learn-taste",
+    "remove-animations",
+    "improve-animations",
+    "find-animation-opportunities",
+    "animation-performance",
+    "pick-ui-library",
+    "gestures",
+    "mobile-native",
+  ]) {
+    assert.match(context, new RegExp(`(?<![\\w-])/${skill}(?![\\w-])`), `/${skill}`);
+  }
 });
 
 test("warns instead of failing the session when the rules are missing", () => {
