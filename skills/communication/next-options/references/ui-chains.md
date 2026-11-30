@@ -13,7 +13,7 @@ New UI, one piece at a time:
 Fixing an existing app's motion:
 
 1. /remove-animations: motion the app doesn't need.
-2. /improve-animations: plans for the motion that stays, then `/improve-animations execute <plan>` for each plan the user picks. Execute builds and reviews each plan in a separate worktree, so bring each approved diff into this checkout; the stage ends once each picked plan is in or declined.
+2. /improve-animations: plans for the motion that stays, then `/improve-animations execute <plan>` for each plan the user picks, bringing each diff that passes its review into this checkout. The stage ends once each picked plan is in or declined.
 3. /find-animation-opportunities: proposals where motion would help.
 4. /animate: the proposals the user accepts.
 5. /animation-performance: the changed motion, for dropped frames.
