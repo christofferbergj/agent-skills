@@ -1,7 +1,6 @@
 ---
 name: pick-ui-library
-description: Pick the library for a frontend task from a curated list — primitives, toasts, drawers, command menus, OTP, numbers, charts, virtualization, drag and drop, state, styling.
-disable-model-invocation: true
+description: "Pick the library for a frontend task from a curated list — primitives, toasts, drawers, command menus, OTP, numbers, charts, virtualization, drag and drop, state, styling. Use only when the user names /pick-ui-library or picks an option naming it."
 ---
 
 # Picking The Right Library
