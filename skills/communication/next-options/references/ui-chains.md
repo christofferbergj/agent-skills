@@ -1,13 +1,13 @@
 # UI chains
 
-Emil Kowalski runs his UI skills in these orders, published as [his workflows](https://aiforui.dev/build-something-new). When a stage of a chain finishes, the usual `a` is the chain's next stage that the user hasn't settled. Start a chain later when the user already has an earlier stage's answer, such as at /animate when they know what the UI should look like. /animate and /animation-performance sit in two chains; the chain the session started in decides what follows them.
+A chain applies while the session builds or polishes UI with its skills; a /design-prototype run that answers a state-model or spec question follows the other handoffs. Start a chain later when the user already has an earlier stage's answer, such as at /animate when they know what the UI should look like. /animate and /animation-performance sit in two chains; the chain the session started in decides what follows them.
 
 New UI, one piece at a time:
 
 1. /design-prototype: a few variants of the piece, for the user to pick one.
 2. /animate: the picked variant.
-3. /break-ui: worst-case data, then fix what it broke.
-4. /review-animations: the branch's motion, after break-ui's fixes; a blocking verdict sends it back for fixes and a rerun.
+3. /break-ui: worst-case data and its report. When it finds breaks, the next `a` applies the fixes the user picks, since some are design calls; a clean report moves on.
+4. /review-animations: the branch's motion, once break-ui's fixes are settled; a blocking verdict sends it back for fixes and a rerun.
 5. /learn-taste: the session's corrections, as rules the user approves.
 
 Fixing an existing app's motion:
