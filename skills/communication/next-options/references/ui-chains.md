@@ -6,14 +6,14 @@ New UI, one piece at a time:
 
 1. /design-prototype: a few variants of the piece, for the user to pick one.
 2. /animate: the picked variant.
-3. /break-ui: worst-case data and its report. When it finds breaks, the next `a` applies the fixes the user picks, since some are design calls; a clean report moves on.
+3. /break-ui: worst-case data and its report. When it finds breaks, the next `a` applies the fixes the user picks; a clean report moves on.
 4. /review-animations: the branch's motion, once break-ui's fixes are settled; a blocking verdict sends it back for fixes and a rerun.
 5. /learn-taste: the session's corrections, as rules the user approves.
 
 Fixing an existing app's motion:
 
 1. /remove-animations: motion the app doesn't need.
-2. /improve-animations: plans for the motion that stays, then `/improve-animations execute <plan>` for each plan the user picks. The stage ends once each picked plan has passed that review and landed in this checkout, or the user declines it.
+2. /improve-animations: plans for the motion that stays, then `/improve-animations execute <plan>` for each plan the user picks. Execute builds and reviews each plan in a separate worktree, so bring each approved diff into this checkout; the stage ends once each picked plan is in or declined.
 3. /find-animation-opportunities: proposals where motion would help.
 4. /animate: the proposals the user accepts.
 5. /animation-performance: the changed motion, for dropped frames.
