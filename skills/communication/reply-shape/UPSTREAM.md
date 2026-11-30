@@ -49,6 +49,7 @@ Departures:
 - The catch-up exemption stays (owner decision, 2026-10-21), now from the row limit and budget as well as the picture limit. Upstream removed its copy because ketchup's own skill states those rules, but without it the loaded limits would contradict /ketchup's rules in every session.
 - Chat replies use no GitHub callouts, such as `> [!TIP]` (owner decision, 2026-11-03). Upstream had the rule from ff6bd3b and has since dropped it; the owner keeps it, because a callout renders as a plain quote in chat and adds no signal the headline marker doesn't already give.
 - The ship gate's Undo row appears only when a plain revert won't undo the PR, such as a migration, a data write, or a deploy, matching /coordinator's merge card, so a routine merge carries no row that only says "revert it" (the #90 verifier's note). Upstream's ship gate always has an Undo row.
+- The pre-send check ends by confirming that each not, only, except, and unit stays through the cuts (owner decision, 2026-11-30, after a /council review of [Caveman](https://github.com/JuliusBrussee/caveman/blob/41d4d9afb04a62a4ced3285326998b44895493b1/skills/caveman/SKILL.md)'s rule "Articles optional, meaning never"). Upstream has no such check, and the 12- and 20-word limits are where a qualifier gets cut. Caveman's terse voice itself stays out: it conflicts with /unslop's whole sentences. Shorter wording of the pre-send check, the catch-up line, and the blank-lines line pays for it under the 8,000-character hook limit.
 
 `agents/openai.yaml` and this record are locally maintained.
 
