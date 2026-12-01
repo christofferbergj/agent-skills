@@ -26,7 +26,7 @@ Use this template for writing the PR body:
 
 <or: **Not reviewed:** <reason>>
 
-<optional: one line naming the screenshots' source, viewport, and baseline>
+<optional: one line naming the captures' source, viewport, and baseline>
 
 **<view>**
 
@@ -40,7 +40,13 @@ Use this template for writing the PR body:
 | ------------ | ------------ |
 | <screenshot> | <screenshot> |
 
-<or, when the diff changes UI and has no screenshot:>
+<for a change best seen in motion, give the action and what to watch>
+
+### <view and action, before or after>
+
+<standalone video reference>
+
+<when the diff changes UI and has no visual capture:>
 
 **Not verified on <surface>:** <reason>
 
@@ -202,13 +208,13 @@ You may use one of these, you may use several, it is unlikely you will use all o
 
 Concrete evidence that the change works: what the author saw, so the reviewer doesn't have to rebuild it. Prose that describes a change is a claim, not evidence. Show a before and after when both exist; otherwise show the states the change adds.
 
-Open it with the review status: `**Reviewed:**` with the final review's verdict line, reviewer counts, and head SHA, such as /review-loop's Clean line, or `**Not reviewed:**` with the reason. When the diff changes UI source and Evidence has no screenshot, add `**Not attached:**` when GitHub refused captures you took, or `**Not verified on <surface>:**`, naming the view or route and why it went unchecked. A refactor of UI source counts, even when nobody should see a difference. Before publishing, run `node ~/.agents/skills/pr/scripts/check-evidence.ts --body <file>` from the PR branch's checkout after committing, or the same script beside this skill where it is installed elsewhere, adding `--base <ref>` for a stacked PR; it names what Evidence still lacks.
+Open it with the review status: `**Reviewed:**` with the final review's verdict line, reviewer counts, and head SHA, such as /review-loop's Clean line, or `**Not reviewed:**` with the reason. When the diff changes UI source and Evidence has no screenshot or video, add `**Not attached:**` when GitHub refused captures you took, or `**Not verified on <surface>:**`, naming the view or route and why it went unchecked. A refactor of UI source counts, even when nobody should see a difference. Before publishing, run `node ~/.agents/skills/pr/scripts/check-evidence.ts --body <file>` from the PR branch's checkout after committing, or the same script beside this skill where it is installed elsewhere, adding `--base <ref>` for a stacked PR; it names what Evidence still lacks.
 
 Pick the evidence that fits the change, one item for each row it touches and for each behaviour a reviewer would check separately, so two unrelated fixes get two pairs; a screenshot proves a layout and nothing about speed. Source code, configs, and styled diffs are not evidence, since the reviewer already has the diff. Don't restate checks CI runs and shows green, such as lint, typecheck, or tests; state the checks you ran because the repository has no CI for them, and manual checks on a real device, project, or browser. Put output longer than about 20 lines in a `<details>` block under a one-line verdict:
 
 | Change                     | Evidence                                                                                                                                                                              |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| UI                         | Screenshots, by the rule below the honesty list. A short video for motion, hover, or a multi-step flow, and a phone width when layout is involved.                                    |
+| UI                         | Apply the capture rule below to each visible behavior. Include a phone width when layout is involved.                                                                                 |
 | CLI, script, or build      | The real output of the same command on the base and on this branch, exit code included, copied as it ran. Give both sides the same fixtures or fakes, not a live account.             |
 | Bug fix                    | The same input on both sides with each result, and the regression test, named in pseudocode, failing on the base. When it can't run there, such as code the base lacks, say so.       |
 | Performance                | What was measured and how (machine, runs, inputs), the numbers on both sides, and their spread across runs.                                                                           |
@@ -227,7 +233,13 @@ Keep it honest:
 - End Evidence with `**Limits:**`: what failed, couldn't run, or got worse, and any part of the test plan nobody has done, or `none`. Never drop a limit to keep the body short.
 - For a security fix in a public repository, describe the impact at a high level and keep reproductions, payloads, and exploit steps out of the body until the fix is released, following the project's security policy.
 
-When the change alters what a user sees on a view and capturing it is cheap, such as a running app, a dev server with mocks, or the project's verification skill, screenshot it. Take before-and-after screenshots when the base branch shows the same view in the same state, with the same viewport, data, and scroll position, so the pair lines up. When there is no real before, such as a new view or a state the base branch never reaches (a validation error, an empty result, a new step), screenshot each state the change adds instead. A placeholder or an unrelated base-branch screen is not a before. Lay out, name, publish, and check the captures by [the screenshots reference](references/screenshots.md).
+Before drafting a UI PR, identify what the reviewer should try and what they should see for each changed behavior. Use existing browser captures or capture the example when practical. Choose the medium per behavior:
+
+- Use matched screenshots for a state the reviewer can judge in one frame, such as a toolbar gap or an empty search result. When the labels alone leave either point unclear, caption the pair with how to reach the state and what to inspect.
+- Include a short video when the change happens over time, even if the PR already has screenshots. Start just before the triggering action and keep recording until the result settles. Caption it with the action and what to watch, for example, “Switch from annual to monthly billing and watch whether the currency label moves as the price changes.”
+- For a PR that changes both kinds of behavior, publish the representative stills and clips together. Measurements can quantify a shift beside its clip.
+
+Match the viewport, data, starting state and action on the base and branch when both can show the behavior. For a new view or flow, label the new states or show one walkthrough. When opening a PR with reviewed captures, publish them with the description. If the required creator accepts text only, open one draft there and attach the captures to that draft. Follow [the screenshots reference](references/screenshots.md) to check rendered Evidence before handoff and preserve it on later edits.
 
 ### Merge Danger
 
@@ -247,7 +259,9 @@ Complete when:
 - no check CI already shows green is restated, and every unverified part is stated;
 - every paragraph explains something the diff doesn't;
 - nothing in it is invented: no number, result, or run you didn't see;
-- it passes `check-evidence.ts`;
+- the proposed body passes the local `check-evidence.ts` preflight;
+- each visible change over time has a playable example or a limit explaining why it could not be shown;
+- after an authorized publication or body edit, each expected capture appears in rendered Evidence, or the handoff names the missing capture and observed upload limitation;
 - it identifies merge risk; and
 - its ELI5 uses no term a reader outside the project would need explained.
 

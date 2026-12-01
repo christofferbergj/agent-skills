@@ -23,9 +23,15 @@ const EVIDENCE_SECTION = /^## Evidence[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m;
 const HIDDEN = /<!--[\s\S]*?-->|^(`{3,}|~{3,})[\s\S]*?^\1/gm;
 const INLINE_CODE = /`[^`\n]+`/g;
 const IMAGE = /!\[[^\]]*\]\([^)]+\)|<img\s/i;
+// gh rewrites a standalone video reference to a bare attachment URL.
+const PLAYER = /^https:\/\/github\.com\/user-attachments\/assets\/[\w-]+[ \t]*$/m;
 const NOT_VERIFIED = /^\*\*Not verified on .+?:\*\*[ \t]*\S/m;
 // Captures that were checked but that GitHub refused to host, described in words instead.
 const NOT_ATTACHED = /^\*\*Not attached:\*\*[ \t]*\S/m;
+// A plain refusal identifies the capture after "for"; the labeled form accommodates
+// arbitrary CLI diagnostics and the older "Result: ...; the after shot ..." wording.
+const UPLOAD_REFUSAL =
+  /\bgh\s+pr\s+(?:create|edit)\b[^\n]*?--attach\b[^\n]*?(?:\breturned\s+\S.*?\s+for\s+\w|\bResult:\s*\w.*?[.;]\s+(?:Capture:\s*)?\w)/i;
 const LIMITS = /^\*\*Limits:\*\*[ \t]*\S/m;
 const REVIEW_STATUS = /^\*\*(?:Reviewed|Not reviewed):\*\*[ \t]*\S/;
 
@@ -43,8 +49,9 @@ export function uiFiles(paths: string[]): string[] {
  * its surface.
  */
 export function checkEvidence(body: string, changedFiles: string[]): string[] {
-  const visible = body.replaceAll("\r\n", "\n").replace(HIDDEN, "").replace(INLINE_CODE, "code");
-  const evidence = EVIDENCE_SECTION.exec(visible)?.[1]?.trim();
+  const visible = body.replaceAll("\r\n", "\n").replace(HIDDEN, "");
+  const source = EVIDENCE_SECTION.exec(visible)?.[1];
+  const evidence = source?.replace(INLINE_CODE, "code").trim();
   if (evidence === undefined) {
     return ["The body has no `## Evidence` section."];
   }
@@ -58,11 +65,20 @@ export function checkEvidence(body: string, changedFiles: string[]): string[] {
     );
   }
   const ui = uiFiles(changedFiles);
-  const uiProof = [IMAGE, NOT_ATTACHED, NOT_VERIFIED].some((proof) => proof.test(evidence));
+  // The documented recovery route is gh --attach. A text-only creator cannot establish
+  // an upload failure. Read command names before masking inline code.
+  for (const line of (source ?? "").split("\n")) {
+    if (ui.length && /^\*\*Not attached:\*\*/.test(line) && !UPLOAD_REFUSAL.test(line)) {
+      problems.push(
+        "For each missing capture, give the gh pr create/edit --attach command, its observed result, and the affected capture.",
+      );
+    }
+  }
+  const uiProof = [IMAGE, PLAYER, NOT_ATTACHED, NOT_VERIFIED].some((proof) => proof.test(evidence));
   if (ui.length > 0 && !uiProof) {
     const named = ui.length > 3 ? `${ui.slice(0, 3).join(", ")}, …` : ui.join(", ");
     problems.push(
-      `The diff changes UI (${named}), and Evidence has no screenshot, \`**Not attached:**\` line, or \`**Not verified on <surface>:**\` line.`,
+      `The diff changes UI (${named}), and Evidence has no screenshot or video, \`**Not attached:**\` line, or \`**Not verified on <surface>:**\` line.`,
     );
   }
   return problems;
@@ -95,7 +111,9 @@ function check(): string[] {
     .filter(Boolean);
   const problems = checkEvidence(readFileSync(values.body, "utf-8"), changed);
   if (problems.length === 0) {
-    console.error(`Evidence check passed for ${changed.length} changed files against ${base}.`);
+    console.error(
+      `Local Evidence preflight passed for ${changed.length} changed files against ${base}.`,
+    );
   }
   return problems;
 }
