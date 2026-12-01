@@ -13,6 +13,12 @@ Read when the user asks for an assistant for an organisation that has no profile
 
 **Complete when** the thread is pinned, the profile names it, the timer runs, and the first overview has posted.
 
+## Choose which thread receives a project's requests
+
+A profile owns its thread, pending deliveries, open calls and radar. For one agency-wide assistant, put the selected project sources in one profile, giving each source a unique name. For separate project assistants, put each project's sources in its own profile folder and bind each profile to its own thread. The same project source uses the same repository, account and filters in either layout.
+
+When moving a project between profiles, retire its old notification route before enabling the new one. Check the old profile for open calls and in-flight deliveries first. Keep its ledger with the thread that made those calls. Dry-run the destination profile and establish its baseline so current assignments do not all become new requests. Two active profiles covering the same work have independent delivery histories and can notify twice.
+
 ## Activate action-only delivery for FysioScout
 
 After installing the updated skill, edit the existing `~/.config/org-assistant/fysioscout/profile.json`. Add this top-level field alongside `schedule` or `sources`:
