@@ -232,7 +232,7 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
     // reports it again, so a read that failed vouches for none, and the next good one gathers those
     // still true again. Keep the failed source's last complete section.
     const verifyMembership =
-      (source.kind === "linear" && !!source.scope) ||
+      ((source.kind === "linear" || source.kind === "slack") && !!source.scope) ||
       (source.kind === "azure-boards" && !profile.action_only);
     if (verifyMembership) checkFrozen.add(name);
     let vouched = (item: Change) => !standing(item);

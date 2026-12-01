@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { Org, linearTime, slackTs } from "./helpers.ts";
+import { Org, linearTime, slackTs, utc } from "./helpers.ts";
 
 const project = "00000000-0000-4000-8000-000000000002";
 const team = "ENG";
@@ -183,3 +184,34 @@ test("an org-wide profile gives every scoped Slack channel a turn at the shared 
   );
   for (let i = 0; i < 15; i++) assert.ok(reads.has("in:<#C" + i + ">"));
 });
+
+for (const legacy of [false, true]) {
+  test(`scoped Slack preserves the baseline across ${legacy ? "legacy upgrades" : "fractional seconds"}`, (t) => {
+    const org = new Org(t);
+    scoped(org);
+    const second = slackTs("09:00").split(".")[0];
+    const before = second + ".899999";
+    const after = legacy ? slackTs("09:01") : second + ".900001";
+    for (const ts of [slackTs("08:58"), before, after]) {
+      org.world.slack.messages.push({ channel: "C2DEV", from: "U1", mentions: ["U0ME"], ts });
+    }
+    org.save();
+    const run = org.cli(["scan", "acme"], utc("09:00").replace("Z", ".900Z"));
+    assert.equal(run.code, 0, run.stderr);
+    if (legacy) {
+      const file = org.statePath("snapshot.json");
+      const snapshot = JSON.parse(readFileSync(file, "utf8"));
+      delete snapshot.sources.second.baseline_ms;
+      writeFileSync(file, JSON.stringify(snapshot));
+    }
+    org.scan("09:01");
+    org.scan("09:15");
+    const result = org.report("10:00", { flags: ["--inline"] });
+    const pending = [org.pending().sent, org.pending().inline].flatMap((b) => b?.items ?? []);
+    assert.deepEqual(
+      pending.filter((i) => i.kind === "slack.waiting").map((i) => i.ref),
+      ["slack:C2DEV:" + after],
+    );
+    assert.ok(!result.failed.length);
+  });
+}
