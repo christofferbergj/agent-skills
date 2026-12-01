@@ -127,6 +127,11 @@ test("an outstanding T3 human request supersedes a machine wait at the same item
   org.save();
   org.scan("09:15");
   assert.match(org.lastSent()!.message, /Answer the pending request at t3:t-other/);
+  org.deliver();
+  thread.itemCount++;
+  org.save();
+  org.scan("09:30");
+  assert.equal(org.sent().length, 1);
 });
 
 test("a later top-level DM withdraws an earlier approval before delivery", (t) => {

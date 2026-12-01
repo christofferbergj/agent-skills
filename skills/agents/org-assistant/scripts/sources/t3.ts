@@ -99,18 +99,30 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
   for (const [index, project] of source.projects.entries()) {
     const args = ["t3", "thread", "list", "--project", project.path, "--json", ...QUIET];
     // Named by its place in the profile: stderr reaches the journal and never names a path.
-    for (const thread of runJson(args, `T3 threads in projects[${index}]`, array(listed))) {
-      const id = thread.threadId;
-      if (id === ctx.thread || thread.archived) continue;
+    for (const summary of runJson(args, `T3 threads in projects[${index}]`, array(listed))) {
+      const id = summary.threadId;
+      if (id === ctx.thread || summary.archived) continue;
+      // The list omits outstanding requests. A new approval can arrive without another list item.
+      const thread =
+        ctx.actionOnly && summary.status === "waiting" && watched(summary, ctx.now)
+          ? runJson(
+              ["t3", "thread", "show", id, "--messages", "0", "--json", ...QUIET],
+              "T3 waiting thread",
+              object({ thread: listed }),
+            ).thread
+          : summary;
+      if (thread.archived) continue;
       const prev = seen[id];
       const moved = prev?.status !== thread.status || prev.run !== thread.latestRunId;
       const same = prev !== undefined && !moved && prev.items === thread.itemCount;
       const changedWait =
         ctx.actionOnly &&
         thread.status === "waiting" &&
-        (!same ||
-          prev?.pendingRequests !== thread.pendingRequestCount ||
-          prev?.machineWait !== thread.blockedOnThreadWait);
+        ((thread.pendingRequestCount ?? 0) > 0
+          ? (thread.pendingRequestCount ?? 0) > (prev?.pendingRequests ?? 0)
+          : !same ||
+            prev?.pendingRequests !== thread.pendingRequestCount ||
+            prev?.machineWait !== thread.blockedOnThreadWait);
       const record: Seen = {
         ...(ctx.actionOnly
           ? { pendingRequests: thread.pendingRequestCount, machineWait: thread.blockedOnThreadWait }

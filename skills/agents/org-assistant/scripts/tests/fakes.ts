@@ -303,7 +303,9 @@ function t3(args: string[]): void {
   const [noun, verb] = args;
   if (noun !== "thread") return;
   if (verb === "list") {
-    console.log(JSON.stringify(state.threads));
+    console.log(
+      JSON.stringify(state.threads.map(({ pendingRequestCount: _count, ...summary }) => summary)),
+    );
   } else if (verb === "show") {
     log("show", args);
     const other = state.threads.find(
