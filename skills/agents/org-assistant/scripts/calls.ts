@@ -80,7 +80,7 @@ export function runJson<T>(
   args: readonly string[],
   what: string,
   parser: Parser<T>,
-  options: { cwd?: string } = {},
+  options: { cwd?: string; timeout?: number } = {},
 ): T {
   const done = run(args, options);
   if (done.code !== 0) throw failure(`${what} (exit ${done.code})`, done.stderr || done.stdout);
@@ -115,9 +115,12 @@ export class Executor {
   readonly #source: ExecutorSource;
   readonly #allowed: ReadonlySet<string>;
 
+  readonly #timeout?: number;
+
   /** `tools` are the ones the adapter may call; only those the source also lists are allowed. */
-  constructor(source: ExecutorSource, tools: readonly string[]) {
+  constructor(source: ExecutorSource, tools: readonly string[], timeout?: number) {
     this.#source = source;
+    this.#timeout = timeout;
     this.#allowed = new Set(source.tools.filter((tool) => tools.includes(tool)));
   }
 
@@ -152,7 +155,10 @@ export class Executor {
     const body = {
       calls: calls.map(({ path, input }) => ({ path, input: { accountId: account, input } })),
     };
-    const done = run([...command, "call", JSON.stringify(body)], { cwd: repo });
+    const done = run([...command, "call", JSON.stringify(body)], {
+      cwd: repo,
+      timeout: this.#timeout,
+    });
     if (done.code !== 0) throw failure(`Executor (exit ${done.code})`, done.stderr || done.stdout);
     let execution: Record<string, unknown> | undefined;
     for (const line of done.stdout.split("\n")) {

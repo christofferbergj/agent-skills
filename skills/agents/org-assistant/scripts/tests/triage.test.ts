@@ -159,3 +159,36 @@ test("an issue-body approval reaches the user while a reassigned ticket stays qu
   assert.match(wake, /Give or decline approval at ENG-101/);
   assert.doesNotMatch(wake, /ENG-102|private-approval/);
 });
+
+test("an approval behind a slow private check goes first on the next scan", (t) => {
+  const org = new Org(t);
+  activate(org);
+  org.scan("08:30");
+  org.world.slack.messages.push(
+    { from: "U1", channel: "DSLOW", ts: slackTs("09:05"), text: "private-failure" },
+    { from: "U2", channel: "DASK", ts: slackTs("09:06"), text: "private-approval" },
+  );
+  org.save();
+  // Advance the timer process's clock once the first classifier has spent its budget.
+  const clock = join(org.fake, "clock.cjs");
+  const marker = join(org.fake, "budget-spent");
+  writeFileSync(
+    clock,
+    `const fs = require("node:fs"); const now = Date.now; Date.now = () => now() + (fs.existsSync(${JSON.stringify(marker)}) ? 121000 : 0);`,
+  );
+  writeFileSync(
+    join(org.fake, "judge"),
+    `#!/bin/sh
+case "$(cat)" in
+  *private-failure*) touch "${marker}"; exit 1 ;;
+  *private-approval*) echo APPROVE ;;
+esac
+`,
+  );
+  const first = org.cli(["scan"], utc("10:00"), { NODE_OPTIONS: `--require=${clock}` });
+  assert.equal(first.code, 1, first.stderr);
+  assert.deepEqual(org.sent(), []);
+  assert.match(org.pending().gathered[0]!.ref, /DASK/);
+  org.scan("10:15", { code: 1 });
+  assert.match(org.lastSent()!.message, /Give or decline approval at slack:DASK/);
+});

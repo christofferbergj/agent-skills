@@ -108,6 +108,7 @@ function request(
   snapshot: Snapshot,
   item: Change,
   now: Date,
+  timeout: number,
   classify: (evidence: unknown) => string | null,
 ): string | null {
   if (tier(item) === "pulse") return null;
@@ -123,7 +124,7 @@ function request(
     if (!current || !("status" in item.detail) || current.status !== item.detail.status)
       return null;
     if (!current.turn || changeId(item.kind, item.ref, current.turn.key) !== item.id) return null;
-    const context = actionContext(id, now);
+    const context = actionContext(id, now, timeout);
     if (
       !context ||
       context.thread.status !== current.status ||
@@ -144,7 +145,11 @@ function request(
     const msg = section.waiting.find((m) => `slack:${m.channel}:${m.ts}` === item.ref);
     if (!msg) return null;
     if (health.note) throw unavailable();
-    const [context, subsequentMessages] = new Executor(source, [READ_THREAD, READ_CHANNEL]).call([
+    const [context, subsequentMessages] = new Executor(
+      source,
+      [READ_THREAD, READ_CHANNEL],
+      timeout,
+    ).call([
       {
         path: READ_THREAD,
         input: { channel_id: msg.channel, message_ts: msg.thread ?? msg.ts, limit: 100 },
@@ -184,6 +189,7 @@ function request(
             ),
           ),
         }),
+        { timeout },
       );
       const failing = head.statusCheckRollup?.filter((check) => ciOf([check]) === "failing") ?? [];
       if (head.state !== "OPEN" || failing.length === 0) return null;
@@ -203,7 +209,7 @@ function request(
   }
   if (source.kind === "linear") {
     const section = read(linear.section, raw, "Linear state");
-    const executor = new Executor(source, [ISSUE, COMMENTS]);
+    const executor = new Executor(source, [ISSUE, COMMENTS], timeout);
     if (item.kind === "deadline.soon" || item.kind === "ticket.assigned") {
       if (!section.mine[item.ref]) return null;
       const [issue] = executor.call([
@@ -255,9 +261,14 @@ export function gate(profile: Profile, batch: SentBatch, state: State, before: P
   const items: Change[] = [];
   const seen = { ...state.pending.seen };
   const deferred: Change[] = [];
-  for (const item of batch.items) {
+  for (const [index, item] of batch.items.entries()) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      deferred.unshift(...batch.items.slice(index));
+      break;
+    }
     try {
-      const verb = request(profile, state.snapshot, item, now, classify);
+      const verb = request(profile, state.snapshot, item, now, remaining, classify);
       if (verb === null) seen[item.id] = iso(now);
       else {
         items.push(item);

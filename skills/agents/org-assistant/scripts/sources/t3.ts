@@ -195,7 +195,7 @@ const shown = object({
 });
 
 /** Current work and outstanding human requests from the CLI, including machine waits that share the waiting status. */
-export function actionContext(id: string, now: Date) {
+export function actionContext(id: string, now: Date, timeout: number) {
   const result = runJson(
     ["t3", "thread", "show", id, "--messages", "8", "--json", ...QUIET],
     "T3 action context",
@@ -208,6 +208,7 @@ export function actionContext(id: string, now: Date) {
       }),
       messages: array(object({ role: string, text: nullable(string) })),
     }),
+    { timeout },
   );
   return watched(result.thread, now) && !result.thread.archived ? result : null;
 }
