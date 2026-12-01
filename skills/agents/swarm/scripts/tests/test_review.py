@@ -137,6 +137,7 @@ class ReviewRestrictions(unittest.TestCase):
     def test_structured_quota_error_preserves_reported_reset(self):
         for notice, reset in [("You're out of usage credits", None),
                               ("You've hit your 5-hour limit · resets 3pm", "3pm"),
+                              ("You've hit your limit · resets Jan 2, 2027, 7pm (America/New_York)", "Jan 2, 2027, 7pm (America/New_York)"),
                               ("You've hit your weekly limit · resets Dec 4, 9am (Europe/Copenhagen)", "Dec 4, 9am (Europe/Copenhagen)")]:
             payload = {'is_error': True, 'api_error': 'usage_limit_reached', 'result': notice}
             _, result, _ = self.invoke('codex', 'claude-code', [subprocess.CompletedProcess([], 1, json.dumps(payload), '')])
