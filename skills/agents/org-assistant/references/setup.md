@@ -11,3 +11,18 @@ Read when the user asks for an assistant for an organisation that has no profile
 7. **Week one**: count the thread's runs each day (`runCount` from `t3 thread show <id> --json`) and set them beside T3's Limits for the seat, so the user can settle Sonnet or Opus.
 
 **Complete when** the thread is pinned, the profile names it, the timer runs, and the first overview has posted.
+
+## Activate action-only delivery for FysioScout
+
+After installing the updated skill, edit the existing `~/.config/org-assistant/fysioscout/profile.json`. Add this top-level field alongside `schedule` or `sources`:
+
+```json
+"action_only": {
+  "codex": "~/.local/share/mise/installs/npm-openai-codex/latest/node_modules/.bin/codex",
+  "model": "gpt-6.2-sol"
+}
+```
+
+Append `tools.slack.mcp.slack_read_thread` to the Slack source’s `tools` and `tools.linear.list_comments` to the Linear source’s `tools`. Keep both on their existing Executor accounts. Use an authenticated Codex CLI supporting `exec --ephemeral --ignore-user-config`. If its launcher uses `env node`, put the timer’s Node 24 bin directory on the service PATH. Set `codex` to the absolute executable path reported by `mise which codex` if installed elsewhere.
+
+Run `node scripts/assistant.ts scan fysioscout --dry-run` from the installed skill using the timer’s environment. It reads sources and can run private triage when delivery is due. Inspect `would_send`, `health` and `failed`. The timer reads the profile on its next scan. Keep the existing rules, cursors, and pending batches. Removing `action_only` restores ordinary delivery for future candidates.

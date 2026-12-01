@@ -1,5 +1,5 @@
 /**
- * The organisation assistant's scan and state, with no model. `references/scan.md` and
+ * The organisation assistant's scan and state commands. `references/scan.md` and
  * `references/state.md` describe what each command reads and writes.
  *
  *   assistant.ts scan [ORG ...] [--dry-run] [--since 24h]

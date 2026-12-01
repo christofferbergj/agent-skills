@@ -86,6 +86,7 @@ Read when a file's contents surprise you, when writing a profile, or when changi
 - A Linear or Slack source calls Executor through `executor.command`, from its `repo`, with its `account`, and only through the `tools` it lists. `channels` are the Slack channels the user confirmed.
 - A Linear or Slack source's `workspace` is the slug in its URLs, `acme` in `https://linear.app/acme/issue/ENG-1` or `https://acme.slack.com`. `assistant.ts batch` builds ticket and message links from it, and shows the bare ref when it is left out.
 - A thread launched in a T3 project runs on that project's `provider`, `model`, and `options`.
+- Optional `action_only` gives the private classifier’s Codex executable and model. [Activation](setup.md#activate-action-only-delivery-for-fysioscout) lists the read tools its sources need.
 - `privacy.rules` holds the organisation's own privacy rules, one line each, such as who a post never names; the rules apply them everywhere.
 - A path may start with `~`.
 

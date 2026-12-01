@@ -9,6 +9,7 @@
  */
 import { join } from "node:path";
 
+import { gate } from "./triage.ts";
 import { SourceError } from "./calls.ts";
 import {
   type Change,
@@ -194,6 +195,7 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
       now,
       zone: profile.timezone,
       schedule: profile.schedule,
+      actionOnly: !!profile.action_only,
       ledger,
       thread: profile.thread,
       allowance,
@@ -289,8 +291,15 @@ function finish(scan: Scan, end: Ending, state: State): { send: SentBatch | null
   switch (end.kind) {
     case "inline":
       return { send: null, state: { ...state, pending: freezeInline(state.pending, { org, at }) } };
-    case "giveUp":
+    case "giveUp": {
+      // A legacy or exhausted batch can stop needing the user while it blocks later work.
+      if (profile.action_only && state.pending.sent) {
+        const checked = gate(profile, state.pending.sent, state, state.pending, scan.now);
+        state = checked.state;
+        if (!state.pending.sent) return { send: null, state };
+      }
       return { send: null, state: { ...state, failed: [...state.failed, end.failure] } };
+    }
     case "resend":
       return { send: state.pending.sent, state };
     case "wake": {
@@ -335,7 +344,12 @@ function runScan(
   };
   const driven = drive(scan, mode, start);
   const { end, found } = driven;
-  const { send, state } = finish(scan, end, driven.state);
+  const candidate = finish(scan, end, driven.state);
+  const { send, state, requests } =
+    profile.action_only && candidate.send
+      ? gate(profile, candidate.send, candidate.state, driven.state.pending, now)
+      : { ...candidate, requests: null };
+
   let { pending } = state;
   const { snapshot } = state;
   const failed = [...state.failed];
@@ -348,7 +362,12 @@ function runScan(
     first: scan.first,
     dry_run: mode === "dry",
     wake: send?.kind ?? null,
-    reason: end.reason,
+    reason:
+      requests !== null && send === null
+        ? state.failed.length > driven.state.failed.length
+          ? "private action check deferred"
+          : "private check found no action"
+        : end.reason,
     batch: shown?.id ?? null,
     // The timer's report goes to the journal, so it counts the batch by kind; a dry run's and an
     // inline scan's go to the person or the run, and name each change.
@@ -364,7 +383,12 @@ function runScan(
     report.batch_items = pending.inline?.items ?? [];
     report.in_flight = pending.sent;
   }
-  const message = send === null ? null : wakeMessage(org, send, snapshot, zone);
+  const message =
+    send === null
+      ? null
+      : requests === null
+        ? wakeMessage(org, send, snapshot, zone)
+        : `<org-assistant org="${org}" batch="${send.id}" mode="action-only" try="${send.tries.length + 1}">\n${requests.join("\n")}\nUse /org-assistant to post these requests and mark batch ${send.id} delivered.\n</org-assistant>\n`;
   if (mode === "dry") {
     report.would_send = message;
     process.stdout.write(`${JSON.stringify(report, null, 1)}\n`);

@@ -58,13 +58,16 @@ export function read<T>(parser: Parser<T>, value: unknown, what: string): T {
 
 export type Ran = { code: number; stdout: string; stderr: string };
 
-export function run(args: readonly string[], options: { cwd?: string; stdin?: string } = {}): Ran {
+export function run(
+  args: readonly string[],
+  options: { cwd?: string; stdin?: string; timeout?: number } = {},
+): Ran {
   const [command = "", ...rest] = args;
   const done = spawnSync(command, rest, {
     cwd: options.cwd,
     input: options.stdin ?? "",
     encoding: "utf8",
-    timeout: TIMEOUT,
+    timeout: options.timeout ?? TIMEOUT,
     maxBuffer: 64 * 1024 * 1024,
   });
   if (done.error !== undefined) return { code: 127, stdout: "", stderr: done.error.message };

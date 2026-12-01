@@ -20,6 +20,7 @@ import {
   optional,
   record,
   string,
+  unknown,
   withDefault,
 } from "../parse.ts";
 import { SEEN_FOR } from "../pending.ts";
@@ -42,7 +43,7 @@ const QUIET = ["--log-level", "error"];
 /** A stall's key: when the scan first saw the thread at its status, run, and item count. */
 const stallKey = (since: string) => `stalled@${since}`;
 
-const listed = object({
+const listFields = {
   threadId: string,
   status: string,
   settled: boolean,
@@ -51,15 +52,20 @@ const listed = object({
   /** Set on a thread another thread forked or delegated, which its parent's run covers. */
   parentThreadId: nullable(string),
   itemCount: count,
+  pendingRequestCount: optional(count),
+  blockedOnThreadWait: optional(boolean),
   latestRunId: nullable(string),
   createdAt: nullable(time),
   link: optional(string),
-});
+};
+const listed = object(listFields);
 type Listed = Infer<typeof listed>;
 
 const seenThread = object({
   status: string,
   items: count,
+  pendingRequests: optional(count),
+  machineWait: optional(boolean),
   /** The thread's latest run, so a second run that ends the same way still counts. */
   run: nullable(string),
   /** When the scan first saw the thread at this status, run, and item count. */
@@ -96,7 +102,16 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
       const prev = seen[id];
       const moved = prev?.status !== thread.status || prev.run !== thread.latestRunId;
       const same = prev !== undefined && !moved && prev.items === thread.itemCount;
+      const changedWait =
+        ctx.actionOnly &&
+        thread.status === "waiting" &&
+        (!same ||
+          prev?.pendingRequests !== thread.pendingRequestCount ||
+          prev?.machineWait !== thread.blockedOnThreadWait);
       const record: Seen = {
+        ...(ctx.actionOnly
+          ? { pendingRequests: thread.pendingRequestCount, machineWait: thread.blockedOnThreadWait }
+          : {}),
         status: thread.status,
         items: thread.itemCount,
         run: thread.latestRunId,
@@ -128,9 +143,20 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
       const turned = TURNS[thread.status];
       // Keyed by the run and its item count, so a replay after a crash adds it once, and the next
       // time the thread turns the same way gets a new key.
-      if (turned !== undefined && moved) {
+      if (turned !== undefined && (moved || changedWait)) {
         record.turn = {
-          key: `${thread.status}:${thread.latestRunId}:${thread.itemCount}`,
+          key: [
+            thread.status,
+            String(thread.latestRunId),
+            thread.itemCount,
+            ...(changedWait && same
+              ? [
+                  thread.pendingRequestCount,
+                  thread.blockedOnThreadWait,
+                  prev.turn?.at ?? prev.since,
+                ]
+              : []),
+          ].join(":"),
           at: now,
         };
       }
@@ -164,6 +190,24 @@ const shown = object({
   thread: object({ status: string }),
   messages: withDefault(array(object({ role: string, text: nullable(string) })), []),
 });
+
+/** Current work and outstanding human requests from the CLI, including machine waits that share the waiting status. */
+export function actionContext(id: string, now: Date) {
+  const result = runJson(
+    ["t3", "thread", "show", id, "--messages", "8", "--json", ...QUIET],
+    "T3 action context",
+    object({
+      thread: object({
+        ...listFields,
+        pendingRequestCount: count,
+        blockedOnThreadWait: boolean,
+        pendingBackgroundTasks: array(unknown),
+      }),
+      messages: array(object({ role: string, text: nullable(string) })),
+    }),
+  );
+  return watched(result.thread, now) && !result.thread.archived ? result : null;
+}
 
 /** The assistant thread's state and, when it is idle, its last reply. */
 export function readThread(id: string): Thread {

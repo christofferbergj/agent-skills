@@ -89,6 +89,8 @@ export type T3Thread = {
   snoozedUntil: string | null;
   parentThreadId: string | null;
   itemCount: number;
+  pendingRequestCount?: number;
+  blockedOnThreadWait?: boolean;
   latestRunId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -111,6 +113,7 @@ export type World = {
   t3: {
     assistant: { threadId: string; status: string; last: string } | null;
     threads: T3Thread[];
+    context?: Record<string, string>;
     send_code?: number;
     /** Statuses the assistant thread shows at the next `thread show` calls, one each, in order. */
     shows?: string[];
@@ -243,7 +246,13 @@ function probe(args: string[]): void {
     if (path.endsWith("get_issue") && state.unreadable?.includes(String(input.id))) {
       return { path, ok: false, error: { kind: "ToolFailure", message: "Entity not found" } };
     }
-    const payload = app === "slack" ? slack(input, state.slack) : linear(path, input, state.linear);
+    const payload = path.endsWith("slack_read_thread")
+      ? state.slack.messages.filter(
+          (m) => m.channel === input.channel_id && (m.thread ?? m.ts) === input.message_ts,
+        )
+      : app === "slack"
+        ? slack(input, state.slack)
+        : linear(path, input, state.linear);
     return { path, ok: true, value: text(payload) };
   });
   console.log("executor_client: fake mapping");
@@ -264,6 +273,12 @@ function gh(args: string[]): void {
   }
   const repo = state.github[args[args.indexOf("-R") + 1] ?? ""] ?? {};
   const [noun, verb] = args;
+  if (noun === "pr" && verb === "view") {
+    const pr = repo.mine?.find((p) => p.number === Number(args[2]));
+    if (!pr) process.exit(1);
+    console.log(JSON.stringify({ ...pr, state: "OPEN" }));
+    return;
+  }
   const out =
     noun === "release" && verb === "list"
       ? repo.releases
@@ -286,6 +301,24 @@ function t3(args: string[]): void {
     console.log(JSON.stringify(state.threads));
   } else if (verb === "show") {
     log("show", args);
+    const other = state.threads.find(
+      (thread) =>
+        thread.threadId === args[2] && args[2] !== (state.assistant?.threadId ?? "t-assistant"),
+    );
+    if (other) {
+      console.log(
+        JSON.stringify({
+          thread: {
+            pendingRequestCount: 0,
+            blockedOnThreadWait: false,
+            pendingBackgroundTasks: [],
+            ...other,
+          },
+          messages: [{ role: "assistant", text: state.context?.[other.threadId] ?? "" }],
+        }),
+      );
+      return;
+    }
     if (state.show_ms) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, state.show_ms);
     if (state.assistant === null) {
       process.stderr.write("the thread is gone\n");

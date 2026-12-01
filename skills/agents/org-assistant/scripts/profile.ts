@@ -192,6 +192,7 @@ const profile = object(
     timezone: withDefault(zone, "Europe/Copenhagen"),
     /** Empty until go-live: the scan then sends nothing. */
     thread: withDefault(string, ""),
+    action_only: optional(object({ codex: path, model: name }, strict)),
     executor: optional(object({ command: array(path) }, strict)),
     schedule: withDefault(scheduleParser, {}),
     sources: refine(
