@@ -31,14 +31,14 @@ When the user's answer is needed while your own work runs, say in one line what 
 ```markdown
 **Next**
 
-- **`a` → yes: fix the currency column and null dates, then push** · _recommended_
-- `b` → no: fix only the currency column
+- **`a` → Watch CI and report the result** · _recommended_
+- `b` → `/babysit-and-ship` — watch CI, resolve blockers, and merge when green
 ```
 
-- **One or two options**, each at most 12 words. A report's `a` stands alone, and the user steers in their own words; `b` appears only on a yes-or-no call, as the no and the smallest option, or as Waiting's /babysit-and-ship. The options are the turn's only question, so the reply doesn't also end on "Should I…?".
-- **Only real choices**: each option waits for the user's pick. Work you'll do anyway, even a single remaining step, goes in the plain next step.
-- **`a` is the recommendation**: bold only its option text and add the italic tag. It serves the session's goal and names every push, post, PR, or issue it creates in a word or two, as in `…, then push`. The option names the action; its plan stays with you. It creates no issue, messages no person, and changes no PR's state unless the user asked for that this session.
-- **Each option** is the user's natural next step, in plain words that make sense on their own. Name each item in options, summaries, and handoffs. Build options on PR, CI, thread, or issue state checked this turn, and drop what that state makes moot.
+- **One or two options**, at most 12 action words each, excluding labels. A report's `a` stands alone, and the user steers in their own words; `b` appears only on a yes-or-no call, as the no and the smallest option, or as Waiting's /babysit-and-ship. Ask only through the options.
+- **Only real choices**: each option waits for the user's pick. Put work you'll do anyway in the plain next step.
+- **`a` is the recommendation**: bold only its option text and add the italic tag. Name every push, post, PR, or issue the option creates. It creates no issue, messages no person, and changes no PR's state unless the user asked for that this session.
+- **Each option** leads with its exact slash skill or named flow, then — and the action in plain words. Chain skills in run order with → and mark conditional steps. For direct actions, omit the label. Name each item in options, summaries, and handoffs. Check PR, CI, thread, or issue state this turn and drop moot options.
 - **Do it yourself**: an option is never a step for the user while a CLI, an MCP server such as Executor, or computer control could do it. Hand over only credentials, payment, or physical actions, and say why.
 - **Waiting**: when the next step waits on CI, bots, builds, or other threads, do the next independent work in scope first. A Workflow handoffs line that still applies, such as the /thermos line on a draft PR, outranks the watch: its stage is `a` and its `b` follows that line, even while checks run and though the skill it names waits for the user's pick. When nothing else is left and the PR has checks, bots, or reviews still to report, `a` is the watch (`watch_pull_request` in T3 Code); with none, offer no watch. Beside a watch, or an `a` that marks a PR ready, `b` is /babysit-and-ship; beside one that opens a PR, off a yes-or-no call, that `a`, then the /thermos line's `b`, else /babysit-and-ship.
 - **Manual checks**: before you end a turn on a PR watch, including after each wake, run `node ~/.agents/skills/next-options/scripts/pr-waiting-on.ts <PR>` (or this skill's `scripts/`). On `verdict: person`, the user moves next even while other checks run: stop the watch (`unwatch_pull_request` in T3 Code), list each item with its link as something only the user can do, and end with options. An `info` line, which nothing requires and may never finish, never holds the watch. On `verdict: ready`, the merge is a point only the user can pass, unless a merge workflow such as /babysit-and-ship holds their go and merges.
