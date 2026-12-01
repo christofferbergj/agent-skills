@@ -12,9 +12,16 @@ The project's verification skill says how to capture the base branch. Name a pai
 
 ## Publish
 
-1. Keep captures in one temporary directory outside the repository, with the body file beside them, and reference each by its relative path, as in `![Checkout before](./checkout-before.png)`.
-2. From the PR's checkout, run `gh pr create` or `gh pr edit` (GitHub CLI 2.99 or newer) with `--body-file "$dir/body.md"` and one `--attach "$dir/<capture>"` per image or video, building every path from the same absolute `$dir`. `gh` matches a reference by its absolute path without resolving symlinks, so a differently spelled path is appended at the end instead of replacing the reference. It uploads each file and rewrites the matching reference in what it sends, leaving the file as it was.
-3. Save the published body over the file with `gh pr view <number> --json body -q .body > "$dir/body.md"`, and make later edits from that file.
-4. Check the rendered body with `gh api repos/<owner>/<repo>/pulls/<number> -H 'Accept: application/vnd.github.html+json' -q .body_html`. Every `<img>` `src` must start with `https://private-user-images.githubusercontent.com/`, and each sits where its reference was. A `./` source means its upload failed, since `gh` still updates the PR when some uploads fail. Asset URLs answer 404 without a GitHub login, so a plain `curl` can't check them.
+1. Keep the body and reviewed captures in one temporary directory outside the repository. List the expected captures before upload. Give each image unique, descriptive alt text, such as `![Checkout before](./checkout-before.png)`. Give each standalone video a unique level-three heading immediately above its reference, such as `### Checkout flow`. Keep these labels for the rendered check.
+2. Use the authorized creator. With a text-only creator, open the draft with the proposed body, then use the edit route on its number. Before **every edit**, fetch the current body with `gh pr view <number> --json body -q .body > "$dir/body.md"`. Proceed only if the fetch succeeds. Apply the intended change to that copy, keeping reviewer edits and hosted references.
+3. From the PR checkout, use `gh pr create` or `gh pr edit <number>` (GitHub CLI 2.99 or newer) with `--body-file "$dir/body.md"` and one `--attach "$dir/<capture>"` per missing upload. Build each path from the same absolute directory. A differently spelled path, including a symlink, can append the upload outside Evidence.
+4. After creation or editing, run the checker beside this skill with **all** expected labels, including earlier captures. For example:
 
-When `gh` can't upload, such as on GitHub Enterprise Server or a base repository you can't write to, replace the captures with a `**Not attached:**` line that says why and describes what each capture showed.
+   ```sh
+   python3 ~/.agents/skills/pr/scripts/check-published.py OWNER/REPO/NUMBER \
+     --image 'Checkout before' --image 'Checkout after' --video 'Checkout flow'
+   ```
+
+   It reads authenticated rendered Evidence through `gh api`. Inspect the placement of each result under its view and state. If anything is missing, fetch the body again. Move any already-hosted asset into place and retry only missing uploads, even if the previous edit exited successfully. Recheck the whole set.
+
+5. If an upload is refused or the uploader is unavailable, keep successful captures in place. Record the attempted uploader, observed error or checked capability limit, and what each missing capture showed on one line. For example, `**Not attached:** Upload route: gh pr edit --attach. Result: HTTP 403. The after capture showed the empty cart.` Omit credentials and signed URLs. Report partial or unavailable evidence explicitly. When capture itself was impractical, use the skill's `**Not verified on <surface>:**` line instead.

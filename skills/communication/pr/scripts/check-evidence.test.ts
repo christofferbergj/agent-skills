@@ -78,8 +78,9 @@ test("accepts an inline image, an <img> tag, captures GitHub refused, or a surfa
   const page = ["src/app/page.tsx"];
 
   for (const proof of [
+    "https://github.com/user-attachments/assets/checkout-flow",
     '<img src="https://x/after.png" width="600">',
-    "**Not attached:** the base repository refuses uploads; the after shot shows the new empty state.",
+    "**Not attached:** Upload route: `gh pr edit --attach`. Result: 403; the after shot shows the new empty state.",
     "**Not verified on http://localhost:3000/users/:id:** needs a signed-in account.",
   ])
     assert.deepEqual(checkEvidence(body(`${REVIEWED}\n\n${proof}`), page), [], proof);
@@ -154,7 +155,10 @@ test("reads the branch's committed diff against the remote's default branch and 
   await writeFile(file, body(`${REVIEWED}\n\n**Not verified on the page:** no dev server.`));
   const passed = run();
   assert.equal(passed.status, 0, passed.stderr);
-  assert.match(passed.stderr, /Evidence check passed for 1 changed files against origin\/main/);
+  assert.match(
+    passed.stderr,
+    /Local Evidence preflight passed for 1 changed files against origin\/main/,
+  );
 });
 
 test("a missing body or an unknown option is a usage error, apart from a gap", async () => {
@@ -170,4 +174,14 @@ test("a missing body or an unknown option is a usage error, apart from a gap", a
     assert.match(usage.stderr, /usage: node check-evidence\.ts/);
   }
   assert.equal(run("--body", file).status, 0);
+});
+
+test("a text-only creator does not establish an upload limitation", () => {
+  assert.equal(
+    checkEvidence(
+      body(`${REVIEWED}\n\n**Not attached:** The connected PR tool accepts a text body.`),
+      ["Card.tsx"],
+    ).length,
+    1,
+  );
 });

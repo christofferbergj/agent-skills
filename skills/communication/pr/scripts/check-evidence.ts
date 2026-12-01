@@ -23,6 +23,8 @@ const EVIDENCE_SECTION = /^## Evidence[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m;
 const HIDDEN = /<!--[\s\S]*?-->|^(`{3,}|~{3,})[\s\S]*?^\1/gm;
 const INLINE_CODE = /`[^`\n]+`/g;
 const IMAGE = /!\[[^\]]*\]\([^)]+\)|<img\s/i;
+// gh rewrites a standalone video reference to a bare attachment URL.
+const PLAYER = /^https:\/\/github\.com\/user-attachments\/assets\/[\w-]+[ \t]*$/m;
 const NOT_VERIFIED = /^\*\*Not verified on .+?:\*\*[ \t]*\S/m;
 // Captures that were checked but that GitHub refused to host, described in words instead.
 const NOT_ATTACHED = /^\*\*Not attached:\*\*[ \t]*\S/m;
@@ -58,7 +60,16 @@ export function checkEvidence(body: string, changedFiles: string[]): string[] {
     );
   }
   const ui = uiFiles(changedFiles);
-  const uiProof = [IMAGE, NOT_ATTACHED, NOT_VERIFIED].some((proof) => proof.test(evidence));
+  if (
+    ui.length &&
+    NOT_ATTACHED.test(evidence) &&
+    !/^\*\*Not attached:\*\*[ \t]*Upload route:[ \t]*\S[^\n]*?[ \t]+Result:[ \t]*\S/m.test(evidence)
+  ) {
+    problems.push(
+      "Use “Not attached: Upload route: … Result: …” to name the uploader and its observed limitation.",
+    );
+  }
+  const uiProof = [IMAGE, PLAYER, NOT_ATTACHED, NOT_VERIFIED].some((proof) => proof.test(evidence));
   if (ui.length > 0 && !uiProof) {
     const named = ui.length > 3 ? `${ui.slice(0, 3).join(", ")}, …` : ui.join(", ");
     problems.push(
@@ -95,7 +106,9 @@ function check(): string[] {
     .filter(Boolean);
   const problems = checkEvidence(readFileSync(values.body, "utf-8"), changed);
   if (problems.length === 0) {
-    console.error(`Evidence check passed for ${changed.length} changed files against ${base}.`);
+    console.error(
+      `Local Evidence preflight passed for ${changed.length} changed files against ${base}.`,
+    );
   }
   return problems;
 }

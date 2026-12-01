@@ -227,7 +227,7 @@ Keep it honest:
 - End Evidence with `**Limits:**`: what failed, couldn't run, or got worse, and any part of the test plan nobody has done, or `none`. Never drop a limit to keep the body short.
 - For a security fix in a public repository, describe the impact at a high level and keep reproductions, payloads, and exploit steps out of the body until the fix is released, following the project's security policy.
 
-When the change alters what a user sees on a view and capturing it is cheap, such as a running app, a dev server with mocks, or the project's verification skill, screenshot it. Take before-and-after screenshots when the base branch shows the same view in the same state, with the same viewport, data, and scroll position, so the pair lines up. When there is no real before, such as a new view or a state the base branch never reaches (a validation error, an empty result, a new step), screenshot each state the change adds instead. A placeholder or an unrelated base-branch screen is not a before. Lay out, name, publish, and check the captures by [the screenshots reference](references/screenshots.md).
+When the change alters what a user sees on a view and capturing it is cheap, such as a running app, a dev server with mocks, or the project's verification skill, screenshot it. Take before-and-after screenshots when the base branch shows the same view in the same state, with the same viewport, data, and scroll position, so the pair lines up. When there is no real before, such as a new view or a state the base branch never reaches (a validation error, an empty result, a new step), screenshot each state the change adds instead. A placeholder or an unrelated base-branch screen is not a before. When opening a PR with reviewed captures, publish them with the description. If the required creator accepts text only, open one draft there and attach the captures to that draft. Follow [the screenshots reference](references/screenshots.md) to check rendered Evidence before handoff and preserve it on later edits.
 
 ### Merge Danger
 
@@ -247,7 +247,8 @@ Complete when:
 - no check CI already shows green is restated, and every unverified part is stated;
 - every paragraph explains something the diff doesn't;
 - nothing in it is invented: no number, result, or run you didn't see;
-- it passes `check-evidence.ts`;
+- the proposed body passes the local `check-evidence.ts` preflight;
+- after an authorized publication or body edit, each expected capture appears in rendered Evidence, or the handoff names the missing capture and observed upload limitation;
 - it identifies merge risk; and
 - its ELI5 uses no term a reader outside the project would need explained.
 
