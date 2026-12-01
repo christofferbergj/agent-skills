@@ -116,6 +116,35 @@ class ReviewRestrictions(unittest.TestCase):
             self.assertEqual(saved,result)
             self.assertEqual(code,0 if status=='completed' else 2)
 
+    def test_quota_failures_are_distinct_from_transient_throttling(self):
+        for vendor, parent, stdout, stderr, exhausted in [
+            ('claude-code', 'codex', json.dumps({'is_error': True, 'result': "You've hit your weekly limit"}), '', True),
+            ('codex', 'claude-code', '', "ERROR: You've hit your usage limit.", True),
+            ('claude-code', 'codex', json.dumps({'is_error': True, 'result': "\nYou've hit your 5-hour limit · resets 3pm"}), '', True),
+            ('claude-code', 'codex', "You've hit your limit · resets 3pm", '', True),
+            ('claude-code', 'codex', "You've reached your session limit", '', True),
+            ('codex', 'claude-code', '', "ERROR: You've hit your usage limit.\nTry again at 3pm.", True),
+            ('codex', 'claude-code', '', 'ERROR: codex_api: {"type":"usage_limit_reached"}', True),
+            ('codex', 'claude-code', '', '2026-12-01T21:00:00Z ERROR codex: usage_limit_reached', True),
+            ('codex', 'claude-code', '', 'usage_limit_reached\nERROR: 429 Too Many Requests', False),
+        ]:
+            code, result, _ = self.invoke(parent, vendor, [subprocess.CompletedProcess([], 1, stdout, stderr)])
+            self.assertEqual(code, 2)
+            self.assertEqual(result['reason'] == 'Reviewer usage limit reached', exhausted)
+            if 'Try again at 3pm.' in stderr:
+                self.assertEqual(result.get('reset'), '3pm')
+
+    def test_structured_quota_error_preserves_reported_reset(self):
+        for notice, reset in [(None, None), ("You're out of usage credits", None),
+                              ("You've hit your limit · resets 3pm (Etc/GMT+5)", "3pm (Etc/GMT+5)"),
+                              ("You've hit your 5-hour limit · resets 3pm", "3pm"),
+                              ("You've hit your limit · resets Jan 2, 2027, 7pm (America/New_York)", "Jan 2, 2027, 7pm (America/New_York)"),
+                              ("You've hit your weekly limit · resets Dec 4, 9am (Europe/Copenhagen)", "Dec 4, 9am (Europe/Copenhagen)")]:
+            payload = {'is_error': True, 'api_error': 'usage_limit_reached', 'result': notice}
+            _, result, _ = self.invoke('codex', 'claude-code', [subprocess.CompletedProcess([], 1, json.dumps(payload), '')])
+            self.assertEqual(result['reason'], 'Reviewer usage limit reached')
+            self.assertEqual(result.get('reset'), reset)
+
     def test_codex_final_report_and_failure_are_recorded(self):
         def completed(command,**kwargs):
             Path(command[command.index('--output-last-message')+1]).write_text('Independent report')
