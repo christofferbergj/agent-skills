@@ -3,20 +3,25 @@
 import argparse
 from collections import defaultdict
 from html.parser import HTMLParser
+from http.client import HTTPException, HTTPSConnection
 import re
 import subprocess
 from urllib.parse import urlsplit
 
 
-def asset_id(src):
-    """Ignore expiring query strings when comparing hosted attachments."""
-    url = urlsplit(src)
-    if url.scheme == "https" and url.path.strip("/") and (
-        url.netloc in {"private-user-images.githubusercontent.com", "user-images.githubusercontent.com"}
-        or (url.netloc == "github.com" and url.path.startswith("/user-attachments/assets/"))
-    ):
-        return url.netloc + url.path
-    return None
+def media_type(url):
+    """Probe the signed CDN URL without following redirects or logging its query."""
+    conn = HTTPSConnection(url.netloc, timeout=10)
+    try:
+        conn.request("HEAD", url.path + ("?" + url.query if url.query else ""))
+        response = conn.getresponse()
+        if response.status == 200:
+            return response.headers.get_content_type()
+    except (OSError, HTTPException, ValueError):
+        pass
+    finally:
+        conn.close()
+    return ""
 
 
 class Evidence(HTMLParser):
@@ -58,7 +63,7 @@ class Evidence(HTMLParser):
             self.in_video = False
 
 
-def problems(html, expected):
+def problems(html, expected, probe=media_type):
     evidence = Evidence()
     evidence.feed(html)
     seen = set()
@@ -68,9 +73,15 @@ def problems(html, expected):
         if len(urls) != 1:
             yield f"{name}: found {len(urls)} matches in Evidence, expected one"
             continue
-        asset = asset_id(urls[0])
-        if not asset:
+        url = urlsplit(urls[0])
+        if url.scheme != "https" or url.netloc not in {
+            "private-user-images.githubusercontent.com", "user-images.githubusercontent.com",
+        }:
             yield f"{name}: source is not a hosted attachment"
+            continue
+        asset = (url.netloc, url.path)
+        if not probe(url).startswith(kind + "/"):
+            yield f"{name}: could not confirm a loadable {kind} source"
         elif asset in seen:
             yield f"{name}: repeats another expected capture"
         seen.add(asset)

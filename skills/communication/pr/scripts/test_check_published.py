@@ -1,14 +1,20 @@
 import os
 import runpy
-import subprocess
+from unittest.mock import patch
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("check-published.py")
-problems = runpy.run_path(str(SCRIPT))["problems"]
-host = "https://github.com/user-attachments/assets/"
+checker = runpy.run_path(str(SCRIPT))
+host = "https://private-user-images.githubusercontent.com/"
+
+
+def problems(html, expected):
+    def probe(url):
+        return "video/mp4" if url.path.endswith(".mp4") else "image/png"
+    return checker["problems"](html, expected, probe)
 
 
 class PublishedEvidenceTest(unittest.TestCase):
@@ -23,7 +29,7 @@ class PublishedEvidenceTest(unittest.TestCase):
 
     def test_new_state_and_labeled_player(self):
         html = (f'<h2>Evidence</h2><img alt="Empty" src="{host}a"><h3>Submit</h3>'
-                f'<video><source src="{host}b"></video>')
+                f'<video><source src="{host}b.mp4"></video>')
         self.assertEqual(list(problems(html, [("image", "Empty"), ("video", "Submit")])), [])
 
     def test_still_frames_do_not_satisfy_an_expected_video(self):
@@ -42,13 +48,22 @@ class PublishedEvidenceTest(unittest.TestCase):
             gh.write_text(
                 "#!/bin/sh\n"
                 """[ "$*" = "api repos/team/app/pulls/42 -H Accept: application/vnd.github.html+json -q .body_html" ] || exit 2\n"""
-                """printf '%s' '<h2>Evidence</h2><img alt="After" src="https://github.com/user-attachments/assets/after">'\n"""
+                """printf '%s' '<h2>Evidence</h2><img alt="After" src="https://private-user-images.githubusercontent.com/after.png">'\n"""
             )
             gh.chmod(0o755)
-            command = [sys.executable, SCRIPT, "team/app/42", "--image", "After"]
-            env = dict(os.environ, PATH=directory)
-            result = subprocess.run(command, env=env, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            missing = subprocess.run(command + ["--image", "Before"], env=env, capture_output=True, text=True)
-            self.assertNotEqual(missing.returncode, 0)
-            self.assertIn("Before", missing.stderr)
+            with patch.dict(os.environ, PATH=directory), patch.object(sys, "argv", [
+                str(SCRIPT), "team/app/42", "--image", "After",
+            ]), patch("http.client.HTTPSConnection.getresponse") as response, patch(
+                "http.client.HTTPSConnection.request"
+            ):
+                response.return_value.status = 200
+                response.return_value.headers.get_content_type.return_value = "image/png"
+                checker["main"]()
+                sys.argv.extend(["--image", "Before"])
+                with self.assertRaisesRegex(SystemExit, "Before"):
+                    checker["main"]()
+
+    def test_missing_attachment_and_movie_embedded_as_still(self):
+        html = (f'<h2>Evidence</h2><img alt="Missing" src="https://github.com/user-attachments/assets/stale">'
+                f'<img alt="After" src="{host}movie.mp4">')
+        self.assertEqual(len(list(problems(html, [("image", "Missing"), ("image", "After")]))), 2)
