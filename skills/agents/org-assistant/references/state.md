@@ -90,7 +90,29 @@ Read when a file's contents surprise you, when writing a profile, or when changi
 - `privacy.rules` holds the organisation's own privacy rules, one line each, such as who a post never names; the rules apply them everywhere.
 - A path may start with `~`.
 
-The scan checks the profile when it loads it. A field it doesn't know, an unknown timezone, a time that isn't `HH:MM`, or a source that lacks what its kind needs fails that organisation alone, and the error names the field, such as `schedule.daily_delta: is not a field it knows`. Find the Executor tools and account ids with `probe.ts client search '{"query":"…"}'` run in the source's repository.
+The scan checks the profile when it loads it. A field it doesn't know, an unknown timezone, a time that isn't `HH:MM`, or a source that lacks what its kind needs fails that organisation alone, and the error names the field, such as `schedule.daily_delta: is not a field it knows`. Find the Linear and Slack tools and account ids with `probe.ts client search '{"query":"…"}'` run in the source's repository.
+
+### Azure Boards
+
+An Azure Boards source can stand alone or sit beside an organisation's other sources. Use the mapped repository's project-layer account and the project's active workflow states. For example:
+
+```json
+{
+  "name": "andel-boards",
+  "kind": "azure-boards",
+  "repo": "~/code/andel-energi",
+  "command": [
+    "~/.local/share/mise/installs/node/lts/bin/node",
+    "~/.config/executor/probe.ts",
+    "project"
+  ],
+  "account": "<project-layer account id>",
+  "organization": "<Azure DevOps organization>",
+  "project": "<Azure DevOps project>",
+  "active_states": ["New", "Active"],
+  "tools": ["tools[\"azure-devops\"].workItems.queryByWiql"]
+}
+```
 
 ## State folder
 

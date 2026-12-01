@@ -93,6 +93,36 @@ const linear = object(
   strict,
 );
 
+const segment = refine(
+  name,
+  (v): v is string => !/[\/\\\x00-\x1f]/.test(v) && v !== "." && v !== "..",
+  "expected a URL path segment",
+);
+const stateName = refine(
+  name,
+  (v): v is string => /^[\p{L}\p{N} _-]+$/u.test(v),
+  "expected a workflow state name",
+);
+const boards = object(
+  {
+    name,
+    kind: literal("azure-boards"),
+    repo: path,
+    account: name,
+    tools: names,
+    command: array(path),
+    organization: segment,
+    project: segment,
+    active_states: refine(
+      array(stateName),
+      (states): states is string[] => states.length > 0,
+      "expected at least one active state",
+    ),
+  },
+  strict,
+);
+export type BoardsSource = Infer<typeof boards>;
+
 const slack = object(
   {
     name,
@@ -160,10 +190,16 @@ export type GithubSource = Infer<typeof github>;
 export type T3Source = Infer<typeof t3>;
 /** A kind with no adapter yet: it fails every scan, so the gap shows in the health line. */
 export type UnbuiltSource = { kind: "unbuilt"; name: string; wanted: string };
-export type Source = LinearSource | SlackSource | GithubSource | T3Source | UnbuiltSource;
+export type Source =
+  | BoardsSource
+  | LinearSource
+  | SlackSource
+  | GithubSource
+  | T3Source
+  | UnbuiltSource;
 
 /** Each kind of source an adapter reads, by the parser for its profile entry. */
-const SOURCE_KINDS = { linear, slack, github, t3 };
+const SOURCE_KINDS = { "azure-boards": boards, linear, slack, github, t3 };
 /** A source as the profile writes it, before the Executor command is attached. */
 type ProfileSource = Infer<(typeof SOURCE_KINDS)[keyof typeof SOURCE_KINDS]> | UnbuiltSource;
 
@@ -173,7 +209,9 @@ function isSourceKind(kind: unknown): kind is keyof typeof SOURCE_KINDS {
 
 const source = (value: unknown, at: string): ProfileSource => {
   if (!isRecord(value)) throw new ShapeError(at, "expected an object");
-  if (isSourceKind(value.kind)) return SOURCE_KINDS[value.kind](value, at);
+  // Older profiles could register this adapter by name before it existed.
+  const placeholder = value.kind === "azure-boards" && Object.keys(value).length === 2;
+  if (!placeholder && isSourceKind(value.kind)) return SOURCE_KINDS[value.kind](value, at);
   return {
     kind: "unbuilt",
     name: name(value.name, `${at}.name`),

@@ -35,7 +35,9 @@ State a dependency only when a typed blocked-by relation or the owner's own word
 
 ## Ticket standard
 
-Check a ticket when it is assigned to the user, before you offer a thread for it, and when the user asks. A ticket meets the standard when it states:
+An Azure Boards assignment carries only its ID and link. Ask the user to triage it from the linked work item.
+
+For trackers that expose ticket text, check a ticket when it is assigned to the user, before you offer a thread for it, and when the user asks. A ticket meets the standard when it states:
 
 1. the problem and why it matters;
 2. acceptance criteria, and who accepts;

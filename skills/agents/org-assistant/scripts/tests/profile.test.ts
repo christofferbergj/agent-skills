@@ -93,7 +93,7 @@ test("a source of a kind with no adapter fails on every scan, and the others sti
   const org = new Org(t);
   org.writeProfile((profile) => profile.sources.push({ name: "boards", kind: "azure-boards" }));
   const done = org.scan("08:30");
-  assert.match(done.stderr, /boards: the Azure Boards adapter is not built yet/);
+  assert.match(done.stderr, /boards: configure the Azure Boards source/);
   assert.match(org.status("08:35"), /boards failing ×1 · github ok · linear ok/);
 });
 

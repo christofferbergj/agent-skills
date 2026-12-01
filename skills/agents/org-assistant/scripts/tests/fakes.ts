@@ -99,6 +99,7 @@ export type T3Thread = {
 };
 export type World = {
   _about?: string;
+  boards?: number[];
   linear: {
     notifications: Note[];
     /** The user's tickets, in the order `list_issues` pages them. */
@@ -229,13 +230,27 @@ function linear(path: string, args: Record<string, unknown>, state: World["linea
 type Call = { path: string; input: { input: Record<string, unknown> } };
 
 /** `probe … call <body>`: answers each call in the body as Executor would. */
-function probe(args: string[]): void {
+function probe(args: string[], project = false): void {
   const body: { calls: Call[] } = JSON.parse(args[1] ?? "{}");
   const state = world();
   const values = body.calls.map(({ path, input: { input } }) => {
     log("probe", { path, input });
     const app = path.split(".")[1] ?? "";
     const failure = state.fail?.[app];
+    if (path === 'tools["azure-devops"].workItems.queryByWiql') {
+      if (!project || process.cwd() !== FAKE || args[0] !== "call")
+        throw new Error("wrong project route");
+      return {
+        path,
+        ok: true,
+        value: {
+          workItems: state.boards
+            ?.slice(0, Number(input.top))
+            .map((id) => ({ id, url: "private-url" })),
+          asOf: "now",
+        },
+      };
+    }
     if (failure === "auth") {
       return {
         path,
@@ -340,6 +355,7 @@ function t3(args: string[]): void {
 }
 
 const [tool, ...rest] = process.argv.slice(2);
-if (tool === "probe") probe(rest);
+if (tool === "probe" && rest[0] === "project") probe(rest.slice(1), true);
+else if (tool === "probe") probe(rest);
 else if (tool === "gh") gh(rest);
 else if (tool === "t3") t3(rest);

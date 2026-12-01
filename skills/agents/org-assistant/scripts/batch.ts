@@ -8,6 +8,7 @@ import type { Change, ChangeOf } from "./changes.ts";
 import { type Ledger, deliveredNote } from "./ledger.ts";
 import type { InlineBatch, SentBatch } from "./pending.ts";
 import type { LinearSource, SlackSource, Source } from "./profile.ts";
+import { boardsPrefix } from "./sources/azure-boards.ts";
 import { minutesAgo } from "./time.ts";
 
 const TICKET = /^[A-Z][A-Z0-9]*-\d+$/;
@@ -42,6 +43,15 @@ function urlOf(
   sources: readonly Source[],
   options: { pull: boolean },
 ): string | null {
+  if (ref.startsWith("azure:")) {
+    const source = sources.find((s) => s.name === from);
+    if (source?.kind !== "azure-boards") return null;
+    const prefix = boardsPrefix(source);
+    const id = ref.slice(prefix.length);
+    return ref.startsWith(prefix) && /^[1-9]\d*$/.test(id)
+      ? `https://dev.azure.com/${encodeURIComponent(source.organization)}/${encodeURIComponent(source.project)}/_workitems/edit/${id}`
+      : null;
+  }
   if (TICKET.test(ref)) {
     const linear = workspace(from, sources, "linear");
     return linear === null ? null : `https://linear.app/${linear}/issue/${ref}`;

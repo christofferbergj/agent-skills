@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Org, utc } from "./helpers.ts";
+
+const tool = 'tools["azure-devops"].workItems.queryByWiql';
+
+function source(org: Org, project: string) {
+  return {
+    name: "boards",
+    kind: "azure-boards",
+    repo: org.fake,
+    account: "project-account",
+    command: [...org.profile().executor!.command.slice(0, 2), "probe", "project"],
+    organization: "example",
+    project,
+    active_states: ["Active"],
+    tools: [tool],
+  };
+}
+
+test("the project route baselines, detects active assignments and confirms retries from a complete scan", (t) => {
+  const org = new Org(t);
+  org.writeProfile((p) => {
+    p.action_only = { codex: "unused", model: "fixture" };
+    p.sources = [source(org, "My Project")];
+    delete p.executor;
+  });
+  const timer = (when: string, code = 0) => {
+    const run = org.cli(["scan"], utc(when));
+    assert.equal(run.code, code, run.stderr);
+  };
+  org.world.boards = [7];
+  org.save();
+  timer("08:30");
+  timer("09:00");
+  assert.deepEqual(org.sent(), []);
+  assert.deepEqual(org.probed()[0], {
+    path: tool,
+    input: {
+      organization: "example",
+      project: "My Project",
+      wiql: "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.AssignedTo] = @Me AND [System.State] IN ('Active') ORDER BY [System.Id]",
+      top: 251,
+    },
+  });
+  org.world.boards.push(8);
+  org.save();
+  timer("09:15");
+  assert.match(
+    org.lastSent()!.message,
+    /Triage your active assignment at azure:example\/My%20Project#8 <https:\/\/dev\.azure\.com\/example\/My%20Project\/_workitems\/edit\/8>/,
+  );
+  const last = org.snapshot().sources.boards;
+  org.world.boards = Array.from({ length: 251 }, (_, i) => i + 1);
+  org.save();
+  timer("10:15", 1);
+  assert.deepEqual(org.snapshot().sources.boards, last);
+  assert.equal(org.sent().length, 1);
+  org.world.boards = [7];
+  org.save();
+  timer("10:30");
+  assert.equal(org.pending().sent, null);
+  assert.equal(org.sent().length, 1);
+  org.world.boards.push(8);
+  org.save();
+  timer("10:45");
+  assert.equal(org.sent().length, 2);
+  assert.doesNotMatch(org.stateText() + JSON.stringify(org.sent()), /private-url/);
+});
+
+test("adding Boards to an existing profile and changing its project both start quietly", (t) => {
+  const org = new Org(t);
+  org.scan("08:00");
+  const addBoards = (project: string) =>
+    org.writeProfile((p) => {
+      p.sources.push(source(org, project));
+    });
+  addBoards("First");
+  org.world.boards = [19];
+  org.save();
+  assert.deepEqual(org.found("08:15"), {});
+  org.world.boards.push(20);
+  org.save();
+  assert.deepEqual(org.found("08:30"), { "boards.assigned": 1 });
+  assert.equal(org.pending().gathered.length, 1);
+  addBoards("Second");
+  org.world.boards = [20, 21];
+  org.save();
+  assert.deepEqual(org.found("08:45"), {});
+  assert.equal(org.pending().gathered.length, 0);
+});

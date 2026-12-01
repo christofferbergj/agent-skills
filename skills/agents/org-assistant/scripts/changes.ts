@@ -77,6 +77,7 @@ export const KINDS = {
   "pr.review_requested": { tier: "now", urgent: true, detail: none },
   "pr.changes_requested": { tier: "now", urgent: false, detail: none },
   "pr.ci_failed": { tier: "now", urgent: false, detail: none },
+  "boards.assigned": { tier: "now", urgent: true, detail: none },
   "issue.assigned": { tier: "now", urgent: true, detail: none },
   "release.awaited": { tier: "now", urgent: false, detail: object({ prs: array(string) }, strict) },
   "dependency.changed": {
