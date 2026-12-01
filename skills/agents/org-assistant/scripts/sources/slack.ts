@@ -278,11 +278,15 @@ const engaged = (item: Waiting, own: readonly Mine[]) =>
 
 function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
   const ask = asker(new Executor(source, [TOOL]), ctx.allowance);
+  const channel = source.scope?.channel;
   const me = source.me;
   const now = ctx.now.getTime() / 1000;
   const prev = window.kind === "resume" ? window.prev : null;
   const begin = {
-    from: Math.floor((window.kind === "since" ? window.since.getTime() / 1000 : now) - OVERLAP),
+    from: Math.floor(
+      (window.kind === "since" ? window.since.getTime() / 1000 : now) -
+        (channel && window.kind === "baseline" ? 0 : OVERLAP),
+    ),
     seen: [],
   };
   const cursors: Record<Search, Cursor> = {
@@ -320,9 +324,15 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
 
   const filters: Record<Search, Record<string, unknown>> = {
     dm: { filters: "to:me", channel_types: "im,mpim" },
-    mention: { keywords: [`<@${me}>`] },
-    channels: { filters: source.channels.map((entry) => `in:<#${entry.id}>`).join(" ") },
-    replies: { filters: `from:<@${me}>` },
+    mention: { ...(channel ? { filters: `in:<#${channel}>` } : {}), keywords: [`<@${me}>`] },
+    channels: {
+      filters: channel
+        ? `in:<#${channel}>`
+        : source.channels.map((entry) => `in:<#${entry.id}>`).join(" "),
+    },
+    replies: {
+      filters: [channel && `in:<#${channel}>`, `from:<@${me}>`].filter(Boolean).join(" "),
+    },
   };
   // Each search goes on oldest first from where it stopped; once the budget runs out, the rest wait.
   const found: Record<Search, Message[]> = { dm: [], mention: [], channels: [], replies: [] };
@@ -330,9 +340,19 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
   let repliesRead = false;
   let stuck: number | null = null;
   for (const name of SEARCHES) {
-    if (spent || (name === "channels" && source.channels.length === 0)) continue;
+    if (
+      spent ||
+      (channel && name === "dm") ||
+      (name === "channels" && !channel && source.channels.length === 0)
+    )
+      continue;
     const start = cursors[name];
-    const got = search(ask, filters[name], start);
+    const input = channel
+      ? { ...filters[name], channel_types: "public_channel,private_channel" }
+      : filters[name];
+    const got = search(ask, input, start);
+    if (channel && got.found.some((m) => m.channel !== channel || m.dm))
+      throw new SourceError("search returned a message outside its channel scope");
     found[name] = got.found;
     spent = !got.ended;
     if (name === "replies") repliesRead = got.ended;
@@ -381,6 +401,7 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
     );
   }
   const names = new Map(source.channels.map((entry) => [entry.id, entry.name ?? entry.id]));
+  if (channel && !names.has(channel)) names.set(channel, channel);
   for (const message of found.channels) {
     const name = names.get(message.channel);
     if (name === undefined || message.from === me) continue;

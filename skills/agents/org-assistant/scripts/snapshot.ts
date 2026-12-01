@@ -43,6 +43,7 @@ const health = oneOf(
 export type Health = Infer<typeof health>;
 
 export const snapshotParser = object({
+  scope_key: optional(string),
   sources: withDefault(record(unknown), {}),
   health: withDefault(record(health), {}),
   starts: withDefault(record(string), {}),

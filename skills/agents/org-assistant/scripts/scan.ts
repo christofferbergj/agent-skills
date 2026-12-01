@@ -35,7 +35,7 @@ import {
   startTry,
 } from "./pending.ts";
 import { type Ending, type Mode, type Thread, apply, holds, names, nextStep } from "./policy.ts";
-import { type Profile, loadProfile } from "./profile.ts";
+import { type Profile, loadProfile, scopeKey } from "./profile.ts";
 import {
   EMPTY_SNAPSHOT,
   type Health,
@@ -188,9 +188,15 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
       const kept = starts[name];
       starts[name] = iso(new Date(Math.min(asked, kept === undefined ? asked : Date.parse(kept))));
     }
-    const fresh: Fresh = scan.first
-      ? { kind: "baseline" }
-      : { kind: "since", since: new Date(starts[name] ?? now) };
+    const fresh: Fresh =
+      scan.first ||
+      (prev === undefined &&
+        (source.kind === "linear" || source.kind === "slack") &&
+        source.scope &&
+        scan.since === null)
+        ? { kind: "baseline" }
+        : { kind: "since", since: new Date(starts[name] ?? now) };
+    const scoped = (source.kind === "linear" || source.kind === "slack") && source.scope;
     const context: Context = {
       now,
       zone: profile.timezone,
@@ -200,7 +206,11 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
       thread: profile.thread,
       allowance,
       change: <K extends ChangeKind>(kind: K, fields: ChangeFields<K>) =>
-        makeChange(name, kind, fields),
+        makeChange(
+          name,
+          kind,
+          scoped ? { ...fields, key: JSON.stringify([name, fields.key || fields.at]) } : fields,
+        ),
     };
     // Whether a change the source gathered earlier is still true. A standing one is while the source
     // reports it again, so a read that failed vouches for none, and the next good one gathers those
@@ -233,6 +243,7 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
     found: merged.slice(remaining.length),
     state: {
       snapshot: {
+        ...snapshot,
         sources,
         health: Object.fromEntries(Object.entries(health).filter(([name]) => kept.has(name))),
         starts,
@@ -328,18 +339,25 @@ function runScan(
     pending: join(folder, "pending.json"),
   };
   const stored = readJson(files.snapshot, snapshotParser);
+  const queued = readJson(files.pending, pendingParser);
+  const key = scopeKey(profile.sources);
+  const reset =
+    (stored !== null && stored.scope_key !== key) || (queued !== null && queued.scope_key !== key);
   const scan: Scan = {
     org,
     profile,
     now,
     at: local(now, zone),
-    first: stored === null && options.since === null,
+    first: reset || (stored === null && options.since === null),
     since: options.since,
     ledger: readJson(join(folder, "ledger.json"), ledgerParser) ?? EMPTY_LEDGER,
   };
   const start = {
-    snapshot: stored ?? EMPTY_SNAPSHOT,
-    pending: forgetOld(readJson(files.pending, pendingParser) ?? EMPTY_PENDING, now),
+    snapshot: reset || !stored ? { ...EMPTY_SNAPSHOT, scope_key: key } : stored,
+    pending:
+      reset || !queued
+        ? { ...EMPTY_PENDING, scope_key: key, serial: queued?.serial ?? 0 }
+        : forgetOld(queued, now),
     failed: [],
   };
   const driven = drive(scan, mode, start);

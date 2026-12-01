@@ -129,3 +129,43 @@ An Azure Boards source can stand alone or sit beside an organisation's other sou
 | `radar.md`      | you                                                                   | The current picture in under 150 lines: open loops, live dependencies, pending offers, started threads.                                                                                                                                                                                                                                                                                                                                                 |
 
 None of them holds a message body, a ticket title or description, or anything the profile's `privacy.rules` keep out. Times are UTC in the files and in the profile's timezone on screen. A scan holds `.lock`, and a ledger command that writes `.ledger.lock`, with flock(1) while it runs, so two scans, or two ledger edits, never write at once, and a scan never writes the ledger, so neither waits for the other. `show` and `call show` only read, and take no lock, since every write replaces its file whole. The kernel lets go of a lock when its process ends, however it ends. When it chooses a folder's backend, or the folder records flock, the run finds flock on its `PATH`, at `/usr/bin/flock` or `/bin/flock`, or where `ORG_ASSISTANT_FLOCK` names it. The first run to lock a state folder records in `.lock-backend` whether its locks use flock or plain files, so every caller on the machine takes the same lock; a run that can't use the recorded one fails its organisation, naming the file, and removing the file while nothing runs lets the next run choose again. Where flock isn't installed, as on a Mac, each lock is a file of its own, such as `.lock.held`, that the run creates and removes; one a crash leaves behind keeps later runs out until it is removed, and stderr says so.
+
+## Scoped Linear and Slack sources
+
+Omitting `scope` keeps the workspace-wide behavior. To monitor a project, add named entries like these to `sources`, using the actual account IDs and repository mapping from setup:
+
+```json
+[
+  {
+    "name": "delivery-issues",
+    "kind": "linear",
+    "account": "linear-account",
+    "repo": "~/code/project",
+    "workspace": "example",
+    "scope": {
+      "team": "ENG",
+      "project": "00000000-0000-4000-8000-000000000002"
+    },
+    "tools": ["tools.linear.list_issues"]
+  },
+  {
+    "name": "delivery-channel",
+    "kind": "slack",
+    "account": "slack-account",
+    "repo": "~/code/project",
+    "workspace": "example",
+    "me": "U0EXAMPLE",
+    "scope": { "channel": "C0EXAMPLE" },
+    "tools": [
+      "tools.slack.mcp.slack_search_public_and_private",
+      "tools.slack.mcp.slack_read_thread"
+    ]
+  }
+]
+```
+
+Linear accepts an uppercase team key, a lowercase project UUID, or both together (intersection). Linear includes subteams for a team UUID, so a scoped source requires the key for an exact-team read. Leave `teams` empty. The scan lists open assignments in that scope and compares membership, priority, and due dates. A newly observed assignment can mean an issue moved into the project. Action-only delivery checks current membership for assignments and deadlines. Inbox mentions, comments, status history, dependencies and other people's activity are unavailable in this mode. Slack searches mentions, replies by the user and channel activity within one channel. It omits DMs. The private action check reads only the waiting message's thread within that channel.
+
+Give each additional team/project or channel its own unique source name. A single profile combines these sources into one delivery thread. Separate profile directories with distinct names and threads give projects independent state, schedules and delivery. Enable `action_only` on each profile for action-only timer notifications. Removing `scope` restores ordinary workspace-wide reads and requires restoring their allowlisted tools.
+
+When a profile enters or leaves scoped operation, or its source configuration changes while scoped, the next scan baselines all sources and discards earlier gathered changes, delivery retries and inline batches. This also applies during a hold. Existing batch IDs stay retired. For a separate audience, start a new profile and thread: previous posts and manually maintained notes belong to their original audience.

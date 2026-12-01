@@ -144,7 +144,7 @@ function request(
   if (source.kind === "slack" && item.kind === "slack.waiting") {
     const section = read(slack.section, raw, "Slack state");
     const msg = section.waiting.find((m) => `slack:${m.channel}:${m.ts}` === item.ref);
-    if (!msg) return null;
+    if (!msg || (source.scope && (msg.dm || msg.channel !== source.scope.channel))) return null;
     if (health.note) throw unavailable();
     const [context, subsequentMessages] = new Executor(
       source,
@@ -214,6 +214,20 @@ function request(
   }
   if (source.kind === "linear") {
     const section = read(linear.section, raw, "Linear state");
+    if (source.scope) {
+      // The scan refreshed the scoped assignment list before every delivery attempt.
+      const current = section.mine[item.ref];
+      if (!current || health.at !== iso(now) || health.note) return null;
+      if (item.kind === "ticket.assigned") return "Triage your new assignment";
+      if (
+        item.kind === "deadline.soon" &&
+        current.due &&
+        current.due === item.detail.due &&
+        midnight(current.due, profile.timezone, 1) > now
+      )
+        return "Resolve the approaching deadline";
+      return null;
+    }
     const executor = new Executor(source, [ISSUE, COMMENTS], timeout);
     if (item.kind === "deadline.soon" || item.kind === "ticket.assigned") {
       if (!section.mine[item.ref]) return null;

@@ -13,6 +13,7 @@ import {
   literal,
   nullable,
   object,
+  optional,
   record,
   string,
   boolean,
@@ -60,6 +61,7 @@ const meta = object({
 });
 
 export const pendingParser = object({
+  scope_key: optional(string),
   sent: nullable(sent),
   inline: nullable(inline),
   gathered: withDefault(array(changeParser), []),

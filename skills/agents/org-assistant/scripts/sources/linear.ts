@@ -3,7 +3,7 @@
  * the tickets those depend on, and each listed team's changes since the last scan. Reads only;
  * never marks an inbox item read. Keeps ids, states, and staff names, never titles.
  */
-import { Executor, read } from "../calls.ts";
+import { Executor, SourceError, read } from "../calls.ts";
 import type { Change } from "../changes.ts";
 import {
   type Infer,
@@ -115,6 +115,7 @@ const mineIssue = object({
   id: string,
   status: nullable(string),
   statusType: nullable(string),
+  projectId: nullable(string),
   priority,
   dueDate: nullable(calendarDate),
   assigneeId: nullable(string),
@@ -232,7 +233,7 @@ function readInbox(executor: Executor, prev: Section | null, since: Stamp) {
 }
 
 function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
-  const executor = new Executor(source, Object.values(TOOLS));
+  const executor = new Executor(source, source.scope ? [TOOLS.list] : Object.values(TOOLS));
   const now = stamp(ctx.now);
   const baseline = window.kind === "baseline";
   const prev = window.kind === "resume" ? window.prev : null;
@@ -240,7 +241,10 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   const changes: Change[] = [];
   const notes: string[] = [];
 
-  const inbox = readInbox(executor, prev, since);
+  const scope = source.scope;
+  const inbox = scope
+    ? { fresh: [], capped: false, mark: { inbox_at: now, inbox_ids: [] } }
+    : readInbox(executor, prev, since);
   if (inbox.capped) notes.push(capNote("inbox", INBOX_PAGE, "older items unread"));
   const { fresh } = inbox;
   const ticketOf = (item: Note) => ISSUE.exec(item.url ?? "")?.[1] ?? null;
@@ -254,9 +258,26 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   const listed = walk(
     executor,
     TOOLS.list,
-    { assignee: "me", limit: LIST_PAGE, fields: MINE_FIELDS },
+    {
+      assignee: "me",
+      limit: LIST_PAGE,
+      ...scope,
+      ...(scope?.team ? { includeSubTeams: false } : {}),
+      fields: scope ? [...MINE_FIELDS, "projectId"] : MINE_FIELDS,
+    },
     issues(mineIssue),
   );
+  if (
+    scope &&
+    listed.items.some(
+      (issue) =>
+        (scope.team && !issue.id.startsWith(scope.team + "-")) ||
+        (scope.project && scope.project !== issue.projectId),
+    )
+  )
+    throw new SourceError("issue list returned a ticket outside its scope");
+  if (scope && listed.capped)
+    throw new SourceError("scoped assignment list incomplete at page limit");
   const open = listed.items.filter((issue) => !CLOSED.has(issue.statusType ?? ""));
   const me =
     listed.items.find((issue) => issue.assigneeId !== null)?.assigneeId ?? prev?.me ?? null;
@@ -267,7 +288,7 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   const details = new Map(
     executor
       .call(
-        stale.map((id) => ({
+        (scope ? [] : stale).map((id) => ({
           path: TOOLS.issue,
           input: { id, fields: ["id", "relations", "stateHistory"] },
         })),
@@ -290,6 +311,14 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     };
     if (issue.project !== null) projects.add(issue.project);
     if (baseline) continue;
+    if (scope && prev && !old)
+      changes.push(
+        ctx.change("ticket.assigned", {
+          ref,
+          at: issue.updatedAt ?? now,
+          detail: { type: "enteredScopedAssignments" },
+        }),
+      );
     for (const entry of detail?.stateHistory ?? []) {
       const started = entry.startedAt;
       if (started === null || started <= since) continue;
@@ -364,9 +393,10 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     depends.set(blockerRef, (depends.get(blockerRef) ?? new Set()).add(blocked));
   for (const [ref, issue] of Object.entries(mine))
     for (const blockerRef of issue.blockedBy) blocks(blockerRef, ref);
-  for (const pair of ctx.ledger.depends) if (pair.ticket in mine) blocks(pair.on, pair.ticket);
+  for (const pair of ctx.ledger.depends)
+    if (!scope && pair.ticket in mine) blocks(pair.on, pair.ticket);
   // A blocker this scan can't read keeps its last state: one deleted ticket can't stop the source.
-  const order = [...depends.keys()].sort();
+  const order = scope ? [] : [...depends.keys()].sort();
   const fetched = executor.callEach(
     order.map((id) => ({
       path: TOOLS.issue,
@@ -465,6 +495,7 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   return {
     section: { at: now, ...inbox.mark, me, mine, deps, deadlines, team },
     changes,
+    ...(scope ? { still: (item: Change) => Object.hasOwn(mine, item.ref) } : {}),
     ...(notes.length > 0 ? { note: notes.join("; ") } : {}),
   };
 }

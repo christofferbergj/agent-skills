@@ -20,6 +20,8 @@ Azure Boards, Linear and Slack go through Executor's `probe.ts`, from the reposi
 
 **Adding a kind**: write `scripts/sources/<kind>.ts` exporting an `Adapter`, a parser for its snapshot section and `scan(source, window, ctx)`, which returns the new section, its changes, and a note for the health line when a read left something out; give its source's fields a parser in `SOURCE_KINDS` in `profile.ts`, a case in `scanSource` in `sources/index.ts`, and its kinds of change entries in `KINDS` in `changes.ts`, with those it reports again at every scan while they hold in `STANDING`. The window is `resume` with the source's last section, or, on its first scan, `baseline`, which records one and returns no changes, or `since` a start. Parse every response at the boundary with the parsers in `parse.ts`; a shape the parser doesn't know fails the source.
 
+For strict Linear team/project and Slack channel reads, including the narrower signals and tools each supports, see [scoped sources](state.md#scoped-linear-and-slack-sources). The workspace-wide Linear and Slack coverage below applies to unscoped sources.
+
 Azure Boards records a baseline on its first complete read, including after a scope change. Later entries into the assigned, active set raise `boards.assigned`, including reopened work. Departures clear gathered assignments. The query requests 251 IDs so a result over 250 fails the source and preserves its last complete set. Action-only sends and retries require the ID in the current successful scan.
 
 ## Kinds

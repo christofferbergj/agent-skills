@@ -3,6 +3,7 @@
  * it loads, so a broken profile fails only its own organisation and nothing past this file
  * re-checks it. `references/state.md` shows a whole profile.
  */
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -78,6 +79,23 @@ const workspace = optional(
   ),
 );
 
+const linearId = refine(
+  string,
+  (v): v is string => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v),
+  "expected a lowercase Linear UUID",
+);
+// Linear team UUID filters include descendants even with includeSubTeams disabled.
+const teamKey = refine(
+  string,
+  (v): v is string => /^[A-Z][A-Z0-9]*$/.test(v),
+  "expected an uppercase Linear team key",
+);
+const linearScope = object({ team: optional(teamKey), project: optional(linearId) }, strict);
+const channelId = refine(
+  string,
+  (v): v is string => /^C[A-Z0-9]+$/.test(v),
+  "expected a Slack channel ID starting with C",
+);
 const linear = object(
   {
     name,
@@ -88,6 +106,13 @@ const linear = object(
     /** A ticket's link is `https://linear.app/<workspace>/issue/<id>`. */
     workspace,
     teams: names,
+    scope: optional(
+      refine(
+        linearScope,
+        (v): v is Infer<typeof linearScope> => !!(v.team || v.project),
+        "expected a team key or project UUID",
+      ),
+    ),
     tools: names,
   },
   strict,
@@ -131,6 +156,7 @@ const slack = object(
     account: string,
     /** The user's Slack id. */
     me: string,
+    scope: optional(object({ channel: channelId }, strict)),
     /** A message's link is `https://<workspace>.slack.com/archives/<channel>/p<ts without the dot>`. */
     workspace,
     tools: names,
@@ -299,6 +325,15 @@ export function loadProfile(org: string): Profile {
   const seen = new Set<string>();
   for (const entry of read.sources) {
     if (seen.has(entry.name)) throw new FileError(file, `two sources are named ${entry.name}`);
+    if (
+      entry.kind === "slack" &&
+      entry.scope &&
+      (!/^[UW][A-Z0-9]+$/.test(entry.me) ||
+        entry.channels.some((c) => c.id !== entry.scope?.channel))
+    )
+      throw new FileError(file, "scoped Slack requires a user ID and only its scoped channel");
+    if (entry.kind === "linear" && entry.scope && entry.teams.length)
+      throw new FileError(file, "use scope.team instead of teams on a scoped Linear source");
     seen.add(entry.name);
   }
   const { executor, sources, ...rest } = read;
@@ -315,4 +350,11 @@ export function loadProfile(org: string): Profile {
     thread: read.thread === "" ? null : read.thread,
     sources: [withCommand(head), ...tail.map(withCommand)],
   };
+}
+
+/** Pending batches can mix sources, so a change of scoped profile invalidates the whole batch. */
+export function scopeKey(sources: readonly Source[]): string | undefined {
+  if (!sources.some((s) => (s.kind === "slack" || s.kind === "linear") && s.scope))
+    return undefined;
+  return createHash("sha256").update(JSON.stringify(sources)).digest("hex");
 }
