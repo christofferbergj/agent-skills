@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { Org, linearTime, slackTs, utc } from "./helpers.ts";
+import { Org, THU, linearTime, slackTs, utc } from "./helpers.ts";
 
 const project = "00000000-0000-4000-8000-000000000002";
 const team = "ENG";
@@ -231,3 +231,19 @@ test("a scoped Slack source retains its requested lookback after a failed first 
   const pending = [org.pending().sent, org.pending().inline].flatMap((b) => b?.items ?? []);
   assert.ok(pending.some((i) => i.kind === "slack.waiting" && i.ref === "slack:C2DEV:" + ts));
 });
+
+for (const lookback of [false, true]) {
+  test(`scoped Linear recovery retains the first scan's ${lookback ? "requested lookback" : "quiet baseline"}`, (t) => {
+    const org = new Org(t);
+    scoped(org, true);
+    Object.assign(org.world.linear.mine[0]!, { projectId: project, dueDate: THU });
+    org.world.fail = { linear: "auth" };
+    org.save();
+    org.scan(lookback ? "09:00" : "08:00", { flags: lookback ? ["--since", "1h"] : [] });
+    delete org.world.fail;
+    org.save();
+    const recovery = org.report("09:15");
+    assert.equal(recovery.found["deadline.soon"] ?? 0, lookback ? 1 : 0);
+    assert.equal(org.sent().length, lookback ? 1 : 0);
+  });
+}

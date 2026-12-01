@@ -199,18 +199,21 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
   for (const source of orderedSources) {
     const { name } = source;
     const prev = sources[name];
-    const keptStart = starts[name];
-    if (prev === undefined) {
+    const scoped = (source.kind === "linear" || source.kind === "slack") && source.scope;
+    // For a new scoped feed absence of a start means a quiet baseline, even after a failure.
+    // Save an explicit lookback until the first complete read consumes it.
+    if (prev === undefined && (!scoped || (!scan.first && scan.since !== null))) {
       const asked = now.getTime() - (scan.since ?? 0);
+      const kept = starts[name];
       starts[name] = new Date(
-        Math.min(asked, keptStart === undefined ? asked : Date.parse(keptStart)),
+        kept === undefined ? asked : Math.min(asked, Date.parse(kept)),
       ).toISOString();
     }
-    const scoped = (source.kind === "linear" || source.kind === "slack") && source.scope;
+    const start = starts[name];
     const fresh: Fresh =
-      scan.first || (prev === undefined && scoped && scan.since === null && keptStart === undefined)
+      scan.first || start === undefined
         ? { kind: "baseline" }
-        : { kind: "since", since: new Date(starts[name] ?? now) };
+        : { kind: "since", since: new Date(start) };
     const context: Context = {
       now,
       zone: profile.timezone,
