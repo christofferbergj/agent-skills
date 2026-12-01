@@ -193,3 +193,25 @@ test("checks each upload limitation and accepts a plain-language refusal", () =>
   assert.deepEqual(checkEvidence(body(`${REVIEWED}\n${refused}`), ["Card.tsx"]), []);
   assert.equal(checkEvidence(body(`${REVIEWED}\n${refused}\n${skipped}`), ["Card.tsx"]).length, 1);
 });
+
+test("a refusal needs both a result and an affected capture", () => {
+  for (const explanation of [
+    "gh pr edit --attach",
+    "gh pr edit --attach returned HTTP 403",
+    "gh pr edit --attach. Result: HTTP 403.",
+  ]) {
+    assert.equal(
+      checkEvidence(body(`${REVIEWED}\n**Not attached:** ${explanation}`), ["Card.tsx"]).length,
+      1,
+    );
+  }
+  assert.deepEqual(
+    checkEvidence(
+      body(
+        `${REVIEWED}\n**Not attached:** gh pr edit --attach. Result: unknown flag. Capture: mobile cart.`,
+      ),
+      ["Card.tsx"],
+    ),
+    [],
+  );
+});

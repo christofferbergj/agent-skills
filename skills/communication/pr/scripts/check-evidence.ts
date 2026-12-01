@@ -28,6 +28,10 @@ const PLAYER = /^https:\/\/github\.com\/user-attachments\/assets\/[\w-]+[ \t]*$/
 const NOT_VERIFIED = /^\*\*Not verified on .+?:\*\*[ \t]*\S/m;
 // Captures that were checked but that GitHub refused to host, described in words instead.
 const NOT_ATTACHED = /^\*\*Not attached:\*\*[ \t]*\S/m;
+// A plain refusal identifies the capture after "for"; the labeled form accommodates
+// arbitrary CLI diagnostics and the older "Result: ...; the after shot ..." wording.
+const UPLOAD_REFUSAL =
+  /\bgh\s+pr\s+(?:create|edit)\b[^\n]*?--attach\b[^\n]*?(?:\breturned\s+\S.*?\s+for\s+\w|\bResult:\s*\w.*?[.;]\s+(?:Capture:\s*)?\w)/i;
 const LIMITS = /^\*\*Limits:\*\*[ \t]*\S/m;
 const REVIEW_STATUS = /^\*\*(?:Reviewed|Not reviewed):\*\*[ \t]*\S/;
 
@@ -64,13 +68,9 @@ export function checkEvidence(body: string, changedFiles: string[]): string[] {
   // The documented recovery route is gh --attach. A text-only creator cannot establish
   // an upload failure. Read command names before masking inline code.
   for (const line of (source ?? "").split("\n")) {
-    if (
-      ui.length &&
-      /^\*\*Not attached:\*\*/.test(line) &&
-      !/\bgh\s+pr\s+(?:create|edit)\b.*?--attach\b/i.test(line)
-    ) {
+    if (ui.length && /^\*\*Not attached:\*\*/.test(line) && !UPLOAD_REFUSAL.test(line)) {
       problems.push(
-        "For each missing capture, name the gh pr create/edit --attach route and its observed limitation.",
+        "For each missing capture, give the gh pr create/edit --attach command, its observed result, and the affected capture.",
       );
     }
   }
