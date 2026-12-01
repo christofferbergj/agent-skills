@@ -36,7 +36,7 @@ import {
   unfreeze,
 } from "./pending.ts";
 import { type Ending, type Mode, type Thread, apply, holds, names, nextStep } from "./policy.ts";
-import { type Profile, loadProfile, scopeKey } from "./profile.ts";
+import { type Profile, isScoped, loadProfile, scopeKey } from "./profile.ts";
 import {
   EMPTY_SNAPSHOT,
   type Health,
@@ -199,20 +199,18 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
   for (const source of orderedSources) {
     const { name } = source;
     const prev = sources[name];
+    const keptStart = starts[name];
     if (prev === undefined) {
       const asked = now.getTime() - (scan.since ?? 0);
-      const kept = starts[name];
-      starts[name] = iso(new Date(Math.min(asked, kept === undefined ? asked : Date.parse(kept))));
+      starts[name] = new Date(
+        Math.min(asked, keptStart === undefined ? asked : Date.parse(keptStart)),
+      ).toISOString();
     }
+    const scoped = (source.kind === "linear" || source.kind === "slack") && source.scope;
     const fresh: Fresh =
-      scan.first ||
-      (prev === undefined &&
-        (source.kind === "linear" || source.kind === "slack") &&
-        source.scope &&
-        scan.since === null)
+      scan.first || (prev === undefined && scoped && scan.since === null && keptStart === undefined)
         ? { kind: "baseline" }
         : { kind: "since", since: new Date(starts[name] ?? now) };
-    const scoped = (source.kind === "linear" || source.kind === "slack") && source.scope;
     const context: Context = {
       now,
       zone: profile.timezone,
@@ -231,9 +229,7 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
     // Whether a change the source gathered earlier is still true. A standing one is while the source
     // reports it again, so a read that failed vouches for none, and the next good one gathers those
     // still true again. Keep the failed source's last complete section.
-    const verifyMembership =
-      ((source.kind === "linear" || source.kind === "slack") && !!source.scope) ||
-      (source.kind === "azure-boards" && !profile.action_only);
+    const verifyMembership = isScoped(source);
     if (verifyMembership) checkFrozen.add(name);
     let vouched = (item: Change) => !standing(item);
     try {
@@ -278,6 +274,9 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
   }
   const backlog = [...pending.gathered, ...(pending.awaiting_scope ?? [])];
   const awaiting = backlog.filter((item) => unreadable.has(item.source));
+  if (profile.action_only && awaiting.length > 0) {
+    failed.push("could not confirm the scope of pending requests; retry next scan");
+  }
   const remaining = backlog.filter(
     (item) => !unreadable.has(item.source) && current(item) && live(item),
   );

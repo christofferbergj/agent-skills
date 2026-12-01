@@ -215,3 +215,19 @@ for (const legacy of [false, true]) {
     assert.ok(!result.failed.length);
   });
 }
+
+test("a scoped Slack source retains its requested lookback after a failed first read", (t) => {
+  const org = new Org(t);
+  scoped(org);
+  org.world.fail = { slack: "auth" };
+  const ts = slackTs("08:50");
+  org.world.slack.messages.push({ channel: "C2DEV", from: "U1", mentions: ["U0ME"], ts });
+  org.save();
+  org.scan("09:00", { flags: ["--since", "1h"] });
+  delete org.world.fail;
+  org.save();
+  org.scan("09:15");
+  org.report("10:00", { flags: ["--inline"] });
+  const pending = [org.pending().sent, org.pending().inline].flatMap((b) => b?.items ?? []);
+  assert.ok(pending.some((i) => i.kind === "slack.waiting" && i.ref === "slack:C2DEV:" + ts));
+});

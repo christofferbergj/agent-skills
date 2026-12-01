@@ -215,7 +215,7 @@ export type SlackSource = Infer<typeof slack> & ViaExecutor;
 export type GithubSource = Infer<typeof github>;
 export type T3Source = Infer<typeof t3>;
 /** A kind with no adapter yet: it fails every scan, so the gap shows in the health line. */
-export type UnbuiltSource = { kind: "unbuilt"; name: string; wanted: string };
+export type UnbuiltSource = { kind: "unbuilt"; name: string; wanted: string; problem?: string };
 export type Source =
   | BoardsSource
   | LinearSource
@@ -235,13 +235,22 @@ function isSourceKind(kind: unknown): kind is keyof typeof SOURCE_KINDS {
 
 const source = (value: unknown, at: string): ProfileSource => {
   if (!isRecord(value)) throw new ShapeError(at, "expected an object");
-  // Older profiles could register this adapter by name before it existed.
-  const placeholder = value.kind === "azure-boards" && Object.keys(value).length === 2;
-  if (!placeholder && isSourceKind(value.kind)) return SOURCE_KINDS[value.kind](value, at);
+  // Before Boards had an adapter, profiles could include it with arbitrary metadata.
+  // An incomplete entry still fails just that source, and explains how to configure it.
+  let problem: string | undefined;
+  if (isSourceKind(value.kind)) {
+    try {
+      return SOURCE_KINDS[value.kind](value, at);
+    } catch (error) {
+      if (value.kind !== "azure-boards" || !(error instanceof ShapeError)) throw error;
+      problem = `configure the Azure Boards source: ${error.message}; see references/state.md`;
+    }
+  }
   return {
     kind: "unbuilt",
     name: name(value.name, `${at}.name`),
     wanted: string(value.kind, `${at}.kind`),
+    ...(problem ? { problem } : {}),
   };
 };
 
@@ -352,13 +361,15 @@ export function loadProfile(org: string): Profile {
   };
 }
 
+export function isScoped(source: Source): boolean {
+  return (
+    source.kind === "azure-boards" ||
+    ((source.kind === "slack" || source.kind === "linear") && !!source.scope)
+  );
+}
+
 /** Pending batches can mix sources, so a change of scoped profile invalidates the whole batch. */
 export function scopeKey(sources: readonly Source[]): string | undefined {
-  if (
-    !sources.some(
-      (s) => s.kind === "azure-boards" || ((s.kind === "slack" || s.kind === "linear") && s.scope),
-    )
-  )
-    return undefined;
+  if (!sources.some(isScoped)) return undefined;
   return createHash("sha256").update(JSON.stringify(sources)).digest("hex");
 }

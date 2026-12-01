@@ -60,10 +60,6 @@ export type Adapter<Src, S> = {
   scan(source: Src, window: Window<S>, ctx: Context): Result<S>;
 };
 
-const PLANNED: Record<string, string> = {
-  "azure-boards": "configure the Azure Boards source; see references/state.md",
-};
-
 /** Where a source's scan starts: its last section, `prev`, or `fresh` when it has none yet. */
 export type Start = { prev: unknown; fresh: Fresh; ctx: Context };
 
@@ -103,7 +99,7 @@ export function scanSource(source: Source, start: Start): Result<unknown> {
     case "t3":
       return scanWith({ ...start, adapter: t3, source });
     case "unbuilt":
-      throw new SourceError(PLANNED[source.wanted] ?? `no adapter for kind ${source.wanted}`);
+      throw new SourceError(source.problem ?? `no adapter for kind ${source.wanted}`);
     default: {
       const unhandled: never = source;
       return unhandled;

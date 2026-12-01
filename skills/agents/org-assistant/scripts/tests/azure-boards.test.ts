@@ -106,6 +106,7 @@ for (const transition of ["account change", "reassignment"] as const) {
     org.save();
     org.scan("09:15");
     assert.equal(org.sent().length, 1);
+    const original = org.pending().sent!.id;
     if (transition === "account change") configure("B");
     else {
       org.world.boards = [];
@@ -116,7 +117,7 @@ for (const transition of ["account change", "reassignment"] as const) {
     }
     org.scan("09:45");
     org.scan("10:15");
-    assert.equal(org.sent().length, 1);
+    assert.equal(org.cli(["batch", "acme", original]).code, 1);
     org.scan("10:30");
     assert.equal(org.sent().length, transition === "account change" ? 1 : 2);
   });
@@ -138,10 +139,33 @@ test("switching Boards projects immediately retires the old batch from every pos
   org.scan("09:15");
   const frozen = org.pending().sent!;
   assert.match(org.cli(["batch", "acme", frozen.id]).stdout, /First#8/);
+  org.ledger(["call", "set", "Review First#8"]);
   configure("Second");
+  assert.match(org.ledger(["call", "show"]), /no open call/);
   assert.equal(org.cli(["batch", "acme", frozen.id]).code, 1);
   org.scan("09:30");
   assert.equal(org.cli(["batch", "acme", frozen.id]).code, 1);
   assert.equal(org.report("09:45", { flags: ["--inline"] }).in_flight, null);
   assert.equal(org.sent().length, 1);
+});
+
+test("an inline scan retires an action-only Boards batch when its assignment ends", (t) => {
+  const org = new Org(t);
+  org.writeProfile((p) => {
+    p.action_only = { codex: "unused", model: "fixture" };
+    p.sources = [source(org, "First")];
+  });
+  org.world.boards = [];
+  org.save();
+  org.scan("09:00");
+  org.world.boards = [8];
+  org.save();
+  org.scan("09:15");
+  const frozen = org.pending().sent!;
+  org.world.boards = [];
+  org.save();
+  const report = org.report("09:30", { flags: ["--inline"] });
+  assert.equal(report.in_flight, null);
+  assert.deepEqual(report.items, []);
+  assert.equal(org.cli(["batch", "acme", frozen.id]).code, 1);
 });
