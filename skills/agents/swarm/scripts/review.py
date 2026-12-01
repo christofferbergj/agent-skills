@@ -99,7 +99,7 @@ def quota_notice(vendor, completed, response):
     details = {'reason': 'Reviewer usage limit reached'}
     reset = re.search(
         r"\b(?:resets|try again at)\s+(?P<when>(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},\s*(?:\d{4},\s*)?)?"
-        r"\d{1,2}(?::\d{2})?\s*(?:am|pm)(?:\s*\([A-Za-z_]+(?:/[A-Za-z_+-]+)*\))?)(?=\s*$|[.·])",
+        r"\d{1,2}(?::\d{2})?\s*(?:am|pm)(?:\s*\([A-Za-z_]+(?:/[A-Za-z0-9_+-]+)*\))?)(?=\s*$|[.·])",
         terminal, re.I)
     if reset:
         details['reset'] = reset['when']

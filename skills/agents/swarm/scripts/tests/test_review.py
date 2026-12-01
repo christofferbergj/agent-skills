@@ -135,7 +135,8 @@ class ReviewRestrictions(unittest.TestCase):
                 self.assertEqual(result.get('reset'), '3pm')
 
     def test_structured_quota_error_preserves_reported_reset(self):
-        for notice, reset in [("You're out of usage credits", None),
+        for notice, reset in [(None, None), ("You're out of usage credits", None),
+                              ("You've hit your limit · resets 3pm (Etc/GMT+5)", "3pm (Etc/GMT+5)"),
                               ("You've hit your 5-hour limit · resets 3pm", "3pm"),
                               ("You've hit your limit · resets Jan 2, 2027, 7pm (America/New_York)", "Jan 2, 2027, 7pm (America/New_York)"),
                               ("You've hit your weekly limit · resets Dec 4, 9am (Europe/Copenhagen)", "Dec 4, 9am (Europe/Copenhagen)")]:
