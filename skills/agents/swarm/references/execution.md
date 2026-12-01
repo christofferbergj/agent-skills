@@ -48,15 +48,17 @@ Prefer the counterpart, the other vendor's model, for independent judgment, revi
 
 1. A T3 Code child task, when the `t3-code` MCP server exposes `delegate_task`: follow [the T3 route](t3.md).
 2. The other CLI, through the bounded wrapper below.
-3. The **alternate route**, when the calling skill asks for it, as /review-loop does, and `orchestrator_capabilities` lists the Antigravity provider with `canRunChildTask: true`: the review target's `alternate`, Gemini 4 Neon, through [the T3 route](t3.md) with the same brief, disclosed as the Gemini alternate with the reason the counterpart did not run. It keeps the critic on another vendor's model.
+3. The **alternate route**, when the calling skill allows it (/review-loop requires confirmed exhaustion), and `orchestrator_capabilities` lists the Antigravity provider with `canRunChildTask: true`: the review target's `alternate`, Gemini 4 Neon, through [the T3 route](t3.md) with the same brief, disclosed as the Gemini alternate with the reason the counterpart did not run. It keeps the critic on another vendor's model.
 4. A native critic of the same vendor, disclosed as same-model coverage.
+
+For /review-loop, inspect the terminal provider error before retrying or switching routes, including the final provider message attached to a failed T3 task. A usage-limit code or an explicit message such as “you’ve hit your weekly limit” confirms exhaustion. A bare 429, rate-limit warning, timeout, model rejection, or sign-in error takes ordinary same-provider recovery. Unknown usage starts with the preferred reviewer. The alternate route requires confirmed exhaustion in this loop.
 
 A usage-limit failure gets no retry and skips the other routes on that vendor's account. A caller that runs its own counterpart pass, such as /review-loop, can ask for same-model critics for the rest of its review.
 
 Resolve the counterpart before dispatch with `python3 scripts/target.py --parent <codex|claude-code> review-full` from this skill directory, for a whole artifact, plan, or judging pass, or with `review-delta` for the changes since a reviewed head. It fills what the `review` entry leaves out and steps Codex down as its usage runs low. It answers in milliseconds from local files, except when a window is under its line, or usage is below the fallback threshold, and the hour's banked-reset reading is missing, when it asks `codex app-server` for up to five seconds; `--help` shows the personal file's keys and thresholds. It prints one JSON target:
 
 - `run` names the counterpart's vendor. Pass the target's `model`, `effort`, and `serviceTier` on routes 1 and 2, because a model's default effort can be `low`. Without a `model`, a Claude counterpart takes the newest Opus model available, and the Codex CLI keeps its configured model.
-- `run: "fallback"` means Codex usage is nearly spent: skip routes 1 and 2 and disclose the target's `reason`.
+- `run: "fallback"` means Codex usage is nearly spent (with `--review-loop`, a window has zero remaining and a known future reset): skip routes 1 and 2 and disclose the target's `reason`.
 - A review target's `alternate` is the alternate route's target: pass its `model` and `effort`.
 - `note` records a step down to standard speed, unknown usage, or a banked reset the reset guard will redeem before it lapses; carry it into the report.
 
@@ -68,7 +70,7 @@ Review prompts name the actual evidence the critic should inspect and state that
 
 Resolve evidence against the reviewer's readable scope before launch. Claude's `Read,Glob,Grep` profile cannot run shell checks; supply their recorded results and embed relevant snapshots when external evidence paths are inaccessible. Use a native critic for independent execution or evidence that this restricted profile cannot reach, and report the actual coverage of each pass.
 
-If the wrapper reports unavailable or fails, take the next route. State that the counterpart's pass did not complete and identify the actual completed pass. If delegation itself is unavailable, carry out separate sequential passes and label that loss of independence. Missing required workflow evidence remains a gap even when a different reviewer runs.
+If the wrapper reports unavailable or fails, take the next route the calling skill allows. State that the counterpart's pass did not complete and identify the actual completed pass. If delegation itself is unavailable, carry out separate sequential passes and label that loss of independence. Missing required workflow evidence remains a gap even when a different reviewer runs.
 
 ## Execution and completion
 

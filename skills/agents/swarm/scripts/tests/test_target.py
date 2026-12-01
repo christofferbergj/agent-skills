@@ -92,6 +92,22 @@ class TargetResolution(unittest.TestCase):
             self.assertEqual((result['run'],result.get('serviceTier')),(run,tier),used)
         self.assertIn('9% left until',result['reason'])
 
+    def test_review_loop_skips_only_a_confirmed_empty_window(self):
+        for role in ('review-full', 'review-delta'):
+            for used, reset, expected in [(99.9, MIDWEEK, 'codex'), (100, MIDWEEK, 'fallback'),
+                                          (100, NOW, 'codex'), (100, None, 'codex')]:
+                self.log('a.jsonl', event(used, resets=reset))
+                result = self.run_target(role, extra=('--review-loop',))
+                self.assertEqual(result['run'], expected, (role, used, reset))
+                self.assertEqual(result['alternate']['effort'], 'high')
+            result = self.run_target(role, parent='codex', extra=('--review-loop',))
+            self.assertEqual(result['run'], 'claude-code')
+            self.assertEqual(result['alternate']['effort'], 'high')
+        self.log('a.jsonl', event(100, resets=None, secondary={'used_percent': 100, 'resets_at': MIDWEEK}))
+        self.assertEqual(self.run_target('review-full', extra=('--review-loop',))['run'], 'fallback')
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_target('computer-use', extra=('--review-loop',))
+
     def test_pace_slack_allows_a_lead_and_defaults_to_a_day(self):
         # One day into the week, 20% used is behind pace without slack but within a day's lead.
         self.log('a.jsonl',event(20,resets=NOW+6*DAY))

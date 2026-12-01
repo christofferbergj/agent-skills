@@ -26,7 +26,7 @@ still be spent down. A window under either line drops it to "default" unless a b
 expires before that window resets: such a reset lapses unless redeemed now, so fast mode runs
 on, to skipWhenLeft for a cross-vendor target, and the note names its expiry. A reset that outlasts the window keeps
 its worth for a later week and keeps nothing fast. Below skipWhenLeft percent left, a
-cross-vendor target becomes run "fallback". Claude targets carry no speed. Usage comes from the
+cross-vendor target becomes run "fallback", except with --review-loop, which requires zero remaining in a window with a future reset. Claude targets carry no speed. Usage comes from the
 newest snapshots in $CODEX_HOME/sessions, so the check stays local. Banked resets come from
 `codex app-server`, cached for an hour per Codex account, and are read only when a window is
 under a line or a cross-vendor target falls back.
@@ -63,7 +63,7 @@ other model is Codex's.
 
 A review target also prints an "alternate" for when the counterpart cannot run, whether it is run
 "fallback" or its routes failed: Gemini 4 Neon at the review's effort through T3 Code's Antigravity
-provider, so the review keeps a model from another vendor. Computer-use targets and a panel's
+provider. With --review-loop the alternate runs at high effort only after confirmed exhaustion. Computer-use targets and a panel's
 counterpart seats print none.
 """
 
@@ -460,16 +460,16 @@ def resolve_native(parent, role, config, usage, read_banked):
     return target
 
 
-def resolve(parent, role, config, codex_model, usage, read_banked):
+def resolve(parent, role, config, codex_model, usage, read_banked, *, review_loop=False):
     if role not in CROSS_VENDOR_ROLES:
         return resolve_native(parent, role, config, usage, read_banked)
-    target, effort = resolve_counterpart(parent, role, config, codex_model, usage, read_banked)
+    target, effort = resolve_counterpart(parent, role, config, codex_model, usage, read_banked, review_loop=review_loop)
     if role.startswith('review'):
-        target['alternate'] = {'run': ANTIGRAVITY, 'model': GEMINI, 'effort': effort}
+        target['alternate'] = {'run': ANTIGRAVITY, 'model': GEMINI, 'effort': 'high' if review_loop else effort}
     return target
 
 
-def resolve_counterpart(parent, role, config, codex_model, usage, read_banked):
+def resolve_counterpart(parent, role, config, codex_model, usage, read_banked, *, review_loop=False):
     """Return the other vendor's target for a review or computer-use role, or run "fallback" when Codex usage is nearly spent, with the role's effort, which a fallback target leaves out."""
     entry_name, effort_key, default_effort = CROSS_VENDOR_ROLES[role]
     entry = table(table(config.get(parent)).get(entry_name))
@@ -488,10 +488,14 @@ def resolve_counterpart(parent, role, config, codex_model, usage, read_banked):
     if usage is None:
         target['note'] = 'Codex usage unknown; using the configured speed'
         return target, effort
-    tightest = min(usage['windows'], key=lambda window: window['left'])
-    left = round(tightest['left'])
+    tightest = min(usage['windows'], key=lambda window: (window['left'], window['resets'] is None))
+    left = tightest['left'] if review_loop else round(tightest['left'])
     target['usage'] = {'left': left, 'seenAt': usage['seen']}
-    if left < thresholds(config)['skipWhenLeft']:
+    if review_loop:
+        skip = left == 0 and tightest['resets'] is not None
+    else:
+        skip = left < thresholds(config)['skipWhenLeft']
+    if skip:
         reason, expiries = describe(left, tightest['resets']), read_banked()
         if expiries and tightest['resets'] is not None and lapsing(expiries, tightest):
             reason += f'; a banked reset expiring {first_lapse(expiries, tightest)} lapses first; the reset guard redeems it before it expires'
@@ -561,7 +565,10 @@ def main():
     parser.add_argument('role', choices=sorted({*CROSS_VENDOR_ROLES, *NATIVE_ROLES, *PANEL_ROLES}))
     parser.add_argument('--parent', choices=['codex', 'claude-code'], required=True, help='The host running this session')
     parser.add_argument('--on-mac', action='store_true', help='A computer-use child runs on a linked macOS machine, not this one')
+    parser.add_argument('--review-loop', action='store_true', help='Keep the preferred reviewer until a usage window is exhausted')
     args = parser.parse_args()
+    if args.review_loop and not args.role.startswith('review-'):
+        parser.error('--review-loop requires review-full or review-delta')
     if args.parent == 'codex' and args.role.startswith('computer-use'):
         parser.error('Codex runs computer use itself')
     config = load_config(config_path())
@@ -589,7 +596,7 @@ def main():
     if args.role in PANEL_ROLES:
         target = resolve_panel(args.parent, args.role, config, codex_model, usage, read_banked)
     else:
-        target = resolve(args.parent, args.role, config, codex_model, usage, read_banked)
+        target = resolve(args.parent, args.role, config, codex_model, usage, read_banked, review_loop=args.review_loop)
     print(json.dumps({key: value for key, value in target.items() if value is not None}, ensure_ascii=False))
     return 0
 

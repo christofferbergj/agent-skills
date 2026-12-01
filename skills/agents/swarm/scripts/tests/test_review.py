@@ -116,6 +116,22 @@ class ReviewRestrictions(unittest.TestCase):
             self.assertEqual(saved,result)
             self.assertEqual(code,0 if status=='completed' else 2)
 
+    def test_quota_failures_are_distinct_from_transient_throttling(self):
+        for vendor, parent, stdout, stderr, exhausted in [
+            ('claude-code', 'codex', json.dumps({'is_error': True, 'result': "You've hit your weekly limit"}), '', True),
+            ('codex', 'claude-code', '', "ERROR: You've hit your usage limit.", True),
+            ('claude-code', 'codex', json.dumps({'is_error': True, 'result': "\nYou've hit your 5-hour limit · resets 3pm"}), '', True),
+            ('claude-code', 'codex', "You've hit your limit · resets 3pm", '', True),
+            ('claude-code', 'codex', "You've reached your session limit", '', True),
+            ('codex', 'claude-code', '', "ERROR: You've hit your usage limit.\nTry again at 3pm.", True),
+            ('codex', 'claude-code', '', 'ERROR: codex_api: {"type":"usage_limit_reached"}', True),
+            ('codex', 'claude-code', '', '2026-12-01T21:00:00Z ERROR codex: usage_limit_reached', True),
+            ('codex', 'claude-code', '', 'usage_limit_reached\nERROR: 429 Too Many Requests', False),
+        ]:
+            code, result, _ = self.invoke(parent, vendor, [subprocess.CompletedProcess([], 1, stdout, stderr)])
+            self.assertEqual(code, 2)
+            self.assertEqual(result['reason'] == 'Reviewer usage limit reached', exhausted)
+
     def test_codex_final_report_and_failure_are_recorded(self):
         def completed(command,**kwargs):
             Path(command[command.index('--output-last-message')+1]).write_text('Independent report')
