@@ -45,8 +45,9 @@ export function uiFiles(paths: string[]): string[] {
  * its surface.
  */
 export function checkEvidence(body: string, changedFiles: string[]): string[] {
-  const visible = body.replaceAll("\r\n", "\n").replace(HIDDEN, "").replace(INLINE_CODE, "code");
-  const evidence = EVIDENCE_SECTION.exec(visible)?.[1]?.trim();
+  const visible = body.replaceAll("\r\n", "\n").replace(HIDDEN, "");
+  const source = EVIDENCE_SECTION.exec(visible)?.[1];
+  const evidence = source?.replace(INLINE_CODE, "code").trim();
   if (evidence === undefined) {
     return ["The body has no `## Evidence` section."];
   }
@@ -60,14 +61,18 @@ export function checkEvidence(body: string, changedFiles: string[]): string[] {
     );
   }
   const ui = uiFiles(changedFiles);
-  if (
-    ui.length &&
-    NOT_ATTACHED.test(evidence) &&
-    !/^\*\*Not attached:\*\*[ \t]*Upload route:[ \t]*\S[^\n]*?[ \t]+Result:[ \t]*\S/m.test(evidence)
-  ) {
-    problems.push(
-      "Use “Not attached: Upload route: … Result: …” to name the uploader and its observed limitation.",
-    );
+  // The documented recovery route is gh --attach. A text-only creator cannot establish
+  // an upload failure. Read command names before masking inline code.
+  for (const line of (source ?? "").split("\n")) {
+    if (
+      ui.length &&
+      /^\*\*Not attached:\*\*/.test(line) &&
+      !/\bgh\s+pr\s+(?:create|edit)\b.*?--attach\b/i.test(line)
+    ) {
+      problems.push(
+        "For each missing capture, name the gh pr create/edit --attach route and its observed limitation.",
+      );
+    }
   }
   const uiProof = [IMAGE, PLAYER, NOT_ATTACHED, NOT_VERIFIED].some((proof) => proof.test(evidence));
   if (ui.length > 0 && !uiProof) {

@@ -185,3 +185,11 @@ test("a text-only creator does not establish an upload limitation", () => {
     1,
   );
 });
+
+test("checks each upload limitation and accepts a plain-language refusal", () => {
+  const refused =
+    "**Not attached:** `gh pr edit --attach` returned HTTP 403 for the cart screenshot.";
+  const skipped = "**Not attached:** Upload route: the creator. Result: text bodies only.";
+  assert.deepEqual(checkEvidence(body(`${REVIEWED}\n${refused}`), ["Card.tsx"]), []);
+  assert.equal(checkEvidence(body(`${REVIEWED}\n${refused}\n${skipped}`), ["Card.tsx"]).length, 1);
+});
