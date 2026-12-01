@@ -1,7 +1,7 @@
 /** Private, read-only decision at the timer's delivery boundary. Only action verbs and source references enter the wake. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 
 import { sourceLink } from "./batch.ts";
 import { Executor, SourceError, read, run, runJson } from "./calls.ts";
@@ -74,7 +74,15 @@ function interpret(profile: Profile, evidence: unknown, deadline: number): strin
         config.model,
         "-",
       ],
-      { cwd, stdin: prompt, timeout },
+      {
+        cwd,
+        stdin: prompt,
+        timeout,
+        env: {
+          ...process.env,
+          PATH: [dirname(process.execPath), process.env.PATH].filter(Boolean).join(delimiter),
+        },
+      },
     );
     if (result.code !== 0) throw unavailable();
     const verbs: Record<string, string> = {

@@ -60,11 +60,12 @@ export type Ran = { code: number; stdout: string; stderr: string };
 
 export function run(
   args: readonly string[],
-  options: { cwd?: string; stdin?: string; timeout?: number } = {},
+  options: { cwd?: string; stdin?: string; timeout?: number; env?: NodeJS.ProcessEnv } = {},
 ): Ran {
   const [command = "", ...rest] = args;
   const done = spawnSync(command, rest, {
     cwd: options.cwd,
+    env: options.env,
     input: options.stdin ?? "",
     encoding: "utf8",
     timeout: options.timeout ?? TIMEOUT,
