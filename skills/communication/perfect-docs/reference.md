@@ -4,7 +4,7 @@ Reference describes what each public export does, for a reader who already under
 
 ## Entries
 
-Each public export has exactly one **entry**: a heading whose anchor is the export's name. An entry holds:
+Each public export has exactly one **entry**: a heading whose anchor is the export's name. An export entry holds:
 
 1. **The signature**, as a checked code block (see [`examples.md`](examples.md)). When the signature changes, the build fails until the entry is updated.
 2. **What it does**: parameters, the return value, and the errors it raises.
@@ -12,7 +12,7 @@ Each public export has exactly one **entry**: a heading whose anchor is the expo
 
 An entry describes. The why and the teaching live in Learn, behind a link.
 
-Things with no export (configuration files, CLI flags, environment variables) get hand-written entries too. Each needs a coverage check against the place its options are defined.
+Things with no export (configuration files, CLI flags, environment variables) get hand-written entries too. For a CLI flag, give its spelling, accepted values, default and effect where applicable. Apply the same two-way coverage check to each kind of option using its public definitions: a missing entry or an entry for a removed option fails.
 
 ## The coverage check
 

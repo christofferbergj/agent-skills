@@ -15,7 +15,7 @@ Use these words exactly, each in this one sense.
 - **Quick start**: the shortest path from install to working code, for one **mode** of use.
 - **Mode**: a distinct way to use the library, such as a CLI and a library API, or one framework among several.
 - **Guide**: one task, titled the way a developer searches for it.
-- **Reference**: one **entry** per public export, written by hand.
+- **Reference**: hand-written **entries** for public exports, configuration, CLI flags and environment variables.
 - **Concept**: an idea a reader must hold to use the library. Its **home** is a heading in Learn.
 - **Learning graph**: concepts as nodes, with an edge from A to B when B makes sense only after A. It has no cycles.
 - **Forward mention**: a mention of a concept before its home in Learn's reading order. If the concept is a prerequisite, its home belongs earlier in the reading order.
@@ -34,13 +34,13 @@ The site has three sections, and each owns one kind of fact:
 | --------- | ---------------------------------------------------------- | ----------------------------------------- |
 | Learn     | what each concept is, why it exists, the order to learn it | Reference, on every export mention        |
 | Guides    | the steps and choices of one task                          | Learn for concepts, Reference for exports |
-| Reference | what each export does                                      | Learn, for the concept behind it          |
+| Reference | how each public export or option behaves                   | Learn, for the concept behind it          |
 
 A fact lives in exactly one home. Every other page that needs it links there, with at most a one-line gloss. A change to a behaviour is then a one-place edit, and the site cannot contradict itself.
 
 Every site has a quick start for each mode of use, first in the navigation, before Learn. A quick start takes the shape of a Guide (see [`guides.md`](guides.md)): it ends with working, checked code and teaches nothing, so every concept links to its home in Learn and every export to its entry.
 
-The quick starts, Learn and Reference are complete: every mode has a quick start, every concept has a home in Learn, and every public export has an entry in Reference. Guides are extra and never needed for completeness.
+The quick starts, Learn and Reference are complete: every mode has a quick start, every concept has a home in Learn, and Reference covers every public export and option. Guides are extra and never needed for completeness.
 
 ## Topic files
 
@@ -61,6 +61,6 @@ Each runs in CI and fails the build on a violation.
 2. **Coverage**: every public export has an entry, and every export entry names a public export. Check configuration, CLI and environment entries against their own definitions. See [`reference.md`](reference.md).
 3. **Cross-links**: every export mention in Learn and Guides links to its entry, and every entry links to Learn. See [`links.md`](links.md).
 4. **Links**: every internal link and anchor resolves. See [`links.md`](links.md).
-5. **Redirects**: every page or anchor that leaves the URL list has a redirect or alias. See [`links.md`](links.md).
+5. **Redirects**: opening an old page or fragment still takes the reader to the relevant content. See [`links.md`](links.md).
 
 What no check can judge (reading order, the problem each section opens with, the prose) is the job of the **style review** in [`style.md`](style.md).

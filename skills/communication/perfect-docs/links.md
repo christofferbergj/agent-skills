@@ -12,7 +12,7 @@ The cross-links check fails the build on an unlinked export mention in Learn or 
 
 ## The link check
 
-Every internal link resolves to a page that exists, and every anchor to a heading that exists. A broken link or anchor fails the build.
+Check internal links against the built site. Follow page redirects, then resolve the fragment on the destination page. A current heading or a retained alias can supply the target. A broken link or anchor fails the build.
 
 ## The URL list and redirects
 
