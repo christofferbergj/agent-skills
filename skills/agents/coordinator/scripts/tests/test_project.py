@@ -921,6 +921,14 @@ class Status(unittest.TestCase):
         self.assertEqual(self.units(self.status())["remote"]["prs"], [{"ref": "?#7", "name": "#7", "url": None}])
         self.assertNotIn("acme/app#7", {call["key"] for call in self.calls("gh")})
 
+    def test_thread_repository_names_apply_to_short_refs_across_workers(self):
+        self.threads["w1"]["pullRequests"] = [{"repository": "other/app", "number": 12}]
+        self.write(**{"`export` · #12": "app#12", "| other#5 |": "| app#5 · app #6 |"})
+        units = self.units(self.status())
+        self.assertEqual([pr["ref"] for pr in units["build"]["prs"]], ["other/app#12"])
+        self.assertEqual([pr["ref"] for pr in units["remote"]["prs"]], ["?/app#5", "?/app#6"])
+        self.assertNotIn("acme/app#12", {call["key"] for call in self.calls("gh")})
+
     def test_a_known_link_also_clears_an_ambiguous_ref_from_the_same_row(self):
         self.write(**{"`export` · #12": "other2#12 · acme/app#12"})
         refs = [pr["ref"] for pr in self.units(self.status())["build"]["prs"]]

@@ -623,7 +623,7 @@ EMPTY = ("", "—", "-")  # a cell that holds nothing
 def status_data(lines: list[str], *, live: bool = True, held: Priority | None = None) -> dict:
     """The project's overview as JSON-ready data, read-only. Text stays as project.md holds it.
     Groups come in STATUS_ORDER, each Workers row a unit with its worker, thread link, State,
-    PRs, Issue, and Waits on. _read_live adds the thread title, status, and linked PRs
+    PRs, Issue, and Waits on. Live reads add the thread title, status, and linked PRs
     and the PR details from `t3` and `gh`. With live=False
     they're absent and neither runs; the checkout's origin is still read from git, since `#N`
     resolves against it."""
@@ -642,19 +642,29 @@ def status_data(lines: list[str], *, live: bool = True, held: Priority | None = 
         origin = _origin(_checkout(lines)).lower()  # GitHub matches repos ignoring case, as _repos keeps them
         repos = _repos(lines, origin)
         rows, odd = _workers(lines)
-        named: set[str] = set()  # every PR the cells name other than by a bare #N
-        for row in rows:
-            cell, qualified = _named(row.get(COLUMNS["pr"], ""), repos, origin)
-            _pr_refs(cell, origin, named, bare=False)
-            named.update(qualified)
-        bare = all(ref.split("#")[0].lower() == origin for ref in named if not ref.startswith("?#"))
+        links = [LINK.search(row.get(COLUMNS["thread"], "")) for row in rows]
+        seen = _status_threads(links) if live else {}
+        linked = {url: _linked_refs(thread) for url, thread in seen.items()}
+        repos.update(ref.split("#")[0] for refs in linked.values() for ref in refs)
         groups: dict[str, list[dict]] = {}
-        for row in rows:
-            match = STATE.match(row.get(COLUMNS["state"], ""))
+        for row, link in zip(rows, links):
+            url = link.group(0) if link else None
+            unit = _unit(row, url, origin, repos, linked.get(url, set()))
+            thread = seen.get(url) or {}
+            if thread.get("title"):
+                unit["thread_title"] = thread["title"]
+            if live and url and not FINAL.match(unit["state"]):
+                unit["thread_status"] = thread.get("status") or "unread"
+            match = STATE.match(unit["state"])
             group = (match.group(1) or "replaced/absorbed") if match else "other"
-            groups.setdefault(group, []).append(_unit(row, origin, repos, bare and not live))
+            groups.setdefault(group, []).append(unit)
+        units = [unit for group in groups.values() for unit in group]
+        if origin and all(pr["ref"].split("#")[0] in ("?", origin) for unit in units for pr in unit["prs"]):
+            for unit in units:
+                refs = {origin + pr["ref"][1:] if pr["ref"].startswith("?#") else pr["ref"] for pr in unit["prs"]}
+                unit["prs"] = _sorted_prs(refs, origin)
         if live:
-            _read_live([unit for units in groups.values() for unit in units], origin, repos, bare)
+            _read_prs(units)
         data["groups"] = [{"state": name, "units": groups[name]}
                           for name in sorted(groups, key=STATUS_ORDER.index)]
         data["unread_rows"] = [(_cells(line) or ["?"])[0] for line in odd]
@@ -762,7 +772,7 @@ def _body(lines: list[str], name: str) -> list[str]:
     return [text for text in lines[start + 1:end] if text.strip()]
 
 
-REPO_URL = re.compile(r"github\.com/([\w.-]+/[\w-]+(?:\.[\w-]+)*)")  # a repo's GitHub link, minus a trailing `.` or `.git`
+REPO_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]*[\w-])")  # a repo's GitHub link, minus a trailing `.` or `.git`
 
 
 def _repos(lines: list[str], origin: str) -> set[str]:
@@ -774,7 +784,7 @@ def _repos(lines: list[str], origin: str) -> set[str]:
     return {repo.lower() for repo in named | {origin} if "/" in repo}
 
 
-def _named(text: str, repos: set[str], origin: str) -> tuple[str, set[str]]:
+def _status_refs(text: str, repos: set[str], origin: str, linked: set[str]) -> set[str]:
     """Extract qualified PRs before resolving bare numbers. Only a known repo can be
     separated from its number by a space. Keep the same repo on every member of a range."""
     owner = origin.split("/")[0] if origin else "?"
@@ -786,7 +796,8 @@ def _named(text: str, repos: set[str], origin: str) -> tuple[str, set[str]]:
     repo = r"[\w.-]*\w(?:/[\w.-]+)?"
     prefix = rf"(?P<repo>{repo})" + (rf"|(?P<spaced>{names}) " if names else "")
     marker = rf"(?<![\w/.-])(?:{prefix})(?P<numbers>{PR_RANGE.pattern}|#\d+)\b"
-    qualified: set[str] = set()
+    refs = set(linked)
+    linked_numbers = {ref.split("#")[1] for ref in linked}
 
     def place(match: re.Match) -> str:
         name = (match["repo"] or match["spaced"]).lower()
@@ -798,22 +809,21 @@ def _named(text: str, repos: set[str], origin: str) -> tuple[str, set[str]]:
                 resolved = f"?/{name}"
         numbers = _ranges(match["numbers"])
         for number in re.findall(r"\d+", numbers):
-            qualified.add(f"{resolved}#{number}")
+            if "/" in name or number not in linked_numbers:
+                refs.add(f"{resolved}#{number}")
         return " "
 
-    return re.sub(marker, place, _unlabel(text), flags=re.I), qualified
+    remaining = re.sub(marker, place, _unlabel(text), flags=re.I)
+    other: set[str] = set()
+    _pr_refs(remaining, origin, other, bare=False)
+    refs.update(ref.lower() for ref in other if not ref.startswith("?#") or ref.split("#")[1] not in linked_numbers)
+    return refs
 
 
-def _unit(row: dict[str, str], origin: str, repos: set[str], bare: bool) -> dict:
-    """One Workers row as status_data's unit, before any live read. A `<repo> #N` resolves
-    as _named says; a bare `#N` resolves to the checkout's origin only when bare, as
-    when the Workers PR cells name no other repo, and is otherwise `repo unknown`."""
+def _unit(row: dict[str, str], url: str | None, origin: str, repos: set[str], linked: set[str]) -> dict:
     state = row.get(COLUMNS["state"], "")
-    link = LINK.search(row.get(COLUMNS["thread"], ""))
-    unit: dict = {"worker": row.get("Worker", "?"), "thread": link.group(0) if link else None, "state": state}
-    cell, refs = _named(row.get(COLUMNS["pr"], ""), repos, origin)
-    _pr_refs(cell, origin, refs, bare=bare)
-    refs = {ref.lower() for ref in refs}  # GitHub matches repos ignoring case
+    unit: dict = {"worker": row.get("Worker", "?"), "thread": url, "state": state}
+    refs = _status_refs(row.get(COLUMNS["pr"], ""), repos, origin, linked)
     unit["prs"] = _sorted_prs(refs, origin)
     issue, waits = row.get(COLUMNS["issue"], ""), row.get(COLUMNS["waits"], "")
     unit["issue"], unit["waits_on"] = (issue if issue not in EMPTY else None), (waits if waits not in EMPTY else None)
@@ -835,42 +845,24 @@ def _pr_data(ref: str, origin: str) -> dict:
             "url": f"https://github.com/{repo}/pull/{number}"}
 
 
-def _read_live(units: list[dict], origin: str, repos: set[str], bare: bool) -> None:
-    """Adds the live fields to each unit, reading each thread and PR once, in parallel.
-    Every linked thread on this machine gets `thread_title`; a row not FINAL also gets
-    `thread_status`, `unread` when its thread is elsewhere or unread. The PRs T3 links to a
-    unit's thread join its PRs, each taking the place of a ref with its number whose repo
-    project.md doesn't name in full, since T3 knows their repo. Every resolved PR gets `read`, and when it read, its title,
-    state, and draft; a PR on a row not FINAL also gets `checks`, None when they didn't
-    read. A FINAL row's checks aren't read: its State says how it ended."""
+def _status_threads(links: list[re.Match | None]) -> dict:
     here = this_environment()
-    threads = {unit["thread"] for unit in units
-               if unit["thread"] and here and LINK.match(unit["thread"]).group(1) == here}
+    local = {link.group(0): link.group(2) for link in links if link and here and link.group(1) == here}
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        shown = {link: pool.submit(show_thread, LINK.match(link).group(2)) for link in threads}
-    for unit in units:
-        seen = shown[unit["thread"]].result() if unit["thread"] in shown else None
-        if seen and seen.get("title"):
-            unit["thread_title"] = seen["title"]
-        if unit["thread"] and not FINAL.match(unit["state"]):
-            unit["thread_status"] = (seen.get("status") or "unread") if seen else "unread"
-        linked_refs = set()
-        for linked in (seen or {}).get("pullRequests") or []:
-            ref = f"{linked.get('repository', '')}#{linked.get('number', '')}".lower()
-            if re.fullmatch(r"[\w.-]+/[\w.-]+#\d+", ref):
-                linked_refs.add(ref)
-        if linked_refs:
-            numbers = {ref.split("#")[1] for ref in linked_refs}
-            for pull in unit["prs"]:
-                repo, number = pull["ref"].split("#")
-                if repo in repos or number not in numbers:
-                    linked_refs.add(pull["ref"])
-            unit["prs"] = _sorted_prs(linked_refs, origin)
-    # Resolve remaining bare numbers only after every worker's thread has contributed its PRs.
-    if bare and origin and all(pr["ref"].split("#")[0] in ("?", origin) for unit in units for pr in unit["prs"]):
-        for unit in units:
-            refs = {origin + pr["ref"][1:] if pr["ref"].startswith("?#") else pr["ref"] for pr in unit["prs"]}
-            unit["prs"] = _sorted_prs(refs, origin)
+        return dict(zip(local, pool.map(show_thread, local.values())))
+
+
+def _linked_refs(thread: dict | None) -> set[str]:
+    refs = set()
+    for linked in (thread or {}).get("pullRequests") or []:
+        ref = f"{linked.get('repository', '')}#{linked.get('number', '')}".lower()
+        if re.fullmatch(r"[\w.-]+/[\w.-]+#\d+", ref):
+            refs.add(ref)
+    return refs
+
+
+def _read_prs(units: list[dict]) -> None:
+    """Read each resolved PR once. Only unfinished workers need check counts."""
     prs = {pr["ref"] for unit in units for pr in unit["prs"] if pr["url"]}
     checks = {pr["ref"] for unit in units if not FINAL.match(unit["state"]) for pr in unit["prs"] if pr["url"]}
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
