@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { Org, slackTs, utc } from "./helpers.ts";
+import { Org, linearTime, slackTs, utc } from "./helpers.ts";
 
 function activate(org: Org) {
   const cmd = join(org.fake, "judge");
@@ -11,6 +11,7 @@ function activate(org: Org) {
     `#!/bin/sh
 input=$(cat)
 case "$input" in
+  *request-withdrawn*) echo QUIET ;;
   *private-approval*) echo APPROVE ;;
   *private-build-error*) echo PROVIDE ;;
   *private-failure*) echo broken >&2; exit 1 ;;
@@ -22,8 +23,13 @@ esac
   );
   org.writeProfile((p) => {
     p.action_only = { codex: cmd, model: "fixture" };
+    const linear = p.sources.find((s) => s.kind === "linear");
+    (linear?.tools as string[]).push("tools.linear.list_comments");
     const slack = p.sources.find((s) => s.kind === "slack");
-    (slack?.tools as string[]).push("tools.slack.mcp.slack_read_thread");
+    (slack?.tools as string[]).push(
+      "tools.slack.mcp.slack_read_thread",
+      "tools.slack.mcp.slack_read_channel",
+    );
   });
 }
 
@@ -121,4 +127,35 @@ test("an outstanding T3 human request supersedes a machine wait at the same item
   org.save();
   org.scan("09:15");
   assert.match(org.lastSent()!.message, /Answer the pending request at t3:t-other/);
+});
+
+test("a later top-level DM withdraws an earlier approval before delivery", (t) => {
+  const org = new Org(t);
+  activate(org);
+  org.scan("08:30");
+  org.world.slack.messages.push(
+    { from: "U1", channel: "DASK", ts: slackTs("09:05"), text: "private-approval" },
+    { from: "U1", channel: "DASK", ts: slackTs("09:07"), text: "request-withdrawn" },
+  );
+  org.save();
+  org.scan("10:00");
+  assert.deepEqual(org.sent(), []);
+});
+
+test("an issue-body approval reaches the user while a reassigned ticket stays quiet", (t) => {
+  const org = new Org(t);
+  activate(org);
+  org.scan("08:30");
+  org.note("body", "issueMention", "ENG-101", linearTime("09:05"));
+  org.note("given", "issueAssignedToYou", "ENG-102", linearTime("09:07"));
+  Object.assign(org.world.linear.issues["ENG-101"]!, { description: "private-approval" });
+  Object.assign(org.world.linear.issues["ENG-102"]!, {
+    assigneeId: "another-person",
+    statusType: "started",
+  });
+  org.save();
+  org.scan("10:00");
+  const wake = org.lastSent()!.message;
+  assert.match(wake, /Give or decline approval at ENG-101/);
+  assert.doesNotMatch(wake, /ENG-102|private-approval/);
 });

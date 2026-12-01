@@ -218,6 +218,7 @@ function linear(path: string, args: Record<string, unknown>, state: World["linea
       args.assignee === "me" ? page(state.mine, args, state) : page(updated, args, state);
     return { issues: items, ...rest };
   }
+  if (path.endsWith("list_comments")) return [];
   if (path.endsWith("get_issue")) {
     const id = String(args.id);
     return state.issues[id] ?? { id, relations: { blockedBy: [] }, stateHistory: [] };
@@ -250,9 +251,13 @@ function probe(args: string[]): void {
       ? state.slack.messages.filter(
           (m) => m.channel === input.channel_id && (m.thread ?? m.ts) === input.message_ts,
         )
-      : app === "slack"
-        ? slack(input, state.slack)
-        : linear(path, input, state.linear);
+      : path.endsWith("slack_read_channel")
+        ? state.slack.messages.filter(
+            (m) => m.channel === input.channel_id && Number(m.ts) > Number(input.oldest),
+          )
+        : app === "slack"
+          ? slack(input, state.slack)
+          : linear(path, input, state.linear);
     return { path, ok: true, value: text(payload) };
   });
   console.log("executor_client: fake mapping");
@@ -310,8 +315,6 @@ function t3(args: string[]): void {
         JSON.stringify({
           thread: {
             pendingRequestCount: 0,
-            blockedOnThreadWait: false,
-            pendingBackgroundTasks: [],
             ...other,
           },
           messages: [{ role: "assistant", text: state.context?.[other.threadId] ?? "" }],

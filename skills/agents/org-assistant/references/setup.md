@@ -23,6 +23,6 @@ After installing the updated skill, edit the existing `~/.config/org-assistant/f
 }
 ```
 
-Append `tools.slack.mcp.slack_read_thread` to the Slack source’s `tools` and `tools.linear.list_comments` to the Linear source’s `tools`. Keep both on their existing Executor accounts. Use an authenticated Codex CLI supporting `exec --ephemeral --ignore-user-config`. The classifier launcher inherits the scan’s Node executable directory on its PATH. Set `codex` to the absolute executable path reported by `mise which codex` if installed elsewhere.
+Append `tools.slack.mcp.slack_read_thread` and `tools.slack.mcp.slack_read_channel` to the Slack source’s `tools` and `tools.linear.list_comments` to the Linear source’s `tools`. Keep both on their existing Executor accounts. Use an authenticated Codex CLI supporting `exec --ephemeral --ignore-user-config`. The classifier launcher inherits the scan’s Node executable directory on its PATH. Set `codex` to the absolute executable path reported by `mise which codex` if installed elsewhere.
 
 Run `node scripts/assistant.ts scan fysioscout --dry-run` from the installed skill using the timer’s environment. It reads sources and can run private triage when delivery is due. Inspect `would_send`, `health` and `failed`. The timer reads the profile on its next scan. Keep the existing rules, cursors, and pending batches. Removing `action_only` restores ordinary delivery for future candidates.

@@ -13,10 +13,12 @@ import type { Snapshot } from "./snapshot.ts";
 import { iso, midnight } from "./time.ts";
 import { slack } from "./sources/slack.ts";
 import { ciOf, github } from "./sources/github.ts";
-import { linear } from "./sources/linear.ts";
+import { CLOSED, linear } from "./sources/linear.ts";
 import { t3, actionContext } from "./sources/t3.ts";
 
 const READ_THREAD = "tools.slack.mcp.slack_read_thread";
+const READ_CHANNEL = "tools.slack.mcp.slack_read_channel";
+const ISSUE = "tools.linear.get_issue";
 const COMMENTS = "tools.linear.list_comments";
 const unavailable = () => new SourceError("private action check unavailable");
 
@@ -133,7 +135,7 @@ function request(
     if (!context.messages.some((m) => m.text?.trim())) throw unavailable();
     return classify({
       kind: item.kind,
-      backgroundTasks: context.thread.pendingBackgroundTasks.length,
+      backgroundTasks: context.thread.pendingBackgroundTasks?.length,
       messages: context.messages,
     });
   }
@@ -142,17 +144,21 @@ function request(
     const msg = section.waiting.find((m) => `slack:${m.channel}:${m.ts}` === item.ref);
     if (!msg) return null;
     if (health.note) throw unavailable();
-    const [context] = new Executor(source, [READ_THREAD]).call([
+    const [context, subsequentMessages] = new Executor(source, [READ_THREAD, READ_CHANNEL]).call([
       {
         path: READ_THREAD,
         input: { channel_id: msg.channel, message_ts: msg.thread ?? msg.ts, limit: 100 },
       },
+      ...(msg.dm && !msg.thread
+        ? [{ path: READ_CHANNEL, input: { channel_id: msg.channel, oldest: msg.ts, limit: 100 } }]
+        : []),
     ]);
     return classify({
       kind: item.kind,
       user: source.me,
       target: msg.ts,
       thread: context,
+      subsequentMessages,
     });
   }
   if (source.kind === "github") {
@@ -197,24 +203,39 @@ function request(
   }
   if (source.kind === "linear") {
     const section = read(linear.section, raw, "Linear state");
-    const owned = section.mine[item.ref];
-    if (
-      item.kind === "deadline.soon" &&
-      owned?.due &&
-      owned.due === item.detail.due &&
-      midnight(owned.due, profile.timezone, 1) > now
-    )
-      return "Resolve the approaching deadline";
-    if (item.kind === "ticket.assigned" && owned) return "Triage your new assignment";
+    const executor = new Executor(source, [ISSUE, COMMENTS]);
+    if (item.kind === "deadline.soon" || item.kind === "ticket.assigned") {
+      if (!section.mine[item.ref]) return null;
+      const [issue] = executor.call([
+        { path: ISSUE, input: { id: item.ref, fields: ["assigneeId", "statusType", "dueDate"] } },
+      ]);
+      const current = read(
+        object({ assigneeId: nullable(string), statusType: string, dueDate: nullable(string) }),
+        issue,
+        "assigned issue",
+      );
+      if (section.me === null) throw unavailable();
+      if (current.assigneeId !== section.me || CLOSED.has(current.statusType)) return null;
+      if (item.kind === "ticket.assigned") return "Triage your new assignment";
+      return current.dueDate &&
+        current.dueDate === item.detail.due &&
+        midnight(current.dueDate, profile.timezone, 1) > now
+        ? "Resolve the approaching deadline"
+        : null;
+    }
     if (item.kind === "ticket.mention" || item.kind === "ticket.comment") {
-      const [context] = new Executor(source, [COMMENTS]).call([
+      const [comments, issue] = executor.call([
         { path: COMMENTS, input: { issueId: item.ref, limit: 30, orderBy: "createdAt" } },
+        ...(item.detail.type === "issueMention"
+          ? [{ path: ISSUE, input: { id: item.ref, fields: ["title", "description"] } }]
+          : []),
       ]);
       return classify({
         kind: item.kind,
         eventAt: item.at,
         user: section.me,
-        comments: context,
+        comments,
+        issue,
       });
     }
   }

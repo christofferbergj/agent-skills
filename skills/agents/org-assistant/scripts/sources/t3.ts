@@ -200,8 +200,8 @@ export function actionContext(id: string, now: Date) {
       thread: object({
         ...listFields,
         pendingRequestCount: count,
-        blockedOnThreadWait: boolean,
-        pendingBackgroundTasks: array(unknown),
+        blockedOnThreadWait: nullable(boolean),
+        pendingBackgroundTasks: nullable(array(unknown)),
       }),
       messages: array(object({ role: string, text: nullable(string) })),
     }),
