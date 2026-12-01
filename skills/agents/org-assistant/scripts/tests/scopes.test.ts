@@ -100,3 +100,86 @@ test("incomplete or unsafe scopes fail before the first upstream read", (t) => {
   }
   assert.deepEqual(org.probed(), []);
 });
+
+test("frozen scoped assignments require current membership on ordinary retry and inline scans", (t) => {
+  const org = new Org(t);
+  scoped(org);
+  org.startDay();
+  const ticket = org.world.linear.mine[0]!;
+  Object.assign(ticket, { projectId: project, updatedAt: linearTime("09:10") });
+  org.save();
+  org.scan("09:15");
+  const frozen = org.pending().sent!;
+  assert.ok(frozen.items.some((i) => i.ref === ticket.id));
+  org.world.fail = { linear: "temporarily unavailable" };
+  org.save();
+  const inline = org.report("10:15", { flags: ["--inline"] });
+  assert.equal(inline.in_flight, null);
+  assert.ok(!inline.items.some((i) => i.ref === ticket.id));
+  assert.equal(org.cli(["batch", "acme", frozen.id]).code, 1);
+  org.world.fail = {};
+  org.save();
+  org.scan("10:30");
+  const retry = org.pending().sent!;
+  assert.notEqual(retry.id, frozen.id);
+  assert.ok(retry.items.some((i) => i.ref === ticket.id));
+  Object.assign(ticket, { projectId: "another-project" });
+  org.save();
+  const sends = org.sent().length;
+  org.scan("11:30");
+  assert.equal(org.sent().length, sends);
+  assert.equal(org.cli(["batch", "acme", retry.id]).code, 1);
+});
+
+test("an offer from before narrowing cannot be shown, queued behind, or answered", (t) => {
+  const org = new Org(t);
+  org.ledger(["call", "set", "Review OTHER-999"]);
+  scoped(org);
+  org.scan("09:00");
+  assert.match(org.ledger(["call", "show"]), /no open call/);
+  const added = org.ledger(["call", "set", "Review ENG-123"]);
+  assert.match(added, /open call c2/);
+  assert.doesNotMatch(org.ledger(["call", "queue", "Review ENG-456"]), /OTHER/);
+  assert.match(org.ledger(["call", "clear", "c1"]), /open call c2/);
+});
+
+test("closely spaced scoped Slack scans preserve their original baseline", (t) => {
+  const org = new Org(t);
+  scoped(org);
+  org.world.slack.messages.push({
+    channel: "C2DEV",
+    from: "U1",
+    mentions: ["U0ME"],
+    ts: slackTs("08:58"),
+  });
+  org.save();
+  org.scan("09:00");
+  org.scan("09:01");
+  const result = org.report("09:15", { flags: ["--inline"] });
+  assert.deepEqual(result.items, []);
+  assert.doesNotMatch(org.stateText(), new RegExp(slackTs("08:58")));
+});
+
+test("an org-wide profile gives every scoped Slack channel a turn at the shared allowance", (t) => {
+  const org = new Org(t);
+  org.writeProfile((p) => {
+    const source = p.sources[1]!;
+    p.sources = Array.from({ length: 15 }, (_, i) => ({
+      ...source,
+      name: "project-" + i,
+      channels: [],
+      scope: { channel: "C" + i },
+    }));
+  });
+  org.scan("08:30");
+  org.scan("08:45");
+  org.scan("09:00");
+  org.scan("09:15");
+  const reads = new Set(
+    org
+      .probed()
+      .filter((call) => call.input.keywords)
+      .map((call) => call.input.filters),
+  );
+  for (let i = 0; i < 15; i++) assert.ok(reads.has("in:<#C" + i + ">"));
+});

@@ -93,6 +93,7 @@ const mine = object({ channel: string, ts: slackTs, thread: nullable(string) });
 type Mine = Infer<typeof mine>;
 
 const section = object({
+  baseline_from: optional(whole),
   cursors: object({
     dm: optional(cursor),
     mention: optional(cursor),
@@ -300,7 +301,15 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
   const recent = (item: MessageId) => now - Number(item.ts) < FORGET / 1000;
   const list = (prev?.waiting ?? []).filter(recent);
   if (window.kind === "baseline") {
-    return { section: { cursors, waiting: list, mine: [] }, changes: [] };
+    return {
+      section: {
+        baseline_from: channel ? begin.from : undefined,
+        cursors,
+        waiting: list,
+        mine: [],
+      },
+      changes: [],
+    };
   }
 
   const known = new Set(list.map(refOf));
@@ -359,7 +368,8 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
     // The next scan reaches back OVERLAP once this one read to its end, else goes on from the
     // second of the latest message it read, skipping the messages from there on it read.
     const latest = got.latest === null ? start.from : Math.floor(got.latest);
-    const from = got.ended ? Math.floor(now - OVERLAP) : Math.max(start.from, latest);
+    const overlap = Math.max(prev?.baseline_from ?? 0, Math.floor(now - OVERLAP));
+    const from = got.ended ? overlap : Math.max(start.from, latest);
     const seen = [...start.seen, ...got.found.map(({ channel, ts }) => ({ channel, ts }))];
     cursors[name] = { from, seen: seen.filter(({ ts }) => Number(ts) >= from) };
     // A search the budget cut off with all it read in the second it started at starts there again.
@@ -416,7 +426,7 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
     );
   }
   return {
-    section: { cursors, waiting, mine: own },
+    section: { baseline_from: prev?.baseline_from, cursors, waiting, mine: own },
     changes,
     ...(stuck !== null
       ? {

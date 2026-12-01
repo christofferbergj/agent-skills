@@ -99,11 +99,24 @@ function ledger(org: string, words: string[], options: Record<string, unknown>, 
     const wants = command.args.map((arg) => `<${arg}>`).join(" ") || "no arguments";
     throw new UsageError(`ledger ${name} takes ${wants}`);
   }
-  const zone = loadProfile(org).timezone;
+  const profile = loadProfile(org);
+  const zone = profile.timezone;
+  const key = scopeKey(profile.sources);
   const folder = stateDir(org);
   const file = join(folder, "ledger.json");
   const execute = () => {
-    const book = readJson(file, ledgerParser) ?? EMPTY_LEDGER;
+    const stored = readJson(file, ledgerParser) ?? EMPTY_LEDGER;
+    // Keep call numbers monotonic so a late answer cannot settle a new scope's offer.
+    const book =
+      stored.call_scope === key
+        ? stored
+        : {
+            ...stored,
+            call_scope: key,
+            call: null,
+            queue: [],
+            cleared: null,
+          };
     let outcome: ReturnType<Command["execute"]>;
     try {
       outcome = command.execute(book, args, options, { now, zone });

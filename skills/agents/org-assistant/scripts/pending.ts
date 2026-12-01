@@ -62,6 +62,8 @@ const meta = object({
 
 export const pendingParser = object({
   scope_key: optional(string),
+  /** Held until a complete read confirms membership in the configured source. */
+  awaiting_scope: optional(array(changeParser)),
   sent: nullable(sent),
   inline: nullable(inline),
   gathered: withDefault(array(changeParser), []),

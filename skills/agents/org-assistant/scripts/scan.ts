@@ -33,6 +33,7 @@ import {
   known,
   pendingParser,
   startTry,
+  unfreeze,
 } from "./pending.ts";
 import { type Ending, type Mode, type Thread, apply, holds, names, nextStep } from "./policy.ts";
 import { type Profile, loadProfile, scopeKey } from "./profile.ts";
@@ -177,10 +178,25 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
   const health = { ...snapshot.health };
   const starts = { ...snapshot.starts };
   const failed = [...state.failed];
-  let gathered = state.pending.gathered;
+  const stillCurrent = new Map<string, (item: Change) => boolean>();
+  const checkFrozen = new Set<string>();
+  const unreadable = new Set<string>();
   const found: Change[] = [];
   const allowance = newAllowance();
-  for (const source of profile.sources) {
+  // Scoped channels share the Slack allowance. Rotate the first channel so a busy project
+  // cannot consume it before another project is ever read.
+  const slack = profile.sources.filter((s) => s.kind === "slack");
+  const rotate = slack.length > 1 && slack.some((s) => s.scope);
+  const first = Math.max(
+    0,
+    slack.findIndex((s) => s.name === snapshot.next_slack),
+  );
+  const order = [...slack.slice(first), ...slack.slice(0, first)];
+  let channelIndex = 0;
+  const orderedSources = rotate
+    ? profile.sources.map((s) => (s.kind === "slack" ? order[channelIndex++]! : s))
+    : profile.sources;
+  for (const source of orderedSources) {
     const { name } = source;
     const prev = sources[name];
     if (prev === undefined) {
@@ -214,7 +230,11 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
     };
     // Whether a change the source gathered earlier is still true. A standing one is while the source
     // reports it again, so a read that failed vouches for none, and the next good one gathers those
-    // still true again; the failed source's section and the frozen batches stay as they were.
+    // still true again. Keep the failed source's last complete section.
+    const verifyMembership =
+      (source.kind === "linear" && !!source.scope) ||
+      (source.kind === "azure-boards" && !profile.action_only);
+    if (verifyMembership) checkFrozen.add(name);
     let vouched = (item: Change) => !standing(item);
     try {
       const result = scanSource(source, { prev, fresh, ctx: context });
@@ -227,29 +247,57 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
       found.push(...result.changes);
     } catch (error) {
       if (!(error instanceof SourceError)) throw error;
+      if (verifyMembership) unreadable.add(name);
       const failures = failHealth(health, name, error);
       say(`${org}: ${name}: ${error.message}${where(error.cause)}`);
       if (failures >= profile.schedule.source_failures) {
         failed.push(`${name} failed ${failures} scans in a row`);
       }
     }
-    gathered = gathered.filter((item) => item.source !== name || vouched(item));
+    stillCurrent.set(name, vouched);
   }
   const kept = new Set([...profile.sources.map((source) => source.name), THREAD]);
   const live = (item: Change) => !muted(item, ledger.mutes, now);
-  const remaining = gathered.filter(live);
-  const merged = gather(remaining, found.filter(live), known(state.pending));
+  const current = (item: Change) => stillCurrent.get(item.source)?.(item) ?? false;
+  let pending = state.pending;
+  // Retire the entire ID: a queued wake can quote its original items even after a later scan.
+  for (const slot of ["sent", "inline"] as const) {
+    const batch = pending[slot];
+    if (
+      batch?.items.some(
+        (item) =>
+          !kept.has(item.source) ||
+          (checkFrozen.has(item.source) && (unreadable.has(item.source) || !current(item))),
+      )
+    ) {
+      pending = unfreeze(pending, slot);
+      if (batch.kind === "overview") {
+        pending = { ...pending, meta: { ...pending.meta, overview_on: null, overview_id: null } };
+      }
+    }
+  }
+  const backlog = [...pending.gathered, ...(pending.awaiting_scope ?? [])];
+  const awaiting = backlog.filter((item) => unreadable.has(item.source));
+  const remaining = backlog.filter(
+    (item) => !unreadable.has(item.source) && current(item) && live(item),
+  );
+  const merged = gather(remaining, found.filter(live), known(pending));
   return {
     found: merged.slice(remaining.length),
     state: {
       snapshot: {
         ...snapshot,
-        sources,
+        sources: Object.fromEntries(Object.entries(sources).filter(([name]) => kept.has(name))),
+        next_slack: rotate ? order[1]?.name : undefined,
         health: Object.fromEntries(Object.entries(health).filter(([name]) => kept.has(name))),
-        starts,
+        starts: Object.fromEntries(Object.entries(starts).filter(([name]) => kept.has(name))),
         last_scan: iso(now),
       },
-      pending: { ...state.pending, gathered: merged },
+      pending: {
+        ...pending,
+        awaiting_scope: awaiting.length ? awaiting : undefined,
+        gathered: merged,
+      },
       failed,
     },
   };

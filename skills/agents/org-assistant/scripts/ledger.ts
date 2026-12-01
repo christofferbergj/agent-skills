@@ -37,6 +37,7 @@ export const ledgerParser = object({
   paused_until: nullable(string),
   mutes: list(object({ ref: string, until: nullable(string) })),
   /** The one open call, numbered such as `c3`, and the queue behind it. */
+  call_scope: optional(string),
   call: nullable(call),
   queue: list(object({ text: string, queued: string })),
   serial: withDefault(count, 0),
