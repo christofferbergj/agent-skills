@@ -8,6 +8,7 @@
  * once it stops holding, and one a failed read dropped comes back. Keeps thread ids, links,
  * statuses, run ids, and counts, never titles or messages.
  */
+import { createHash } from "node:crypto";
 import { SourceError, run, runJson } from "../calls.ts";
 import { type Change, type ChangeKind, standing } from "../changes.ts";
 import {
@@ -65,6 +66,7 @@ const seenThread = object({
   status: string,
   items: count,
   pendingRequests: optional(count),
+  requestFingerprint: optional(string),
   machineWait: optional(boolean),
   /** The thread's latest run, so a second run that ends the same way still counts. */
   run: nullable(string),
@@ -95,6 +97,7 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
   const started = new Map(ctx.ledger.started.map((entry) => [entry.thread, entry.ticket]));
   const threads: Section["threads"] = {};
   const watching = new Set<string>();
+  let unreadableWaits = 0;
   const changes: Change[] = [];
   for (const [index, project] of source.projects.entries()) {
     const args = ["t3", "thread", "list", "--project", project.path, "--json", ...QUIET];
@@ -103,29 +106,49 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
       const id = summary.threadId;
       if (id === ctx.thread || summary.archived) continue;
       // The list omits outstanding requests. A new approval can arrive without another list item.
-      const thread =
-        ctx.actionOnly && summary.status === "waiting" && watched(summary, ctx.now)
-          ? runJson(
-              ["t3", "thread", "show", id, "--messages", "0", "--json", ...QUIET],
-              "T3 waiting thread",
-              object({ thread: listed }),
-            ).thread
-          : summary;
-      if (thread.archived) continue;
       const prev = seen[id];
+      let thread = summary;
+      let requestFingerprint: string | undefined;
+      if (ctx.actionOnly && summary.status === "waiting" && watched(summary, ctx.now)) {
+        try {
+          const detail = actionContext(id, ctx.now, 30_000);
+          if (!detail) continue;
+          thread = {
+            ...detail.thread,
+            blockedOnThreadWait: detail.thread.blockedOnThreadWait ?? undefined,
+          };
+          if (detail.thread.pendingRequestCount > 0) {
+            const message = detail.messages.findLast(
+              (entry) => entry.role === "assistant" && entry.text,
+            )?.text;
+            if (message) requestFingerprint = createHash("sha256").update(message).digest("hex");
+          }
+        } catch (error) {
+          if (!(error instanceof SourceError)) throw error;
+          unreadableWaits++;
+          if (prev) threads[id] = prev;
+          watching.add(id);
+          continue;
+        }
+      }
       const moved = prev?.status !== thread.status || prev.run !== thread.latestRunId;
       const same = prev !== undefined && !moved && prev.items === thread.itemCount;
       const changedWait =
         ctx.actionOnly &&
         thread.status === "waiting" &&
         ((thread.pendingRequestCount ?? 0) > 0
-          ? (thread.pendingRequestCount ?? 0) > (prev?.pendingRequests ?? 0)
+          ? (thread.pendingRequestCount ?? 0) > (prev?.pendingRequests ?? 0) ||
+            requestFingerprint !== prev?.requestFingerprint
           : !same ||
             prev?.pendingRequests !== thread.pendingRequestCount ||
             prev?.machineWait !== thread.blockedOnThreadWait);
       const record: Seen = {
         ...(ctx.actionOnly
-          ? { pendingRequests: thread.pendingRequestCount, machineWait: thread.blockedOnThreadWait }
+          ? {
+              pendingRequests: thread.pendingRequestCount,
+              machineWait: thread.blockedOnThreadWait,
+              requestFingerprint,
+            }
           : {}),
         status: thread.status,
         items: thread.itemCount,
@@ -193,6 +216,9 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
   }
   return {
     section: { threads },
+    ...(unreadableWaits
+      ? { note: `waiting threads unreadable: ${unreadableWaits}; retry next scan` }
+      : {}),
     changes,
     // A new thread, or a finished or failed run, stays gathered only while the thread is watched.
     still: (item: Change) => watching.has(item.ref.slice("t3:".length)),

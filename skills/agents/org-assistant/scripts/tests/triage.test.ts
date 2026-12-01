@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Org, linearTime, slackTs, utc } from "./helpers.ts";
@@ -123,6 +123,7 @@ test("an outstanding T3 human request supersedes a machine wait at the same item
   org.save();
   org.scan("09:00");
   assert.deepEqual(org.sent(), []);
+  org.world.t3.context = { "t-other": "Approve A?" };
   thread.pendingRequestCount = 1;
   org.save();
   org.scan("09:15");
@@ -132,6 +133,25 @@ test("an outstanding T3 human request supersedes a machine wait at the same item
   org.save();
   org.scan("09:30");
   assert.equal(org.sent().length, 1);
+  org.world.t3.context["t-other"] = "Approve B?";
+  thread.itemCount++;
+  const broken = { ...thread, threadId: "t-unreadable" };
+  org.world.t3.threads.push(broken);
+  const cli = join(org.fake, "bin", "t3");
+  writeFileSync(
+    cli,
+    readFileSync(cli, "utf8").replace(
+      "exec ",
+      'if [ "$2" = show ] && [ "$3" = t-unreadable ]; then exit 1; fi\nexec ',
+    ),
+  );
+  org.save();
+  org.scan("09:45");
+  assert.equal(org.sent().length, 2);
+  assert.match(org.lastSent()!.message, /Answer the pending request at t3:t-other/);
+  const health = org.snapshot().health.t3;
+  assert.ok(health?.ok);
+  assert.match(health.note ?? "", /waiting threads unreadable/);
 });
 
 test("a later top-level DM withdraws an earlier approval before delivery", (t) => {
