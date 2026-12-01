@@ -11,7 +11,6 @@ const id = refine(
   "expected a positive work item id",
 );
 const section = object({
-  scope: string,
   ids: array(id),
   assignments: withDefault(record(string), {}),
 });
@@ -24,7 +23,6 @@ export const boards: Adapter<BoardsSource, Infer<typeof section>> = {
   scan(source, window, ctx) {
     const { organization, project } = source;
     const states = [...new Set(source.active_states)].sort();
-    const scope = JSON.stringify([organization, project, source.account, states]);
     const wiql = `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.AssignedTo] = @Me AND [System.State] IN (${states.map((s) => `'${s}'`).join(", ")}) ORDER BY [System.Id]`;
     const [result] = new Executor(source, [QUERY]).call([
       { path: QUERY, input: { organization, project, wiql, top: LIMIT + 1 } },
@@ -33,7 +31,7 @@ export const boards: Adapter<BoardsSource, Infer<typeof section>> = {
     if (workItems.length > LIMIT)
       throw new SourceError(`assigned work items exceed ${LIMIT}; keeping last complete scan`);
     const ids = [...new Set(workItems.map((item) => item.id))];
-    const previous = window.kind === "resume" && window.prev.scope === scope ? window.prev : null;
+    const previous = window.kind === "resume" ? window.prev : null;
     const prefix = boardsPrefix(source);
     const assignments: Record<string, string> = {};
     const changes = [];
@@ -52,7 +50,7 @@ export const boards: Adapter<BoardsSource, Infer<typeof section>> = {
       }
     }
     return {
-      section: { scope, ids, assignments },
+      section: { ids, assignments },
       changes,
       still: (item) => assignments[item.ref] === item.id,
     };

@@ -354,7 +354,11 @@ export function loadProfile(org: string): Profile {
 
 /** Pending batches can mix sources, so a change of scoped profile invalidates the whole batch. */
 export function scopeKey(sources: readonly Source[]): string | undefined {
-  if (!sources.some((s) => (s.kind === "slack" || s.kind === "linear") && s.scope))
+  if (
+    !sources.some(
+      (s) => s.kind === "azure-boards" || ((s.kind === "slack" || s.kind === "linear") && s.scope),
+    )
+  )
     return undefined;
   return createHash("sha256").update(JSON.stringify(sources)).digest("hex");
 }

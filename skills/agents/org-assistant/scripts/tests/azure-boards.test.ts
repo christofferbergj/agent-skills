@@ -121,3 +121,27 @@ for (const transition of ["account change", "reassignment"] as const) {
     assert.equal(org.sent().length, transition === "account change" ? 1 : 2);
   });
 }
+
+test("switching Boards projects immediately retires the old batch from every posting path", (t) => {
+  const org = new Org(t);
+  const configure = (project: string) =>
+    org.writeProfile((p) => {
+      p.action_only = { codex: "unused", model: "fixture" };
+      p.sources = [source(org, project)];
+    });
+  configure("First");
+  org.world.boards = [];
+  org.save();
+  org.scan("09:00");
+  org.world.boards = [8];
+  org.save();
+  org.scan("09:15");
+  const frozen = org.pending().sent!;
+  assert.match(org.cli(["batch", "acme", frozen.id]).stdout, /First#8/);
+  configure("Second");
+  assert.equal(org.cli(["batch", "acme", frozen.id]).code, 1);
+  org.scan("09:30");
+  assert.equal(org.cli(["batch", "acme", frozen.id]).code, 1);
+  assert.equal(org.report("09:45", { flags: ["--inline"] }).in_flight, null);
+  assert.equal(org.sent().length, 1);
+});
