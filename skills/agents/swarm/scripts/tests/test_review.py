@@ -131,6 +131,8 @@ class ReviewRestrictions(unittest.TestCase):
             code, result, _ = self.invoke(parent, vendor, [subprocess.CompletedProcess([], 1, stdout, stderr)])
             self.assertEqual(code, 2)
             self.assertEqual(result['reason'] == 'Reviewer usage limit reached', exhausted)
+            if 'Try again at 3pm.' in stderr:
+                self.assertEqual(result.get('reset'), '3pm')
 
     def test_structured_quota_error_preserves_reported_reset(self):
         for notice, reset in [("You're out of usage credits", None),
