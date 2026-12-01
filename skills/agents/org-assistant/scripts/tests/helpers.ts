@@ -87,6 +87,7 @@ export type ProfileJson = {
   timezone?: string;
   thread?: string;
   executor?: { command: string[] };
+  action_only?: { codex: string; model: string };
   schedule?: Record<string, unknown>;
   sources: Record<string, unknown>[];
 };

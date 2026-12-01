@@ -74,7 +74,7 @@ function urlOf(
 const cite = (ref: string, url: string | null) => (url ? `${ref} <${url}>` : ref);
 
 /** What `item` names, cited with its URL: a T3 thread's own link, or its ref's. */
-function link(item: Change, sources: readonly Source[]): string {
+export function sourceLink(item: Change, sources: readonly Source[]): string {
   if ("link" in item.detail) return cite(item.ref, item.detail.link);
   const pull = item.kind.startsWith("pr.");
   return cite(item.ref, urlOf(item.ref, item.source, sources, { pull }));
@@ -131,7 +131,9 @@ export function renderBatch(
   const { now, sources } = context;
   const age = (at: string) => `${minutesAgo(new Date(at), now)} min ago`;
   const line = (item: Change, read: string) =>
-    [item.kind, link(item, sources), age(item.at), ...(read === "" ? [] : [read])].join(" · ");
+    [item.kind, sourceLink(item, sources), age(item.at), ...(read === "" ? [] : [read])].join(
+      " · ",
+    );
   /** Each item's line, or a conversation's waiting messages where its first one stood. */
   const rows: (string | ChangeOf<"slack.waiting">[])[] = [];
   const waiting = new Map<string, ChangeOf<"slack.waiting">[]>();

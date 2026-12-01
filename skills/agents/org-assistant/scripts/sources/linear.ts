@@ -31,7 +31,7 @@ const TOOLS = {
   issue: "tools.linear.get_issue",
 } as const;
 const ISSUE = /\/issue\/([A-Z][A-Z0-9]*-\d+)/;
-const CLOSED = new Set(["completed", "canceled", "duplicate"]);
+export const CLOSED = new Set(["completed", "canceled", "duplicate"]);
 /** Pages one read takes at most: 1,000 inbox items, or 5,000 tickets of a list. */
 const PAGES = 20;
 const INBOX_PAGE = 50;

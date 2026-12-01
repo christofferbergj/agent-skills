@@ -58,13 +58,17 @@ export function read<T>(parser: Parser<T>, value: unknown, what: string): T {
 
 export type Ran = { code: number; stdout: string; stderr: string };
 
-export function run(args: readonly string[], options: { cwd?: string; stdin?: string } = {}): Ran {
+export function run(
+  args: readonly string[],
+  options: { cwd?: string; stdin?: string; timeout?: number; env?: NodeJS.ProcessEnv } = {},
+): Ran {
   const [command = "", ...rest] = args;
   const done = spawnSync(command, rest, {
     cwd: options.cwd,
+    env: options.env,
     input: options.stdin ?? "",
     encoding: "utf8",
-    timeout: TIMEOUT,
+    timeout: options.timeout ?? TIMEOUT,
     maxBuffer: 64 * 1024 * 1024,
   });
   if (done.error !== undefined) return { code: 127, stdout: "", stderr: done.error.message };
@@ -76,7 +80,7 @@ export function runJson<T>(
   args: readonly string[],
   what: string,
   parser: Parser<T>,
-  options: { cwd?: string } = {},
+  options: { cwd?: string; timeout?: number } = {},
 ): T {
   const done = run(args, options);
   if (done.code !== 0) throw failure(`${what} (exit ${done.code})`, done.stderr || done.stdout);
@@ -111,9 +115,12 @@ export class Executor {
   readonly #source: ExecutorSource;
   readonly #allowed: ReadonlySet<string>;
 
+  readonly #timeout?: number;
+
   /** `tools` are the ones the adapter may call; only those the source also lists are allowed. */
-  constructor(source: ExecutorSource, tools: readonly string[]) {
+  constructor(source: ExecutorSource, tools: readonly string[], timeout?: number) {
     this.#source = source;
+    this.#timeout = timeout;
     this.#allowed = new Set(source.tools.filter((tool) => tools.includes(tool)));
   }
 
@@ -148,7 +155,10 @@ export class Executor {
     const body = {
       calls: calls.map(({ path, input }) => ({ path, input: { accountId: account, input } })),
     };
-    const done = run([...command, "call", JSON.stringify(body)], { cwd: repo });
+    const done = run([...command, "call", JSON.stringify(body)], {
+      cwd: repo,
+      timeout: this.#timeout,
+    });
     if (done.code !== 0) throw failure(`Executor (exit ${done.code})`, done.stderr || done.stdout);
     let execution: Record<string, unknown> | undefined;
     for (const line of done.stdout.split("\n")) {

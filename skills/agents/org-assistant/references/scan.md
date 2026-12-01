@@ -2,7 +2,7 @@
 
 Read when changing the scan, reading its log, installing its timer, or adding a kind of source.
 
-`node scripts/assistant.ts scan` runs with no model, on Node 24 or later and nothing else. For each organisation with a profile under `~/.config/org-assistant/`, it reads every source, compares what it finds with `snapshot.json`, turns each difference into a **change**, gathers changes in `pending.json`, and wakes the assistant thread with `t3 thread send` only when [the wake rules](rules.md#what-wakes-the-thread) say so. One timer runs it for every organisation, each in a process of its own, so a new organisation needs no new timer, and one broken profile or state folder fails only its own organisation.
+`node scripts/assistant.ts scan` runs on Node 24 or later. For each organisation with a profile under `~/.config/org-assistant/`, it reads every source, compares what it finds with `snapshot.json`, turns each difference into a **change**, gathers changes in `pending.json`, and wakes the assistant thread with `t3 thread send` only when [the wake rules](rules.md#what-wakes-the-thread) say so. One timer runs it for every organisation, each in a process of its own, so a new organisation needs no new timer, and one broken profile or state folder fails only its own organisation.
 
 ## Sources
 
@@ -35,6 +35,14 @@ A release is `release.awaited` when the ledger's `waits` names its repository, a
 
 When the wake policy, `nextStep` in `scripts/policy.ts`, calls for a wake, the scan freezes the chosen changes as `sent` under an id no batch had before, such as `acme-20261126-1005-14`, and counts it in `meta`, all in one write of `pending.json`; then it writes `snapshot.json` and sends. A crash between the two writes only makes the next scan read the same events again. While `sent` is undelivered it stays frozen: later changes gather beside it, and an inline scan reports it as `in_flight` without touching it. A delta that quiet holds rejoins `gathered` when the overview comes due, so the overview carries it. A gathered change that stopped being true leaves before the next wake: a standing change its source's read didn't report again, such as a DM since answered or a thread wait answered in T3, and a new thread's change or a finished or failed run once the thread no longer counts, such as one since settled or archived. So does every waiting DM or mention when the budget left the user's replies unread to their end, since one of those may answer it, and every standing change of a source whose read failed, since it vouched for none; the next read that finds one still true reports it again under the same id, so it joins no batch twice. The run marks a batch delivered with `ledger <org> delivered <id>`; the scan also counts `sent` or `inline` delivered when the thread's last reply names its id. An inline batch stays frozen while the assistant thread runs or can't be read, since the run that froze it may still post it; once the thread is idle, an inline batch neither the ledger nor the last reply names returns to `gathered`, and so does the last one when a new "scan now" runs.
 
+## Action-only timer delivery
+
+When the profile has `action_only`, the schedule selects candidates as usual. Before each visible send, including retries of batches frozen before activation, the timer checks the current evidence. An empty overview fulfils the day’s scheduled check privately. Quiet items move to the seven-day seen set and consume no new delta. An ongoing wait with new T3 items or a red draft made ready can qualify on a later scan. An explicitly requested inline scan still answers in the caller’s thread.
+
+The check uses current GitHub ownership, review and draft state, and Linear assignments and deadlines. T3 identifies outstanding human requests and waits on another thread directly. For other T3 turns, a PR’s current failed checks, a Slack wait, or a Linear comment or mention, the timer reads the source privately and passes its context on stdin to a fresh headless Codex process on the profile’s model. Only an enumerated action and the existing source reference reach the wake. Status, pulse, and dependency updates alone stay quiet. A positive overview carries only confirmed requests.
+
+A failed context read, unavailable model, or unrecognized answer fails the scan privately and retains the undecided items for another eligible scan. Confirmed items in the same batch can still go out. Source text and classifier stderr stay out of the scan journal, pending state, and wake. Semantic checks use the configured Codex account and consume its quota. The source window is bounded to eight T3 messages, up to 100 Slack thread messages, or 30 Linear comments. Where the window lacks the relevant request, the classifier should return UNKNOWN.
+
 ## Failure
 
 - **A busy thread** (preparing, queued, starting, running, or waiting) gets nothing: the scan holds new wakes and resends until the thread is idle. Quiet and pause hold a resend as [the wake rules](rules.md#what-wakes-the-thread) say they hold a new wake.
@@ -52,7 +60,7 @@ The timer's log line names the batch id and counts its changes by kind, never a 
 
 ## Timer
 
-One user unit runs every organisation every 15 minutes from 09:00 to 23:45 Danish time. A scan runs no model, and [the wake rules](rules.md#what-wakes-the-thread) say when it wakes the thread:
+One user unit runs every organisation every 15 minutes from 09:00 to 23:45 Danish time. By default the scan runs no model, and [the wake rules](rules.md#what-wakes-the-thread) say when it wakes the thread:
 
 ```ini
 # ~/.config/systemd/user/org-assistant-scan.service

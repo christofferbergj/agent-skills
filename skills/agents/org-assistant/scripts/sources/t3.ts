@@ -8,6 +8,7 @@
  * once it stops holding, and one a failed read dropped comes back. Keeps thread ids, links,
  * statuses, run ids, and counts, never titles or messages.
  */
+import { createHash } from "node:crypto";
 import { SourceError, run, runJson } from "../calls.ts";
 import { type Change, type ChangeKind, standing } from "../changes.ts";
 import {
@@ -20,6 +21,7 @@ import {
   optional,
   record,
   string,
+  unknown,
   withDefault,
 } from "../parse.ts";
 import { SEEN_FOR } from "../pending.ts";
@@ -42,7 +44,7 @@ const QUIET = ["--log-level", "error"];
 /** A stall's key: when the scan first saw the thread at its status, run, and item count. */
 const stallKey = (since: string) => `stalled@${since}`;
 
-const listed = object({
+const listFields = {
   threadId: string,
   status: string,
   settled: boolean,
@@ -51,15 +53,21 @@ const listed = object({
   /** Set on a thread another thread forked or delegated, which its parent's run covers. */
   parentThreadId: nullable(string),
   itemCount: count,
+  pendingRequestCount: optional(count),
+  blockedOnThreadWait: optional(boolean),
   latestRunId: nullable(string),
   createdAt: nullable(time),
   link: optional(string),
-});
+};
+const listed = object(listFields);
 type Listed = Infer<typeof listed>;
 
 const seenThread = object({
   status: string,
   items: count,
+  pendingRequests: optional(count),
+  requestFingerprint: optional(string),
+  machineWait: optional(boolean),
   /** The thread's latest run, so a second run that ends the same way still counts. */
   run: nullable(string),
   /** When the scan first saw the thread at this status, run, and item count. */
@@ -75,7 +83,10 @@ type Section = Infer<typeof section>;
 type Seen = Infer<typeof seenThread>;
 
 /** Whether a thread's changes reach the user: not settled, not snoozed, not a child of another. */
-function watched(thread: Listed, now: Date): boolean {
+function watched(
+  thread: Pick<Listed, "snoozedUntil" | "settled" | "parentThreadId">,
+  now: Date,
+): boolean {
   const snoozed = thread.snoozedUntil !== null && thread.snoozedUntil > now;
   return !thread.settled && !snoozed && thread.parentThreadId === null;
 }
@@ -86,17 +97,59 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
   const started = new Map(ctx.ledger.started.map((entry) => [entry.thread, entry.ticket]));
   const threads: Section["threads"] = {};
   const watching = new Set<string>();
+  let unreadableWaits = 0;
   const changes: Change[] = [];
   for (const [index, project] of source.projects.entries()) {
     const args = ["t3", "thread", "list", "--project", project.path, "--json", ...QUIET];
     // Named by its place in the profile: stderr reaches the journal and never names a path.
-    for (const thread of runJson(args, `T3 threads in projects[${index}]`, array(listed))) {
-      const id = thread.threadId;
-      if (id === ctx.thread || thread.archived) continue;
+    for (const summary of runJson(args, `T3 threads in projects[${index}]`, array(listed))) {
+      const id = summary.threadId;
+      if (id === ctx.thread || summary.archived) continue;
+      // The list omits outstanding requests. A new approval can arrive without another list item.
       const prev = seen[id];
+      let thread = summary;
+      let requestFingerprint: string | undefined;
+      if (ctx.actionOnly && summary.status === "waiting" && watched(summary, ctx.now)) {
+        try {
+          const detail = actionContext(id, ctx.now, 30_000);
+          if (!detail) continue;
+          thread = {
+            ...detail.thread,
+            blockedOnThreadWait: detail.thread.blockedOnThreadWait ?? undefined,
+          };
+          if (detail.thread.pendingRequestCount > 0) {
+            const message = detail.messages.findLast(
+              (entry) => entry.role === "assistant" && entry.text,
+            )?.text;
+            if (message) requestFingerprint = createHash("sha256").update(message).digest("hex");
+          }
+        } catch (error) {
+          if (!(error instanceof SourceError)) throw error;
+          unreadableWaits++;
+          if (prev) threads[id] = prev;
+          watching.add(id);
+          continue;
+        }
+      }
       const moved = prev?.status !== thread.status || prev.run !== thread.latestRunId;
       const same = prev !== undefined && !moved && prev.items === thread.itemCount;
+      const changedWait =
+        ctx.actionOnly &&
+        thread.status === "waiting" &&
+        ((thread.pendingRequestCount ?? 0) > 0
+          ? (thread.pendingRequestCount ?? 0) > (prev?.pendingRequests ?? 0) ||
+            requestFingerprint !== prev?.requestFingerprint
+          : !same ||
+            prev?.pendingRequests !== thread.pendingRequestCount ||
+            prev?.machineWait !== thread.blockedOnThreadWait);
       const record: Seen = {
+        ...(ctx.actionOnly
+          ? {
+              pendingRequests: thread.pendingRequestCount,
+              machineWait: thread.blockedOnThreadWait,
+              requestFingerprint,
+            }
+          : {}),
         status: thread.status,
         items: thread.itemCount,
         run: thread.latestRunId,
@@ -128,9 +181,20 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
       const turned = TURNS[thread.status];
       // Keyed by the run and its item count, so a replay after a crash adds it once, and the next
       // time the thread turns the same way gets a new key.
-      if (turned !== undefined && moved) {
+      if (turned !== undefined && (moved || changedWait)) {
         record.turn = {
-          key: `${thread.status}:${thread.latestRunId}:${thread.itemCount}`,
+          key: [
+            thread.status,
+            String(thread.latestRunId),
+            thread.itemCount,
+            ...(changedWait && same
+              ? [
+                  thread.pendingRequestCount,
+                  thread.blockedOnThreadWait,
+                  prev.turn?.at ?? prev.since,
+                ]
+              : []),
+          ].join(":"),
           at: now,
         };
       }
@@ -152,6 +216,9 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
   }
   return {
     section: { threads },
+    ...(unreadableWaits
+      ? { note: `waiting threads unreadable: ${unreadableWaits}; retry next scan` }
+      : {}),
     changes,
     // A new thread, or a finished or failed run, stays gathered only while the thread is watched.
     still: (item: Change) => watching.has(item.ref.slice("t3:".length)),
@@ -164,6 +231,25 @@ const shown = object({
   thread: object({ status: string }),
   messages: withDefault(array(object({ role: string, text: nullable(string) })), []),
 });
+
+/** Current work and outstanding human requests from the CLI, including machine waits that share the waiting status. */
+export function actionContext(id: string, now: Date, timeout: number) {
+  const result = runJson(
+    ["t3", "thread", "show", id, "--messages", "8", "--json", ...QUIET],
+    "T3 action context",
+    object({
+      thread: object({
+        ...listFields,
+        pendingRequestCount: count,
+        blockedOnThreadWait: nullable(boolean),
+        pendingBackgroundTasks: nullable(array(unknown)),
+      }),
+      messages: array(object({ role: string, text: nullable(string) })),
+    }),
+    { timeout },
+  );
+  return watched(result.thread, now) && !result.thread.archived ? result : null;
+}
 
 /** The assistant thread's state and, when it is idle, its last reply. */
 export function readThread(id: string): Thread {
