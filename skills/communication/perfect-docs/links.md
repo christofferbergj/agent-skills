@@ -16,7 +16,7 @@ Check internal links against the built site. Follow page redirects, then resolve
 
 ## The URL list and redirects
 
-Keep a cumulative manifest of every published page URL and heading fragment. Seed each release from the previous published manifest and add newly built URLs. Keep retired URLs in the manifest so later releases still test their redirects and aliases.
+The repo commits a manifest of every published page URL and heading fragment. The build regenerates it from the previous published manifest and the current site's URLs. Mark retired URLs so moves and removals show up in the review diff and later releases still test their redirects and aliases.
 
 Run the redirects check against the built site for every historical URL and fragment:
 

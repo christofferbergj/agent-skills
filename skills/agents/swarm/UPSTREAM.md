@@ -8,7 +8,7 @@
 - Tracking policy: upstream `main`, scoped to `pstack/`.
 - Imported from commit: `e5136d82418d2db3165ea1050d17577cd618cc05`.
 - Reviewed through commit: `b4a4f6151b8e77f8d71045f09f553a733cf0ed37`.
-- Fidelity checked through: `b4a4f6151b8e77f8d71045f09f553a733cf0ed37`.
+- Fidelity checked through: `49bee94fc8ff73daa26479d9e228131f4ade5d49`.
 - Last upstream review: 2026-11-17.
 - License: [MIT, copyright 2026 Lauren Tan](LICENSE). Retain this notice with derived material.
 
@@ -17,13 +17,13 @@
 Each divergence names the reason under the owner's rule on #113 that keeps it.
 
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply; this list holds only this skill's own divergences.
-- Local-only files: `references/execution.md`, the host execution contract that replaces Cursor's Task-tool and model-rule mechanics; `scripts/review.py` with its tests, the bounded cross-vendor CLI wrapper; `scripts/target.py` with its tests, which resolves each role's and panel seat's model, effort, and speed from the personal configuration, with the remaining Codex usage stepping down Codex targets; `scripts/reset_guard.py` with its tests, which redeems a banked Codex reset before it lapses unused; and `references/computer-use.md`, which hands checks that need Computer Use from Claude to Codex. Reason 1.
+- Local-only files: `references/execution.md`, the host execution contract that replaces Cursor's Task-tool and model-rule mechanics; `scripts/review.py` with its tests, the bounded cross-vendor CLI wrapper, which passes Claude’s `opus` alias when no model was selected to keep the review on Opus; `scripts/target.py` with its tests, which resolves each role's and panel seat's model, effort, and speed from the personal configuration, with the remaining Codex usage stepping down Codex targets; `scripts/reset_guard.py` with its tests, which redeems a banked Codex reset before it lapses unused; and `references/computer-use.md`, which hands checks that need Computer Use from Claude to Codex. Reason 1.
 - Phase A step 3 and Phase B translate the `swarm workers` rule line, Cursor's Task fields, cloud environment, and `cloud_base_branch` through the execution contract and upstream's Claude Code mapping: the `swarm-workers` role, native background agents isolated in worktrees, and a brief that names the branch to check out. Phase B also sends a job that needs another machine through the T3 route. Reason 1.
 - Panels keep upstream's three seats: Fable and Opus at `high`, and Gemini 4 Neon at `xhigh`, which runs only through T3 Code's Antigravity provider and so carries a Codex fallback at its effort, native in Codex and the counterpart in Claude Code. Fable and Opus are native in Claude Code and run on the Claude counterpart in Codex. Reason 1.
 - No role or counterpart runs above `xhigh`: upstream's ceiling extends to the counterpart's review and Computer Use efforts, by the owner's answer on #113. Reason 1, since the counterpart is the T3 route's other vendor.
 - Match review briefs to the restricted reviewer's readable scope. Supply recorded checks and inline snapshots for inaccessible evidence; use a native critic when independent execution or broader evidence access is required. Reason 1.
 - Route counterpart critics through T3 Code child tasks when the session exposes `delegate_task`, before the CLI wrapper, and pass the resolved target's model, scope-scaled effort, and speed on every counterpart route ([T3 route](references/t3.md)). The T3 route is principle-derived from the second source below. Reason 1.
-- A review target prints a Gemini 4 Neon `alternate` on T3 Code's Antigravity provider, and the counterpart route takes it before the same-vendor critic for a calling skill that asks, as /review-loop does, so a review keeps another vendor's model once Codex usage is spent (ADR 0004, 2026-11-27). Computer Use targets and a panel's counterpart seats print none. Reason 1.
+- A review target prints a Gemini 4 Neon `alternate` on T3 Code's Antigravity provider, and the counterpart route takes it before the same-vendor critic for a calling skill that asks, as /review-loop does, to keep the review on another vendor (ADR 0004, 2026-11-27). For /review-loop, [#156](https://github.com/christofferbergj/agent-skills/pull/156) sets the alternate to high for both scopes and requires confirmed exhaustion, so a low positive balance or transient error keeps a usable reviewer. Computer Use targets and a panel's counterpart seats print none. Reason 1.
 - Add the local `long-running` role to `scripts/target.py` for threads that run for hours, such as a /coordinator thread and its workers, so personal configuration can keep them off a model with a tight weekly allowance. It is principle-derived from the second source's 07eabc8. Reason 1.
 
 ## Maintenance
@@ -92,7 +92,7 @@ Local maintenance on 2026-10-17 clarified the restricted reviewer's evidence sco
 - Tracking policy: upstream `main`, reviewed as a principle source under the adaptation contract's [principle-derived skills](../../agents/maintain-skills/references/ADAPTATION.md#principle-derived-skills).
 - Imported from commit: `e8db4fa3e2468a0b9e0297955367ff6efde28dee`, in the earlier repository: [olivercederborg/skills at `e8db4fa`](https://github.com/olivercederborg/skills/tree/e8db4fa3e2468a0b9e0297955367ff6efde28dee).
 - Reviewed through commit: `525b44790238b4350dfd5e447cbc7943878f9611`.
-- Fidelity checked through: `525b44790238b4350dfd5e447cbc7943878f9611`.
+- Fidelity checked through: `68e8e6876cfc8bf29f3ed24c4eab6d1b26456b65`.
 - Last upstream review: 2026-11-26.
 - Moved from: [olivercederborg/skills](https://github.com/olivercederborg/skills) on 2026-11-08, when Oliver's kit restarted in addystack at v0.1.0 (`bcf7d16`). The old repository is now his private workshop and isn't tracked. The import and the decisions through `ed7f6da` name its commits.
 - License: [MIT, copyright 2026 Oliver Cederborg](LICENSE), the second notice in that file. Retain it with `references/t3.md`.
@@ -110,3 +110,5 @@ Local maintenance on 2026-11-19, when the owner added T3 Code's Antigravity prov
 Local maintenance on 2026-11-19: the T3 route no longer gives a critic's `wait` `timeoutMs: 1800000`, adapted from cffc1e7 on 2026-11-05. T3 Code 0.1.10 describes the field as "At most 45 s", and a `wait` asking for 1800000 on a child that ran about 90 seconds returned `waitTimedOut: true` after 46 seconds.
 
 Local maintenance on 2026-11-23: `references/t3.md` says a provider switch without a model takes the provider's first catalog model, even one the user hid, where upstream's guide says its first listed model, because T3 Code's `resolveTarget` falls back to `provider.models[0]`, the unfiltered catalog, on a model-less switch to another instance ([source](https://github.com/pingdotgg/t3code/blob/9e85538535c8553901351112ab02dd1dd62db5ee/apps/server/src/mcp/OrchestratorMcpService.ts#L1411-L1422)). /council's empty-driver and instance rules depend on it.
+
+Local fidelity check on 2026-12-02 at Pstack `49bee94fc8ff73daa26479d9e228131f4ade5d49` and addystack `68e8e6876cfc8bf29f3ed24c4eab6d1b26456b65`. The tracked paths have no upstream change. The four Pstack phases and the adopted T3 delegation principles still match their sources. Both review scopes kept the preferred reviewer at positive quota and resolved the Gemini alternate at high on exhaustion. The non-loop routes kept the configured threshold. The CLI fallback now passes Claude’s latest Opus alias when the target omits a model. The regression check failed on the previous command and passed with the alias.

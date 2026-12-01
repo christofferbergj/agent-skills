@@ -23,12 +23,14 @@ class ReviewRestrictions(unittest.TestCase):
         self.assertIsNone(command)
         self.assertIn('not installed',reason)
 
-    def test_claude_review_uses_read_tools_without_customizations(self):
-        help_text='\n'.join(['--safe-mode', '--strict-mcp-config', '--tools', '--permission-mode', '--permission-prompts', '--mcp-config', '--no-session-persistence', '--output-format'])
+    def test_claude_review_defaults_to_opus_and_uses_read_tools_without_customizations(self):
+        help_text='\n'.join(['--safe-mode', '--strict-mcp-config', '--tools', '--permission-mode', '--permission-prompts', '--mcp-config', '--no-session-persistence', '--output-format', '--model'])
         responses=[subprocess.CompletedProcess([],0,help_text,''),subprocess.CompletedProcess([],0,json.dumps({'loggedIn':True}),'')]
         with patch.object(review.shutil,'which',return_value='/fixture/claude'),patch.object(review,'run',side_effect=responses):
             vendor,command,reason=review.prepare('codex',Path('.'))
         self.assertIsNone(reason)
+        self.assertIn('--model', command)
+        self.assertEqual(command[command.index('--model') + 1], 'opus')
         self.assertEqual(command[command.index('--tools')+1],'Read,Glob,Grep')
         self.assertIn('--safe-mode',command)
         self.assertNotIn('--bare',command)
@@ -39,6 +41,7 @@ class ReviewRestrictions(unittest.TestCase):
         with patch.object(review.shutil,'which',return_value='/fixture/codex'),patch.object(review,'run',side_effect=responses):
             vendor,command,reason=review.prepare('claude-code',Path('.'))
         self.assertIsNone(reason)
+        self.assertNotIn('--model', command)
         self.assertEqual(command[command.index('--sandbox')+1],'read-only')
         self.assertIn('mcp_servers={}',command)
         self.assertIn('features.plugins=false',command)
@@ -49,9 +52,9 @@ class ReviewRestrictions(unittest.TestCase):
         claude_help='\n'.join(['--safe-mode', '--strict-mcp-config', '--tools', '--permission-mode', '--permission-prompts', '--mcp-config', '--no-session-persistence', '--output-format', '--model', '--effort'])
         responses=[subprocess.CompletedProcess([],0,claude_help,''),subprocess.CompletedProcess([],0,json.dumps({'loggedIn':True}),'')]
         with patch.object(review.shutil,'which',return_value='/fixture/claude'),patch.object(review,'run',side_effect=responses):
-            _,command,reason=review.prepare('codex',Path('.'),'claude-opus-5-5','xhigh')
+            _,command,reason=review.prepare('codex',Path('.'),'claude-fable-5-2','xhigh')
         self.assertIsNone(reason)
-        self.assertEqual(command[command.index('--model')+1],'claude-opus-5-5')
+        self.assertEqual(command[command.index('--model')+1],'claude-fable-5-2')
         self.assertEqual(command[command.index('--effort')+1],'xhigh')
         responses=[subprocess.CompletedProcess([],0,'--sandbox\n--ephemeral\n--output-last-message\n--strict-config\n-m, --model <MODEL>',''),subprocess.CompletedProcess([],0,'logged in',''),subprocess.CompletedProcess([],0,'apps stable true\nplugins stable true\nhooks stable true\nbrowser_use stable true\ncomputer_use stable true','')]
         with patch.object(review.shutil,'which',return_value='/fixture/codex'),patch.object(review,'run',side_effect=responses):
