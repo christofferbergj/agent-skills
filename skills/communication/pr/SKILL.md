@@ -235,7 +235,7 @@ Keep it honest:
 
 Before drafting a UI PR, identify what the reviewer should try and what they should see for each changed behavior. Use existing browser captures or capture the example when practical. Choose the medium per behavior:
 
-- Use matched screenshots for a state the reviewer can judge in one frame, such as a toolbar gap or an empty search result.
+- Use matched screenshots for a state the reviewer can judge in one frame, such as a toolbar gap or an empty search result. When the labels alone leave either point unclear, caption the pair with how to reach the state and what to inspect.
 - Include a short video when the change happens over time, even if the PR already has screenshots. Start just before the triggering action and keep recording until the result settles. Caption it with the action and what to watch, for example, “Switch from annual to monthly billing and watch whether the currency label moves as the price changes.”
 - For a PR that changes both kinds of behavior, publish the representative stills and clips together. Measurements can quantify a shift beside its clip.
 
