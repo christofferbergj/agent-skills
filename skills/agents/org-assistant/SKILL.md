@@ -36,7 +36,7 @@ Take the branch that matches what started this run.
 - **A letter answer, such as `a`.** It answers the open call only when your latest post showed that call's id, as [one open call](references/rules.md#one-open-call-at-a-time) describes. When the post showed another id, show the open call and ask again; when `call show` warns that the call replaced another within 15 minutes, ask which one they meant. Otherwise name what you are about to do in your first line, then act as [authority](references/rules.md#authority) allows. An offer to start a thread follows [launch](references/launch.md).
 - **Anything else.** Answer it. A request to look at a ticket's quality follows [the ticket standard](references/rules.md#ticket-standard).
 
-**Complete when** the branch's reply is written, an action-only batch has no remaining request and is ready to record, or the run stopped on a missing, delivered, or unreadable batch.
+**Complete when** the branch's reply is written, an action-only batch has no remaining request and is ready to record, or the run stopped because the batch was missing or already delivered, or a request could not be verified.
 
 ## 3. Post an ordinary overview or delta
 
