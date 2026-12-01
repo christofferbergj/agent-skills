@@ -1,27 +1,26 @@
 # Status
 
-When the user asks where the project stands, show one overview and change nothing else: no plan change, message, retry, or `project.md` write.
+When the user asks where the project stands, show one read-only overview.
 
-1. Run `scripts/project.py <folder> status --html` once. It prints the data below as JSON, plus `html_path`, the absolute path of the page it wrote to the temp folder. It reads `project.md`, the thread of every live worker on this machine, and each open row's PRs and checks. It never writes the project folder, and names any read that fails on standard error with the CLI's reason. Read the data yourself: its `queue` gives the item the reply ends on.
-2. Preview the page with `html_preview` at `html_path`, then show it with `html_render`, passing `html_path`, a title, and its `contentHeight` as `height`. A thread that can't pass a path passes the file's contents as `html` to both. The page is the turn's one picture, and the reply under it carries step 3's ending without restating the page. When the page can't be written or rendered, show the [text overview](#fallback-the-text-overview) instead.
-3. End on the queue's top item as step 5 says. With an empty queue, end on step 5's one-line status. With the queue missing, as in a project from before the queue, or unread, say the queue is unknown and queue nothing.
+1. With `html_preview` and `html_render` available, run `scripts/project.py <folder> status --html` once. It prints a complete page. Read the queue in its hidden `status-data` element for the reply's ending. Pass the page exactly as printed as `html` to both tools, using the preview's `contentHeight` for the render height within its accepted range. Under the page, give only the ending. If either tool is unavailable, the page was truncated, or rendering fails, use the [text overview](#text-overview).
+2. End on the queue's top item as step 5 says. With an empty queue, use step 5's one-line status. With the queue missing, as in an older project, or unread, say it is unknown.
 
-**Complete when:** the reply shows the page from this run, or the text overview with every group, unit, PR, and unread row the run printed; it ends on the queue's top item, step 5's empty-queue status, or the unknown-queue line; and the project folder is unchanged.
+**Complete when:** the reply shows this project's page or its text overview, ends on the top item or the empty or unknown queue, and leaves the plan, workers, and project folder untouched.
 
-## Fallback: the text overview
+## Text overview
 
-When `status --html` exits 1 because it couldn't write the page, run `status` once without `--html`, which prints the same data with no page. When `html_render` or `html_preview` is missing or fails, use the data step 1 printed.
+Plain `scripts/project.py <folder> status` prints the full JSON. When an unsuccessful render's embedded data contains the full overview, reuse it. Otherwise read the JSON. Lay it out by /reply-shape when active. State the project and its goal, show the queue, then a row per unit in the printed group order, each unread row, and folded Decisions and Phases. Link the thread and each resolved PR. Include the unit's State detail, live thread status, PR titles, states and check counts, Issue, and what it waits on. Escape `<` in text from the project or GitHub.
 
-Lay the overview out as text, by /reply-shape when it is active: the headline says where the project stands against its goal; a table holds one row per unit, grouped by state in the order printed, with its worker linked to its thread, its State when that says more than its group, its thread status, each PR with its title, state, draft, and checks, its Issue, and what it waits on; name each unread row; Decisions and Phases go in the fold. Write PR titles and cells as text, escaping each `<`, so raw HTML from a title can't fold or hide the reply.
+## What the overview reads
 
-## The data
+The queue follows `queue show`'s order, including the user's priority. A missing Queue is unknown and an unreadable Queue names the reason. Workers appear under stuck, waiting, overdue, unknown, running, queued, done, dropped, replaced/absorbed, then other. Rows that don't fit the Workers header appear under Unread rows.
 
-`project`, `goal` (its first line), `queue` (the items in `queue show`'s order, under any priority, or null with no Queue section) and `queue_unread` (why a Queue table didn't read), then `groups` in the order stuck, waiting, overdue, unknown, running, queued, done, dropped, replaced/absorbed, and other (a State outside the list), each `{state, units}`, then `unread_rows` (rows whose cells don't match the Workers header, by their first cell), `decisions`, and `phases`, as `project.md` writes them. `--html` adds `html_path`.
+Status reads each local thread and resolved PR once in parallel. The thread's T3 title labels its link, with the worker's name as fallback. A final row shows its PRs' titles and state. Only unfinished rows show live thread status and PR checks. A thread on another machine or a failed read shows as unread, with a CLI failure's reason on stderr. `--no-live` skips T3 and GitHub and still reads the checkout's origin from git.
 
-Each unit holds `worker`, `thread` (its link, or null), `state`, `prs`, `issue`, and `waits_on`, null when the cell is empty. `thread_status` is the thread's live status, or `unread` for a thread on another machine or a read that failed; a row in a final state gets no read. Each PR holds `ref` (`owner/repo#N`), `name` (`#N` in the checkout's repository, `owner/repo#N` in another), and `url`, which is null when the checkout's origin can't tell its repository, and such a PR gets no `gh` call. A live read adds `read`, and when it read, `title`, `state`, `draft`, and `checks`, a count per `gh` bucket, `{}` with none, or null when unread. A row in a final state shows its PRs' names and links only, since its State says how it ended. `--no-live` skips `t3` and `gh`.
+A fully qualified PR reference or URL identifies its repository. In a project whose Workers PR cells name several repositories, a bare number stays unresolved. A short repository name known only under another owner or under several owners stays unresolved too. PRs linked in T3 to a worker's thread join its card and resolve same-number references whose repository was guessed. An unresolved PR shows “repo unknown” and makes no GitHub request.
 
-## The page
+## What the page shows
 
-The page draws the data: a header with the project and its goal; **Needs you**, the queue in order with its top item marked, or a note that the queue is unknown; a card per unit under its state group, with its thread link, thread status, PRs with their state and check counts, Issue, and what it waits on; the unread rows; and Decisions and Phases folded.
+The page marks the top queue item and groups units in folding sections. Active and unrecognized states start open. Decisions and Phases start folded. The page shows the ten latest decisions, counting earlier ones. To fit the inline tool input, it can omit finished units' PRs, finished units, decisions, then other PRs, and shorten long State and Waits on cells. Counts mark omissions and an ellipsis marks shortened cells. Plain `status` retains all details.
 
-`scripts/status.html` is its one template. `--html` replaces the `null` in the template's `status-data` JSON block with the data's UTF-8 JSON in base64, as a JSON string, so no text from `project.md` or a PR title can end the block, even when the page is passed as `html`. The page's `draw(data)` sets every text through `textContent` and links only `https:`, `http:`, and `t3-thread:` URLs. It loads nothing from the network and styles itself with T3's theme variables, so it follows the thread's theme. The run writes it as `<project>.html` in `coordinator-status-<uid>` under the temp folder, a folder only this user can open, replacing the file whole each run.
+`scripts/status.html` draws escaped JSON from the hidden element as text nodes. The overview loads nothing from the network and opens T3 thread links through T3's hosted HTTPS URLs.

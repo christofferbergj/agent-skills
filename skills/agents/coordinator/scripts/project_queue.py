@@ -360,16 +360,16 @@ def _unlabel(text: str) -> str:
     return "".join(out) + text[at:]
 
 
-def _pr_refs(text: str, origin: str, refs: set[str]) -> None:
+def _pr_refs(text: str, origin: str, refs: set[str], bare: bool = True) -> None:
     """Adds each PR the text names to refs as `owner/repo#N`: `#N` and `repo#N` resolve
     against the checkout's origin, `owner/repo`, and a range `#20–#22` names each PR in
-    it (`#20–22` too, but `#20 - 22` stays one PR, since 22 may count something else). Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which tick reports. A `none` Watches value names none."""
+    it (`#20–22` too, but `#20 - 22` stays one PR, since 22 may count something else). Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which tick reports. With bare=False, a bare number always has an unknown repo. A `none` Watches value names none."""
     if text.startswith("none"):
         return
     text = _ranges(_unlabel(text))
     owner = origin.split("/")[0] if origin else "?"
     for url_repo, url_n, repo, n, local in PR_REF.findall(text):
-        repo = url_repo or (repo if not repo or "/" in repo else f"{owner}/{repo}") or origin or "?"
+        repo = url_repo or (repo if not repo or "/" in repo else f"{owner}/{repo}") or (origin if bare else "") or "?"
         refs.add(f"{repo}#{url_n or n or local}")
 
 

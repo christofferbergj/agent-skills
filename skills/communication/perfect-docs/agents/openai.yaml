@@ -1,0 +1,4 @@
+interface:
+  display_name: "Perfect Docs"
+  short_description: "Write, restructure, or audit a library documentation site"
+  default_prompt: "Use $perfect-docs to handle this request."
