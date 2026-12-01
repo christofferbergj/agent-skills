@@ -73,25 +73,37 @@ def prepare(parent, repo, model=None, effort=None, service_tier=None):
     return vendor, args, None
 
 
-def usage_exhausted(vendor, completed, response):
+def quota_notice(vendor, completed, response):
+    """Return sanitized exhaustion details, or None for an unrelated error."""
+    confirmed = False
     if isinstance(response, dict) and response.get('is_error'):
         diagnostic = response.get('result')
+        confirmed = response.get('api_error') == 'usage_limit_reached'
         if not isinstance(diagnostic, str):
-            return False
+            diagnostic = ''
     elif completed.returncode:
         diagnostic = completed.stderr.strip()
         if vendor == 'claude-code' and not diagnostic and response is None:
             diagnostic = completed.stdout
     else:
-        return False
+        return None
 
     # Codex stderr may echo the review brief before its terminal error.
     errors = re.split(r'^(?:\d{4}-\d\d-\d\dT\S+\s+)?ERROR(?:\s*:\s*|\s+)', diagnostic, flags=re.M)
     terminal = errors[-1].strip()
-    if re.match(r"you(?:['’]ve| have) (?:hit|reached) your (?:(?:weekly|session|usage|\d+-hour) )?limit\b", terminal, re.I):
-        return True
-    return bool(re.fullmatch(r'usage_limit_reached', terminal) or
-                (len(errors) > 1 and re.search(r'(?:^|:\s*)usage_limit_reached\b|"type"\s*:\s*"usage_limit_reached"', terminal)))
+    message = re.match(r"you(?:['’]ve| have) (?:hit|reached) your (?:(?:weekly|session|usage|\d+-hour) )?limit\b", terminal, re.I)
+    code = re.fullmatch(r'usage_limit_reached', terminal) or (
+        len(errors) > 1 and re.search(r'(?:^|:\s*)usage_limit_reached\b|"type"\s*:\s*"usage_limit_reached"', terminal))
+    if not (confirmed or message or code):
+        return None
+    details = {'reason': 'Reviewer usage limit reached'}
+    reset = re.search(
+        r"\bresets\s+(?P<when>(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},\s*)?"
+        r"\d{1,2}(?::\d{2})?\s*(?:am|pm)(?:\s*\([A-Za-z_]+(?:/[A-Za-z_+-]+)*\))?)(?=\s*$|[.·])",
+        terminal, re.I)
+    if reset:
+        details['reset'] = reset['when']
+    return details
 
 
 def main():
@@ -131,8 +143,9 @@ def main():
                         response = json.loads(completed.stdout)
                     except ValueError:
                         pass
-                if usage_exhausted(vendor, completed, response):
-                    result['reason'] = 'Reviewer usage limit reached'
+                notice = quota_notice(vendor, completed, response)
+                if notice is not None:
+                    result.update(notice)
                 elif completed.returncode:
                     result['reason'] = f'Reviewer exited with code {completed.returncode}; no independent verdict recorded'
                 elif vendor == 'codex':

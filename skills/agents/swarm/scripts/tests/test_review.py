@@ -132,6 +132,15 @@ class ReviewRestrictions(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertEqual(result['reason'] == 'Reviewer usage limit reached', exhausted)
 
+    def test_structured_quota_error_preserves_reported_reset(self):
+        for notice, reset in [("You're out of usage credits", None),
+                              ("You've hit your 5-hour limit · resets 3pm", "3pm"),
+                              ("You've hit your weekly limit · resets Dec 4, 9am (Europe/Copenhagen)", "Dec 4, 9am (Europe/Copenhagen)")]:
+            payload = {'is_error': True, 'api_error': 'usage_limit_reached', 'result': notice}
+            _, result, _ = self.invoke('codex', 'claude-code', [subprocess.CompletedProcess([], 1, json.dumps(payload), '')])
+            self.assertEqual(result['reason'], 'Reviewer usage limit reached')
+            self.assertEqual(result.get('reset'), reset)
+
     def test_codex_final_report_and_failure_are_recorded(self):
         def completed(command,**kwargs):
             Path(command[command.index('--output-last-message')+1]).write_text('Independent report')
