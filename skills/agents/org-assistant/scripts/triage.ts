@@ -13,7 +13,7 @@ import type { Snapshot } from "./snapshot.ts";
 import { calendarDate, iso, midnight } from "./time.ts";
 import { slack } from "./sources/slack.ts";
 import { ciOf, github } from "./sources/github.ts";
-import { boards, boardsPrefix } from "./sources/azure-boards.ts";
+import { boards } from "./sources/azure-boards.ts";
 import { CLOSED, linear } from "./sources/linear.ts";
 import { t3, actionContext } from "./sources/t3.ts";
 
@@ -168,11 +168,8 @@ function request(
     });
   }
   if (source.kind === "azure-boards" && item.kind === "boards.assigned") {
-    const prefix = boardsPrefix(source);
     const current = read(boards.section, raw, "Azure Boards state");
-    return current.ids.some((id) => prefix + id === item.ref)
-      ? "Triage your active assignment"
-      : null;
+    return current.assignments[item.ref] === item.id ? "Triage your active assignment" : null;
   }
   if (source.kind === "github") {
     const [repo = "", number = ""] = item.ref.split("#");

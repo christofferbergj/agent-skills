@@ -1,5 +1,5 @@
 import { Executor, SourceError, read } from "../calls.ts";
-import { type Infer, array, count, object, refine, string } from "../parse.ts";
+import { type Infer, array, count, object, record, refine, string, withDefault } from "../parse.ts";
 import type { BoardsSource } from "../profile.ts";
 import type { Adapter } from "./index.ts";
 
@@ -10,7 +10,11 @@ const id = refine(
   (v): v is number => v > 0 && Number.isSafeInteger(v),
   "expected a positive work item id",
 );
-const section = object({ scope: string, ids: array(id) });
+const section = object({
+  scope: string,
+  ids: array(id),
+  assignments: withDefault(record(string), {}),
+});
 
 export const boardsPrefix = (source: BoardsSource) =>
   `azure:${encodeURIComponent(source.organization)}/${encodeURIComponent(source.project)}#`;
@@ -29,22 +33,28 @@ export const boards: Adapter<BoardsSource, Infer<typeof section>> = {
     if (workItems.length > LIMIT)
       throw new SourceError(`assigned work items exceed ${LIMIT}; keeping last complete scan`);
     const ids = [...new Set(workItems.map((item) => item.id))];
-    const previous =
-      window.kind === "resume" && window.prev.scope === scope ? new Set(window.prev.ids) : null;
+    const previous = window.kind === "resume" && window.prev.scope === scope ? window.prev : null;
     const prefix = boardsPrefix(source);
-    const refs = new Set(ids.map((id) => prefix + id));
+    const assignments: Record<string, string> = {};
+    const changes = [];
+    for (const id of ids) {
+      const ref = prefix + id;
+      const retained = previous?.assignments[ref];
+      if (retained) assignments[ref] = retained;
+      else if (previous && !previous.ids.includes(id)) {
+        const assignment = ctx.change("boards.assigned", {
+          ref,
+          at: ctx.now.toISOString(),
+          detail: {},
+        });
+        assignments[ref] = assignment.id;
+        changes.push(assignment);
+      }
+    }
     return {
-      section: { scope, ids },
-      changes: ids
-        .filter((id) => previous && !previous.has(id))
-        .map((id) =>
-          ctx.change("boards.assigned", {
-            ref: prefix + id,
-            at: ctx.now.toISOString(),
-            detail: {},
-          }),
-        ),
-      still: (item) => previous !== null && refs.has(item.ref),
+      section: { scope, ids, assignments },
+      changes,
+      still: (item) => assignments[item.ref] === item.id,
     };
   },
 };

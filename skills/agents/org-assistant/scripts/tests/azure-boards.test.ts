@@ -89,3 +89,35 @@ test("adding Boards to an existing profile and changing its project both start q
   assert.deepEqual(org.found("08:45"), {});
   assert.equal(org.pending().gathered.length, 0);
 });
+
+for (const transition of ["account change", "reassignment"] as const) {
+  test(`a frozen Boards wake expires on ${transition}`, (t) => {
+    const org = new Org(t);
+    const configure = (account: string) =>
+      org.writeProfile((p) => {
+        p.action_only = { codex: "unused", model: "fixture" };
+        p.sources = [{ ...source(org, "Project"), account }];
+      });
+    configure("A");
+    org.world.boards = [];
+    org.save();
+    org.scan("09:00");
+    org.world.boards = [8];
+    org.save();
+    org.scan("09:15");
+    assert.equal(org.sent().length, 1);
+    if (transition === "account change") configure("B");
+    else {
+      org.world.boards = [];
+      org.save();
+      org.scan("09:30");
+      org.world.boards = [8];
+      org.save();
+    }
+    org.scan("09:45");
+    org.scan("10:15");
+    assert.equal(org.sent().length, 1);
+    org.scan("10:30");
+    assert.equal(org.sent().length, transition === "account change" ? 1 : 2);
+  });
+}
