@@ -164,7 +164,7 @@ function folded(title, lines, earlier = 0) {
   return el("details", {}, el("summary", {}, title, " ", el("span", { class: "count" }, lines.length + earlier)),
     earlier ? el("p", { class: "muted" }, `${earlier} earlier in project.md`) : null,
     lines.length ? el("ul", {}, lines.map((line) => el("li", {}, rich(line.replace(/^- /, ""))))) :
-      el("p", { class: "muted" }, "none"));
+      earlier ? null : el("p", { class: "muted" }, "none"));
 }
 
 function draw(data, root = document.getElementById("status")) {

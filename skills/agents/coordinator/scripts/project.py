@@ -769,7 +769,7 @@ def _repos(lines: list[str], origin: str) -> set[str]:
     """Each repo project.md names in full, as an `owner/repo#N` ref or a GitHub link, and
     the checkout's origin, lowercased, as GitHub matches them."""
     text = "\n".join(_unlabel(line) for line in lines)
-    named = {repo for _, _, repo, _, _ in PR_REF.findall(text) if "/" in repo}
+    named = {url_repo or repo for url_repo, _, repo, _, _ in PR_REF.findall(text) if url_repo or "/" in repo}
     named |= {repo.removesuffix(".git") for repo in REPO_URL.findall(text)}
     return {repo.lower() for repo in named | {origin} if "/" in repo}
 
@@ -866,8 +866,9 @@ def _read_live(units: list[dict], origin: str, repos: set[str], bare: bool) -> N
                 if repo in repos or number not in numbers:
                     linked_refs.add(pull["ref"])
             unit["prs"] = _sorted_prs(linked_refs, origin)
-        # Apply the single-repository fallback after thread links settle same-number guesses.
-        if bare and origin and any(pr["ref"].startswith("?#") for pr in unit["prs"]):
+    # Resolve remaining bare numbers only after every worker's thread has contributed its PRs.
+    if bare and origin and all(pr["ref"].split("#")[0] in ("?", origin) for unit in units for pr in unit["prs"]):
+        for unit in units:
             refs = {origin + pr["ref"][1:] if pr["ref"].startswith("?#") else pr["ref"] for pr in unit["prs"]}
             unit["prs"] = _sorted_prs(refs, origin)
     prs = {pr["ref"] for unit in units for pr in unit["prs"] if pr["url"]}

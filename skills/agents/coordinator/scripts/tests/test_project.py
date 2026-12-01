@@ -910,6 +910,17 @@ class Status(unittest.TestCase):
                 if cell == "#12":
                     self.assertNotIn("acme/app#12", {call["key"] for call in self.calls("gh")})
 
+    def test_explicit_dot_repository_url_survives_a_same_number_thread_link(self):
+        self.write(**{"`export` · #12": "https://github.com/acme/.github/pull/12"})
+        refs = [pr["ref"] for pr in self.units(self.status())["build"]["prs"]]
+        self.assertEqual(refs, ["acme/.github#12", "acme/app#12"])
+
+    def test_foreign_thread_link_leaves_other_workers_bare_numbers_unresolved(self):
+        self.threads["w1"]["pullRequests"] = [{"repository": "other/repo", "number": 12}]
+        self.write(**{"| other#5 |": "| #7 |"})
+        self.assertEqual(self.units(self.status())["remote"]["prs"], [{"ref": "?#7", "name": "#7", "url": None}])
+        self.assertNotIn("acme/app#7", {call["key"] for call in self.calls("gh")})
+
     def test_a_known_link_also_clears_an_ambiguous_ref_from_the_same_row(self):
         self.write(**{"`export` · #12": "other2#12 · acme/app#12"})
         refs = [pr["ref"] for pr in self.units(self.status())["build"]["prs"]]

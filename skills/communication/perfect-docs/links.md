@@ -16,11 +16,11 @@ Check internal links against the built site. Follow page redirects, then resolve
 
 ## The URL list and redirects
 
-The repo commits a list of every published URL: every page and every heading anchor. The build regenerates it, so a rename shows up as a diff in review.
+Keep a cumulative manifest of every published page URL and heading fragment. Seed each release from the previous published manifest and add newly built URLs. Keep retired URLs in the manifest so later releases still test their redirects and aliases.
 
-The redirects check compares the regenerated list with the URL list from the previously published revision:
+Run the redirects check against the built site for every historical URL and fragment:
 
-- A page that leaves the list needs a redirect to its new home.
+- A page that moves needs a redirect to its new home.
 - For a renamed heading on the same page, keep its old fragment ID as an alias. When the heading moves to another page and the old page stays published, keep an anchor at the original location linking to the new heading, or forward the fragment in the browser. Check the original page URL with its fragment. A server cannot redirect a fragment.
 - For a removal with no direct replacement (a deleted export), redirect a removed page to its nearest surviving parent. For a removed anchor, keep its fragment ID as an alias at the nearest surviving section on the original page or its redirect destination.
 

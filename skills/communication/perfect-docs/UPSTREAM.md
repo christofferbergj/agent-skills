@@ -18,7 +18,7 @@
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply, including glossary resolution through /domain-modeling.
 - A forward mention can occur in an acyclic graph drawn in the wrong order. Distinguish reordering concepts from resolving a cycle in their prerequisites.
 - Compare export entries with public exports. Check CLI, configuration and environment entries against their own definitions, since upstream requires these entries even when they have no corresponding export.
-- Compare the URL manifest with the previously published revision, so committing the new manifest cannot conceal a removal. A heading moved across pages needs a route from the original page and fragment. For a removed fragment with no replacement, keep an alias on the surviving page or its redirect destination. Check the destination on the built site, including retained fragment aliases. The owner chose to maintain these corrections locally.
+- Carry the previous published URL manifest forward and test every historical URL, so later releases still check old redirects and aliases. A heading moved across pages needs a route from the original page and fragment. For a removed fragment with no replacement, keep an alias on the surviving page or its redirect destination. Check the destination on the built site, including retained fragment aliases. The owner chose to maintain these corrections locally.
 
 ## Maintenance
 
