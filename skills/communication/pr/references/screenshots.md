@@ -4,7 +4,7 @@ Read this when Evidence holds screenshots or video. The [PR skill](../SKILL.md) 
 
 ## Lay out
 
-Show each view as a bold label, at most one sentence on what changed, and a `Before | After` table whose one row holds the two screenshots. Open the screenshots with one line naming their source, viewport, and baseline, such as "Mocked checkout at 1280px. Before is `main`, after is this branch." Show states the same way, with each state's name as its column heading, as in `Empty | Not looked up`: two screenshots to a row, or three for phone screenshots, with each later row's labels in the cell above it. Put each video on a line of its own, outside any table, since `gh` turns only a standalone video reference into a player.
+Show each view as a bold label, at most one sentence on what changed, and a `Before | After` table whose one row holds the two screenshots. Open the screenshots with one line naming their source, viewport, and baseline, such as "Mocked checkout at 1280px. Before is `main`, after is this branch." Show states the same way, with each state's name as its column heading, as in `Empty | Not looked up`: two screenshots to a row, or three for phone screenshots, with each later row's labels in the cell above it. Give each video reference its own paragraph outside any table, with a blank line on both sides, for example `![Billing switch after](./billing-after.mp4)`. The uploader rewrites that paragraph into a player. For a comparison, use distinct headings such as `### Billing switch before` and `### Billing switch after`. Play each clip through once to check the trigger and result are visible.
 
 ## Capture and name
 

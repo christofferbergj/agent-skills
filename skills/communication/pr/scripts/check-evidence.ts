@@ -73,7 +73,7 @@ export function checkEvidence(body: string, changedFiles: string[]): string[] {
   if (ui.length > 0 && !uiProof) {
     const named = ui.length > 3 ? `${ui.slice(0, 3).join(", ")}, …` : ui.join(", ");
     problems.push(
-      `The diff changes UI (${named}), and Evidence has no screenshot, \`**Not attached:**\` line, or \`**Not verified on <surface>:**\` line.`,
+      `The diff changes UI (${named}), and Evidence has no screenshot or video, \`**Not attached:**\` line, or \`**Not verified on <surface>:**\` line.`,
     );
   }
   return problems;

@@ -44,7 +44,7 @@ test("a UI diff needs a screenshot or a Not verified line, and every diff needs 
   const ui = ["src/app/page.tsx", "src/lib/date.ts"];
 
   assert.deepEqual(checkEvidence(body(REVIEWED), ui), [
-    "The diff changes UI (src/app/page.tsx), and Evidence has no screenshot, `**Not attached:**` line, or `**Not verified on <surface>:**` line.",
+    "The diff changes UI (src/app/page.tsx), and Evidence has no screenshot or video, `**Not attached:**` line, or `**Not verified on <surface>:**` line.",
   ]);
   assert.deepEqual(
     checkEvidence(body(`${REVIEWED}\n\n![Page after](https://x/p.png?raw=true)`), ui),

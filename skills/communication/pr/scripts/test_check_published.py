@@ -26,6 +26,13 @@ class PublishedEvidenceTest(unittest.TestCase):
                 f'<video><source src="{host}b"></video>')
         self.assertEqual(list(problems(html, [("image", "Empty"), ("video", "Submit")])), [])
 
+    def test_still_frames_do_not_satisfy_an_expected_video(self):
+        html = (f'<h2>Evidence</h2><img alt="Toolbar after" src="{host}toolbar">'
+                f'<h3>Billing switch after</h3><img alt="Billing switch after" src="{host}still">')
+        expected = [("image", "Toolbar after"), ("video", "Billing switch after")]
+        self.assertEqual(list(problems(html, expected)),
+                         ["video 'Billing switch after': found 0 matches in Evidence, expected one"])
+
     def test_fallback_is_not_published_proof(self):
         self.assertTrue(list(problems("<h2>Evidence</h2>Not attached: upload refused", [("image", "After")])))
 
