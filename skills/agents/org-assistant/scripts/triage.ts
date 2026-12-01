@@ -10,7 +10,7 @@ import { array, boolean, nullable, object, string } from "./parse.ts";
 import type { Pending, SentBatch } from "./pending.ts";
 import type { Profile } from "./profile.ts";
 import type { Snapshot } from "./snapshot.ts";
-import { iso, midnight } from "./time.ts";
+import { calendarDate, iso, midnight } from "./time.ts";
 import { slack } from "./sources/slack.ts";
 import { ciOf, github } from "./sources/github.ts";
 import { CLOSED, linear } from "./sources/linear.ts";
@@ -210,7 +210,11 @@ function request(
         { path: ISSUE, input: { id: item.ref, fields: ["assigneeId", "statusType", "dueDate"] } },
       ]);
       const current = read(
-        object({ assigneeId: nullable(string), statusType: string, dueDate: nullable(string) }),
+        object({
+          assigneeId: nullable(string),
+          statusType: string,
+          dueDate: nullable(calendarDate),
+        }),
         issue,
         "assigned issue",
       );

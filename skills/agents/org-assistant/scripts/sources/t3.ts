@@ -81,7 +81,10 @@ type Section = Infer<typeof section>;
 type Seen = Infer<typeof seenThread>;
 
 /** Whether a thread's changes reach the user: not settled, not snoozed, not a child of another. */
-function watched(thread: Listed, now: Date): boolean {
+function watched(
+  thread: Pick<Listed, "snoozedUntil" | "settled" | "parentThreadId">,
+  now: Date,
+): boolean {
   const snoozed = thread.snoozedUntil !== null && thread.snoozedUntil > now;
   return !thread.settled && !snoozed && thread.parentThreadId === null;
 }
