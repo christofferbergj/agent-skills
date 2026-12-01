@@ -9,10 +9,13 @@ Read when the user asks for an assistant for an organisation that has no profile
 3. **Dry-run the scan**: `node scripts/assistant.ts scan <org> --dry-run --since 24h`. Read its batch: each source should report ok, and the changes should match what the user would expect from the last day. Show the batch as ids, kinds, and counts.
 4. **Simulate the failures** the scan's tests cover, against a copy of the state folder (`ORG_ASSISTANT_STATE` set to a scratch folder): a missed scan, an expired sign-in, a failed wake, and a busy thread, and check that nothing is lost or sent twice.
 5. **With the user's go**, start the thread in the organisation's T3 project with the title `✦ <name> assistant`, on the organisation's own seat with Sonnet 5.5 at medium effort, and pin it. Put its id in the profile's `thread`, and write `rules.md` from the user's rules.
-6. **With the user's go**, run one real scan (`node scripts/assistant.ts scan <org>`), which records the baseline, then enable the timer as [scan](scan.md#timer) shows if it isn't running yet. Ordinary delivery starts with the next weekday overview. With `action_only`, the first post waits for a confirmed request.
+6. **With the user's go**, run one real scan (`node scripts/assistant.ts scan <org>`), which records the baseline, then enable the timer as [scan](scan.md#timer) shows if it isn't running yet. Check the next weekday overview. With ordinary delivery it posts to the thread. With action-only delivery it posts only confirmed requests and records a quiet check privately.
 7. **Week one**: count the thread's runs each day (`runCount` from `t3 thread show <id> --json`) and set them beside T3's Limits for the seat, so the user can settle Sonnet or Opus.
 
-**Complete when** the thread is pinned, the profile names it, the timer runs, and ordinary delivery posts its first overview or an action-only scan confirms it can finish quietly.
+**Complete when** the thread is pinned, the profile names it, the timer runs, and `pending.json` records the first weekday overview’s local date in `meta.overview_on`. For that overview, verify delivery or private completion:
+
+- The scan dispatched a wake. After the scan settles the batch, its non-null `meta.overview_id` equals `meta.overview_delivered`. This includes a request the assistant closed without posting because the user had already acted.
+- Action-only delivery found nothing to send. The first check can finish privately, or a later check can clear a dispatched overview after every request is withdrawn. Verify that the scan which checked that overview succeeded, reported `wake: null`, and left its non-null `meta.overview_id` outside the `sent` slot. A failed check or an overview still in `sent` remains pending.
 
 ## Choose which thread receives a project's requests
 

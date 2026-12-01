@@ -8,7 +8,7 @@
 - Tracking policy: upstream `main`, scoped to `pstack/`.
 - Imported from commit: `e5136d82418d2db3165ea1050d17577cd618cc05`.
 - Reviewed through commit: `0b46ec399d55f2829e88822998f53b84944837d3`.
-- Fidelity checked through: `0b46ec399d55f2829e88822998f53b84944837d3`.
+- Fidelity checked through: `49bee94fc8ff73daa26479d9e228131f4ade5d49`.
 - Last upstream review: 2026-11-17.
 - License: [MIT, copyright 2026 Lauren Tan](LICENSE). Retain this notice with derived material.
 
@@ -49,3 +49,5 @@ Keep the original import fixed. Advance the reviewed-through baseline only after
 Local maintenance on 2026-11-16, fast-mode floor: step 3 also asks for the floor's percent per day left and its cap, the `codexUsage` keys /swarm's `target.py` added; recorded with the usage-settings divergence. The upstream reviewed-through position is unchanged.
 
 Local maintenance on 2026-11-16, by the owner's choice: step 3 names the budget labels, which /swarm's `target.py` now applies to upstream's Claude Code role defaults. Hardest tasks default to Fable at `xhigh` rather than `max`, by ADR 0001's upstream-defaults revision. The upstream reviewed-through position is unchanged.
+
+Local fidelity check on 2026-12-02 at Pstack `49bee94fc8ff73daa26479d9e228131f4ade5d49`. Upstream’s setup steps are unchanged. [#154](https://github.com/christofferbergj/agent-skills/pull/154) preserves saved route settings across hosts. Disposable configurations exercised both panel roles on both hosts, full and delta review, and routine and hard desktop targets. The configured models and efforts survived quota-driven speed changes.

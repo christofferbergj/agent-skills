@@ -48,6 +48,8 @@ def prepare(parent, repo, model=None, effort=None, service_tier=None):
     help_result = run([binary, '--help'] if vendor == 'claude-code' else [binary, 'exec', '--help'], cwd=repo)
     required = ['--safe-mode', '--strict-mcp-config', '--tools', '--permission-mode', '--permission-prompts', '--mcp-config', '--no-session-persistence', '--output-format'] if vendor == 'claude-code' else ['--sandbox', '--ephemeral', '--output-last-message', '--strict-config']
     # The counterpart's model, effort, and speed are part of the review contract, so an unsupported override is unavailable, not dropped.
+    if vendor == 'claude-code' and model is None:
+        model = 'opus'
     selection = (['--model', model] if model else []) + ((['--effort', effort] if vendor == 'claude-code' else ['-c', f'model_reasoning_effort="{effort}"']) if effort else [])
     selection += ['-c', f'service_tier="{service_tier}"'] if service_tier else []
     required += [flag for flag in selection if flag in ('--model', '--effort')]
@@ -113,7 +115,7 @@ def main():
     parser.add_argument('--prompt-file', type=Path)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--timeout', type=int, default=300)
-    parser.add_argument('--model', help="The counterpart's model; omit to keep the CLI's configured model")
+    parser.add_argument('--model', help="The counterpart's model (default: latest Opus for Claude, configured CLI model for Codex)")
     parser.add_argument('--effort', help="The counterpart's reasoning effort, such as xhigh or high")
     parser.add_argument('--service-tier', help="Codex's speed, such as priority or default")
     parser.add_argument('--preflight', action='store_true')

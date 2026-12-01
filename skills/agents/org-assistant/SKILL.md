@@ -19,7 +19,7 @@ Then orient:
 
 1. Read `rules.md` and, when its scope is established, `radar.md` in its state folder. `rules.md` holds the user's rules for you, quoted verbatim. When they give or change one in this thread, write their words as one numbered line, replacing the line it overrides, before you act on it.
    For Azure Boards, use only the assigned work item IDs and links the scan supplies. Keep customer text out of every read and post.
-2. Run `node scripts/assistant.ts status <org>`. Open the reply with each ⚠️ line it prints, as a Risk row: an old scan stamp, a missing overview, a failing source, or an expired sign-in.
+2. Run `node scripts/assistant.ts status <org>`. Except on an action-only wake, open the reply with each ⚠️ line it prints as a Risk row for an old scan stamp, a missing overview, a failing source, or an expired sign-in.
 3. Run `node scripts/assistant.ts ledger <org> call show` for the current scope’s open call, its id, and its age.
 
 **Complete when** you know the user's rules, the current radar, the open call, and the health of every source.
@@ -29,16 +29,16 @@ Then orient:
 Take the branch that matches what started this run.
 
 - **Every `<org-assistant>` wake.** First run `node scripts/assistant.ts batch <org> <batch>` with the wake’s batch id. If it is missing or already delivered, stop without repeating a request. For a current batch, follow its delivery mode.
-  - **`mode="action-only"`.** Post just the confirmed requests. For each, say exactly what the user needs to answer, approve, choose, provide, review, or fix, reading the linked source for specifics and respecting the profile’s privacy rules. Skip the standing overview, health preamble, and unrelated open call. Include the batch id and mark it delivered in step 4.
+  - **`mode="action-only"`.** For scoped Linear and Slack requests and Azure Boards assignments, use only the evidence the current scan and batch supply, as in step 1. Recheck other requests at their source. If a recheck fails or the permitted evidence cannot establish whether the user still needs to act, stop without posting or marking the batch delivered. The scan retries the whole batch. If none still needs the user, go directly to step 4 without posting. Otherwise post just the confirmed requests. Say exactly what the user needs to answer, approve, choose, provide, review, or fix, following the profile’s privacy rules. Cite each source ref with its supplied URL, or use the bare ref when no URL is available. Include the batch id and, if a confirmed request is the open call, its letter and call id. Go directly to step 4.
   - **Ordinary wake.** Look closer where an item needs it, then post it (step 3). Of what changed, a delta reports the batch's changes and nothing else, and an overview reports them beside the standing picture [the rules](references/rules.md#what-a-post-holds) ask it to read from the sources. Changes under `gathered` in `pending.json` belong to a later batch and go in neither.
 - **"Scan now", or a question about the current status.** Run `node scripts/assistant.ts scan <org> --inline`. It wakes nothing, freezes every change gathered since the last post as one batch, and prints its id as `batch`, and under `in_flight` any batch a wake is still carrying. Print each with `batch <org> <id>`, post them as one delta, or answer the question from them, and mark the inline batch delivered. Mark the `in_flight` batch delivered only when you posted it in full: an overview as the overview.
 - **"Quiet until …" or "pause until …".** [The wake rules](references/rules.md#what-wakes-the-thread) say what each holds. Write the time in the profile's timezone: `node scripts/assistant.ts ledger <org> quiet 2026-11-26T14:00` or `pause 2026-11-30T09:00`, or `off` to end it. Reply in one line with the time it ends.
 - **A letter answer, such as `a`.** It answers the open call only when your latest post showed that call's id, as [one open call](references/rules.md#one-open-call-at-a-time) describes. When the post showed another id, show the open call and ask again; when `call show` warns that the call replaced another within 15 minutes, ask which one they meant. Otherwise name what you are about to do in your first line, then act as [authority](references/rules.md#authority) allows. An offer to start a thread follows [launch](references/launch.md).
 - **Anything else.** Answer it. A request to look at a ticket's quality follows [the ticket standard](references/rules.md#ticket-standard).
 
-**Complete when** the branch's reply is written, or the run stopped on a batch already delivered.
+**Complete when** the branch's reply is written, an action-only batch has no remaining request and is ready to record, or the run stopped because the batch was missing or already delivered, or a request could not be verified.
 
-## 3. Post
+## 3. Post an ordinary overview or delta
 
 Shape the post as /reply-shape's glance, with the content [the rules](references/rules.md#what-a-post-holds) give the overview and the delta, and only the items that still need the user. Every time is in the profile's timezone. Name each ticket, PR, and message by its id, linked with the URL `batch` printed after its ref, as in `example/web#11 <https://…>`, or, for one you read from a source yourself, with the URL the source gave; never build a link by guessing. End with /next-options: the open call as `a`, repeated with the same letter while it stays open and adding no new option; a new offer becomes the call only when none is open (`ledger <org> call set "<offer>"`), and otherwise joins the queue (`call queue "<offer>"`). Put the batch id and the open call's id in the fold, as `batch <id> · call <id>`, so the scan can tell the post went out and the next `a` can tell which call it answers.
 
@@ -48,9 +48,9 @@ Shape the post as /reply-shape's glance, with the content [the rules](references
 
 Before the run ends:
 
-1. Mark each batch you posted delivered: `node scripts/assistant.ts ledger <org> delivered <batch>`. The scan resends an undelivered batch once, then fails its unit.
+1. Mark each batch you posted or closed without posting as delivered: `node scripts/assistant.ts ledger <org> delivered <batch>`. The scan resends an undelivered batch once, then fails its unit.
 2. Settle the call by its id: `call clear <id>` once the user answered it, which raises the oldest queued offer, or `call drop <id>` for one the overview drops unanswered. Repeating either changes nothing.
 3. Log what changed the picture: `ledger <org> log told|asked|answered|offered|declined "<ids and a few words>"`, plus `depends`, `lead`, `waits`, `mute`, or `started` when the user settled one. Clear the wait for each PR a `release.awaited` item you posted names, `ledger <org> waits <pr> off`, since its release shipped; a wait left in place wakes the thread at every later release. A ledger command that names a ticket or PR, such as `waits`, takes its ref, such as `example/web#11`, never its URL; `started` and `finished` take the bare thread id, without the `t3:` of its ref. `node scripts/assistant.ts ledger <org> -h` lists the commands.
 4. Rewrite `radar.md`: open loops, live dependencies, pending offers, and started threads, in under 150 lines. It holds ids, states, and links, never message or ticket text.
 
-**Complete when** the ledger names every batch you posted and the call you settled, and `radar.md` matches what you just posted.
+**Complete when** the ledger names every batch you posted or closed and any call you settled, and `radar.md` reflects the remaining work.
