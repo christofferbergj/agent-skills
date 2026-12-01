@@ -7,9 +7,9 @@
 - Original skill and resources: [`skills/engineering/domain-modeling`](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/engineering/domain-modeling).
 - Tracking policy: upstream `main`; inspect the entire public skills inventory for additions, removals, category moves, and relevant shared documentation. Exclude personal skills and the recorded user exclusions.
 - Imported from commit: `49dd158d1076134a641b33efb035946536778336` (1.3.1).
-- Reviewed through commit: `6f7f7831a625f040a8e06a0e7954826b87ce775a`.
-- Fidelity checked through: `6f7f7831a625f040a8e06a0e7954826b87ce775a`.
-- Last upstream review: 2026-11-26.
+- Reviewed through commit: `fe3b143d813e0d9f0b22531e4e4c5f239745d643`.
+- Fidelity checked through: `fe3b143d813e0d9f0b22531e4e4c5f239745d643`.
+- Last upstream review: 2026-12-01.
 - Upstream stage: `engineering`. Experimental and frozen status is retained in the combined catalog.
 - License: [MIT, copyright 2026 Matt Pocock](LICENSE). Retain the notice with derived material.
 
@@ -20,6 +20,7 @@
 - Local-only file: `references/project-artifacts.md` holds the artifact contract both suites follow. `SKILL.md`, `ADR-FORMAT.md`, and `GLOSSARY-FORMAT.md` resolve configured or existing locations through it before using upstream's `GLOSSARY.md` and `docs/adr/` defaults. It recognizes the pre-1.3.0 `CONTEXT.md` and `CONTEXT-MAP.md` names as possible vocabulary and context-map files and keeps a legacy name unless the user accepts the rename /setup-matt-pocock-skills offers.
 - The description keeps upstream's triggers, adds legacy context files, and adds a branch for another skill needing the artifacts resolved, because this skill is the shared owner other skills invoke.
 - "Offer ADRs sparingly": upstream only offers an ADR; locally a decision that already meets all three criteria is recorded without another save dialog, and an ADR is offered while the decision is still under discussion, so delegated and implementation workflows record settled decisions once.
+- Follow an explicit project retention convention and update pointers when retiring an ADR, so existing references lead to the current decision. Otherwise use the upstream deletion lifecycle.
 
 ## Maintenance
 
@@ -32,3 +33,4 @@ Invoke `/maintain-skills` for the combined maintenance guide and catalog. Its so
 | 2026-10-21  | `5beb35b040e3de97e54fa9e386d7e42d15c295c2` | Dropped divergences now covered by the library-wide adaptations (#18).                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 2026-10-27  | `59db609eb1e18aaf59b63284d0e52255aff0c63c` | Current-tools audit; no upstream delta. `references/project-artifacts.md` now lists the legacy `CONTEXT-MAP.md` and allows a user-accepted `GLOSSARY` rename, so it agrees with /setup-matt-pocock-skills's `git mv` offer, which relies on this skill to resolve a legacy vocabulary or context-map file. Codex 0.164.0 `debug prompt-input` lists the skill. Fidelity check passes in both directions.                                                                                               |
 | 2026-11-26  | `6f7f7831a625f040a8e06a0e7954826b87ce775a` | Delta `5beb35b..6f7f783` on the tracked files holds only 2b7ab8c (#1485): `GLOSSARY-FORMAT.md` bolds other glossary terms inside a definition and lets the sentence say how they relate, with the Invoice and Customer examples rewritten to show it. Adopted as written. Fidelity passes in both directions: the only differences from upstream are the recorded artifact-contract routing, the description's added branches, the ADR recording rule, the completion criterion, and formatter output. |
+| 2026-12-01  | `fe3b143d813e0d9f0b22531e4e4c5f239745d643` | Adopted 8755a4c: remove optional Status, record the old approach and its rejection in the successor, and remove superseded or nonqualifying ADRs by default. Upstream issue #822 documents stale statuses misdirecting readers. The old blanket retention instruction now points to ADR-FORMAT.md. Checked replacement order and the project-specific exception against this repository’s partly superseded ADR 0002.                                                                                  |

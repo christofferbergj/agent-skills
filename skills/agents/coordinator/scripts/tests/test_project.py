@@ -3,7 +3,7 @@ decisions, a Result section, notes under the Workers table, and a learning that 
 into the Listening heading. Each edit changes only its own lines, and a phase end resets
 only the phase's sections.
 Run: python3 -m unittest discover -s skills/agents/coordinator/scripts/tests"""
-import base64, json, os, pathlib, re, subprocess, sys, tempfile, unittest, unittest.mock
+import contextlib, html, io, json, os, pathlib, re, subprocess, sys, tempfile, unittest, unittest.mock
 from datetime import date, datetime, timedelta
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "project.py"
@@ -732,7 +732,9 @@ class Status(unittest.TestCase):
             (self.fake / "bin" / name).chmod(0o755)
         self.checkout = self.root / "app"
         self.git_repo(self.checkout, "acme/app")
-        self.threads = {"lead": thread("completed", 40), "w1": thread(), "w2": thread("completed"), "w3": thread()}
+        self.threads = {"lead": thread("completed", 40),  # T3 links build's #12, which its cell can't place
+                        "w1": thread(title="◇ export · build", pullRequests=[{"repository": "acme/app", "number": 12}]),
+                        "w2": thread("completed", title="◇ export · probe", pullRequests=[{"repository": "acme/app", "number": 13}]), "w3": thread()}
         self.prs = {"acme/app#12": {"title": "Add the export", "state": "OPEN", "isDraft": True},
                     "acme/app#13": {"title": "Spike the format", "state": "MERGED", "isDraft": False},
                     "acme/other#5": {"title": "Fix the parser", "state": "OPEN", "isDraft": False}}
@@ -788,16 +790,83 @@ class Status(unittest.TestCase):
                        "prs": [{"ref": "acme/other#5", "name": "acme/other#5", "url": "https://github.com/acme/other/pull/5",
                                 "read": True, "title": "Fix the parser", "state": "OPEN", "draft": False, "checks": {}}]},
             "build": {"worker": "build", "thread": "t3-thread://v2/env/w1", "state": "running", "thread_status": "running",
+                      "thread_title": "◇ export · build",
                       "issue": "[DEV-1](https://linear.app/a/issue/DEV-1)", "waits_on": None,
                       "prs": [{"ref": "acme/app#12", "name": "#12", "url": "https://github.com/acme/app/pull/12",
                                "read": True, "title": "Add the export", "state": "OPEN", "draft": True,
                                "checks": {"pass": 1, "pending": 2}}]},
             "probe": {"worker": "probe", "thread": "t3-thread://v2/env/w2", "state": "done", "issue": None,
-                      "waits_on": None,
-                      "prs": [{"ref": "acme/app#13", "name": "#13",  # a done row's PR: named, not read
-                               "url": "https://github.com/acme/app/pull/13"}]}})
+                      "waits_on": None, "thread_title": "◇ export · probe",  # a done row's thread: its title, no status
+                      "prs": [{"ref": "acme/app#13", "name": "#13", "url": "https://github.com/acme/app/pull/13",
+                               "read": True, "title": "Spike the format", "state": "MERGED",
+                               "draft": False}]}})  # a done row's PR: read, but not its checks
         self.assertEqual((self.dir / "project.md").read_text(), before)
         self.assertEqual(sorted(path.name for path in self.dir.iterdir()), ["project.md"])
+
+    @staticmethod
+    def lean(data):
+        """data as the page holds it: no PR ref, no empty Issue or Waits on."""
+        groups = [{**group, "units": [{**{key: value for key, value in unit.items() if value is not None},
+                                       "prs": [{key: value for key, value in pr.items() if key != "ref"}
+                                               for pr in unit["prs"]]} for unit in group["units"]]}
+                  for group in data["groups"]]
+        return {**data, "groups": groups, "decisions_earlier": 0}
+
+    def page_data(self, page):
+        """The data a printed page draws, as the browser reads its hidden element's text."""
+        opener = '<div id="status-data" hidden>'
+        self.assertEqual(page.count(opener), 1)
+        return json.loads(html.unescape(page.split(opener)[1].split("</div>")[0]))
+
+    def test_html_prints_the_page_with_the_data_json_prints_reading_live_state_once(self):
+        alone = self.status()
+        calls = (len(self.calls("t3")), len(self.calls("gh")))
+        self.assertEqual(calls, (2, 5))  # w1 and w2's threads; 3 PR views, and checks for the 2 on rows not done
+        for tool in ("t3", "gh"):
+            (self.fake / f"{tool}-calls.jsonl").unlink()
+        page = self.run_project("status", "--html")
+        self.assertEqual((len(self.calls("t3")), len(self.calls("gh"))), calls)
+        self.assertTrue(page.startswith("<!doctype html>"))
+        self.assertEqual(self.page_data(page), self.lean(alone))
+        self.assertIn("function draw(data, root", page)
+        self.assertNotRegex(page, r"<!--|\n\s|\n//")  # no comments, indents, or comment lines
+        self.assertEqual(sorted(path.name for path in self.dir.iterdir()), ["project.md"])
+
+    def test_a_page_over_budget_sheds_finished_prs_then_finished_units_then_decisions(self):
+        data = self.status()
+        full = len(p.status_html(data))
+        with unittest.mock.patch.object(p, "PAGE_BUDGET", full - 1):
+            first = self.page_data(p.status_html(data))
+        probe = self.units(first)["probe"]
+        self.assertEqual((probe["prs"], probe["prs_left_out"]), ([], 1))
+        self.assertEqual(len(self.units(first)["build"]["prs"]), 1)
+        stderr = io.StringIO()
+        self.units(data)["remote"]["waits_on"] = "a long wait " * 20
+        with unittest.mock.patch.object(p, "PAGE_BUDGET", 100), contextlib.redirect_stderr(stderr):
+            last = self.page_data(p.status_html(data))
+        self.assertEqual([(group["state"], len(group["units"]), group.get("left_out")) for group in last["groups"]],
+                         [("waiting", 1, None), ("running", 1, None), ("done", 0, 1)])
+        self.assertEqual((last["decisions"], last["decisions_earlier"]), ([], 1))
+        self.assertEqual(self.units(last)["build"]["prs_left_out"], 1)  # then open cards' PRs
+        waits = self.units(last)["remote"]["waits_on"]
+        self.assertEqual((len(waits) <= p.PAGE_CELL, waits[-1]), (True, "…"))  # then long cells
+        self.assertIn("over 100", stderr.getvalue())
+
+    def test_a_decision_with_continuation_lines_stays_one_entry(self):
+        lines = "".join(f"- 2026-11-{day:02} · coordinator: call {day}.\n" for day in range(1, 12))
+        lines += "  its first detail\n  its second detail\n"
+        self.write(**{"- 2026-11-20 · coordinator: CSV first.\n": lines})
+        data = self.page_data(self.run_project("status", "--html", "--no-live"))
+        self.assertEqual((data["decisions_earlier"], len(data["decisions"])), (1, 10))
+        self.assertEqual(data["decisions"][-1],
+                         "- 2026-11-11 · coordinator: call 11.\n  its first detail\n  its second detail")
+
+    def test_the_page_shows_only_the_newest_decisions(self):
+        lines = "".join(f"- 2026-11-{day:02} · coordinator: call {day}.\n" for day in range(1, 15))
+        self.write(**{"- 2026-11-20 · coordinator: CSV first.\n": lines})
+        data = self.page_data(self.run_project("status", "--html", "--no-live"))
+        self.assertEqual((data["decisions_earlier"], len(data["decisions"])), (4, 10))
+        self.assertEqual(data["decisions"][-1], "- 2026-11-14 · coordinator: call 14.")
 
     def test_the_queue_comes_in_queue_shows_order_under_a_priority(self):
         self.run_project("queue", "add", "call", "approve the urgent export PR")
@@ -811,12 +880,13 @@ class Status(unittest.TestCase):
         self.write(**{"| other#5 |": "| #12 |"})
         units = self.units(self.status())
         self.assertEqual(units["remote"]["prs"], units["build"]["prs"])
-        self.assertEqual(sorted((call["command"], call["key"]) for call in self.calls("gh")),
-                         [("checks", "acme/app#12"), ("view", "acme/app#12")])  # the done row's #13 isn't read
+        self.assertEqual(sorted((call["key"], call["command"]) for call in self.calls("gh")),
+                         [("acme/app#12", "checks"), ("acme/app#12", "view"),
+                          ("acme/app#13", "view")])  # the done row's #13: its view only
 
-    def test_a_thread_on_another_machine_or_in_a_final_row_is_never_read(self):
+    def test_a_thread_on_another_machine_is_never_read(self):
         self.status()
-        self.assertEqual([call[2] for call in self.calls("t3")], ["w1"])
+        self.assertEqual(sorted(call[2] for call in self.calls("t3")), ["w1", "w2"])
 
     def test_a_failed_pr_or_checks_read_is_marked_unread(self):
         self.checks["acme/app#12"] = [1, "HTTP 502"]
@@ -826,25 +896,106 @@ class Status(unittest.TestCase):
         self.assertEqual(units["remote"]["prs"], [{"ref": "acme/other#5", "name": "acme/other#5",
                                                    "url": "https://github.com/acme/other/pull/5", "read": False}])
 
-    def test_a_pr_whose_repo_is_unknown_is_unresolved_with_no_gh_call(self):
+    def test_t3s_link_replaces_a_same_number_ref_whose_owner_was_guessed(self):
+        self.write(**{"`export` · #12": "`export` · other2#12"})  # read as acme/other2#12, a guess
+        self.assertEqual([pr["ref"] for pr in self.units(self.status())["build"]["prs"]], ["acme/app#12"])
+
+    def test_a_thread_link_replaces_a_bare_origin_guess_but_keeps_an_explicit_origin(self):
+        self.threads["w1"]["pullRequests"] = [{"repository": "acme/foreign", "number": 12}]
+        for cell, expected in [("#12", ["acme/foreign#12"]),
+                               ("acme/app#12", ["acme/app#12", "acme/foreign#12"])]:
+            with self.subTest(cell=cell):
+                self.write(**{"| other#5 |": "| — |", "`export` · #12": cell})
+                self.assertEqual([pr["ref"] for pr in self.units(self.status())["build"]["prs"]], expected)
+                if cell == "#12":
+                    self.assertNotIn("acme/app#12", {call["key"] for call in self.calls("gh")})
+
+    def test_explicit_dot_repository_url_survives_a_same_number_thread_link(self):
+        self.write(**{"`export` · #12": "https://github.com/acme/.github/pull/12"})
+        refs = [pr["ref"] for pr in self.units(self.status())["build"]["prs"]]
+        self.assertEqual(refs, ["acme/.github#12", "acme/app#12"])
+
+    def test_foreign_thread_link_leaves_other_workers_bare_numbers_unresolved(self):
+        self.threads["w1"]["pullRequests"] = [{"repository": "other/repo", "number": 12}]
+        self.write(**{"| other#5 |": "| #7 |"})
+        self.assertEqual(self.units(self.status())["remote"]["prs"], [{"ref": "?#7", "name": "#7", "url": None}])
+        self.assertNotIn("acme/app#7", {call["key"] for call in self.calls("gh")})
+
+    def test_thread_repository_names_apply_to_short_refs_across_workers(self):
+        self.threads["w1"]["pullRequests"] = [{"repository": "other/app", "number": 12}]
+        self.write(**{"`export` · #12": "app#12", "| other#5 |": "| app#5 · app #6 |"})
+        units = self.units(self.status())
+        self.assertEqual([pr["ref"] for pr in units["build"]["prs"]], ["other/app#12"])
+        self.assertEqual([pr["ref"] for pr in units["remote"]["prs"]], ["?/app#5", "?/app#6"])
+        self.assertNotIn("acme/app#12", {call["key"] for call in self.calls("gh")})
+
+    def test_a_known_link_also_clears_an_ambiguous_ref_from_the_same_row(self):
+        self.write(**{"`export` · #12": "other2#12 · acme/app#12"})
+        refs = [pr["ref"] for pr in self.units(self.status())["build"]["prs"]]
+        self.assertEqual(refs, ["acme/app#12"])
+        self.assertNotIn("acme/other2#12", {call["key"] for call in self.calls("gh")})
+
+    def test_two_prs_t3_links_with_one_number_both_stay(self):
+        self.threads["w1"]["pullRequests"] = [{"repository": "acme/x", "number": 12}, {"repository": "acme/y", "number": 12}]
+        self.prs.update({ref: {"title": "Twin", "state": "OPEN", "isDraft": False} for ref in ("acme/x#12", "acme/y#12")})
+        self.assertEqual([pr["ref"] for pr in self.units(self.status())["build"]["prs"]], ["acme/x#12", "acme/y#12"])
+
+    def test_a_pr_whose_repo_is_unknown_is_unresolved_with_no_gh_call_unless_t3_links_it(self):
         subprocess.run(["git", "-C", str(self.checkout), "remote", "remove", "origin"], check=True)
         self.write(**{"| other#5 |": "| acme/other#5 |"})
-        units = self.units(self.status())
-        self.assertEqual(units["build"]["prs"], [{"ref": "?#12", "name": "#12", "url": None}])
-        self.assertEqual({call["key"] for call in self.calls("gh")}, {"acme/other#5"})
+        self.assertEqual(self.units(self.status("--no-live"))["build"]["prs"], [{"ref": "?#12", "name": "#12", "url": None}])
+        self.assertEqual([pr["ref"] for pr in self.units(self.status())["build"]["prs"]], ["acme/app#12"])  # T3's link
+        self.assertNotIn("?#12", {call["key"] for call in self.calls("gh")})
+
+    def test_a_repo_named_ref_resolves_by_its_name_and_a_bare_ref_in_a_many_repo_project_is_unknown(self):
+        self.write(**{"| other#5 |": "| acme/other#5 · other #6 · #7 |"})
+        refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
+        self.assertEqual(refs, ["?#7", "acme/other#5", "acme/other#6"])  # #7 could be acme/app or acme/other
+        self.write(**{"| other#5 |": "| app #5 · #6 |"})  # a project that names only its checkout's repo
+        refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
+        self.assertEqual(refs, ["acme/app#5", "acme/app#6"])
+        for cell, named, expected in [
+                ("| other #6 · #7 |", "https://github.com/acme/other, a link", ["?#7", "acme/other#6"]),
+                ("| other #6 · #7 |", "https://github.com/acme/other.", ["?#7", "acme/other#6"]),
+                ("| app #3 · #4 · other/app#2 |", "CSV first.", ["?#4", "?/app#3", "other/app#2"]),  # two repos named app
+                ("| skills#5 |", "other-org/skills#1", ["?/skills#5"]),  # named only under another owner
+                ("| skills#5 · #6 |", "other-org/skills#1", ["?#6", "?/skills#5"]),  # still many-repo
+                ("| #6 |", "upstream lovell/sharp#4644", ["acme/app#6"]),  # a repo named outside the PR cells
+                ("| other#6 · skills#9 |", "CSV first.", ["acme/other#6", "acme/skills#9"]),
+                ("| other#6 · #7 |", "CSV first.", ["?#7", "acme/other#6"]),  # a repo#N cell makes it many-repo
+                ("| #4 · https://github.com/ACME/app/pull/4 |", "CSV first.", ["acme/app#4"]),  # one PR, any case
+                ("| app #3 · #4 |", "https://github.com/Acme/App", ["acme/app#3", "acme/app#4"]),  # one repo
+                ("| app #12–#14 |", "CSV first.", ["acme/app#12", "acme/app#13", "acme/app#14"])]:
+            self.write(**{"| other#5 |": cell, "CSV first.": named})
+            refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
+            self.assertEqual(refs, expected, (cell, named))
+
+    def test_every_pr_in_a_named_range_keeps_its_repo(self):
+        for cell, named, expected in [
+            ("other#20–#22", "https://github.com/acme/other", ["acme/other#20", "acme/other#21", "acme/other#22"]),
+            ("other#20–#22", "https://github.com/elsewhere/other", ["?/other#20", "?/other#21", "?/other#22"]),
+            ("r/s#20–22", "CSV first.", ["r/s#20", "r/s#21", "r/s#22"]),
+            ("other#20–#22", "CSV first.", ["acme/other#20", "acme/other#21", "acme/other#22"]),
+            ("[other#6](https://github.com/acme/app/pull/7)", "https://github.com/elsewhere/other", ["acme/app#7"]),
+        ]:
+            with self.subTest(cell=cell, named=named):
+                self.write(**{"| other#5 |": f"| {cell} |", "CSV first.": named})
+                self.assertEqual([pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]], expected)
 
     def test_a_checkout_path_with_parentheses_keeps_them_and_a_note_after_it_is_dropped(self):
         demo = self.root / "app (demo)"
-        self.git_repo(demo, "other/real")
+        subprocess.run(["git", "init", "-q", str(demo)], check=True)
+        subprocess.run(["git", "-C", str(demo), "remote", "add", "origin", "git@github.com:other/real.git"], check=True)
         self.write(**{f"Checkout: {self.checkout} (on `main`)": f"Checkout: {demo}"})
-        self.assertEqual(self.units(self.status("--no-live"))["build"]["prs"][0]["ref"], "other/real#12")
-        self.write()  # the fixture's `<checkout> (on `main`)`: the note goes
-        self.assertEqual(self.units(self.status("--no-live"))["build"]["prs"][0]["ref"], "acme/app#12")
+        self.assertEqual(self.units(self.status("--no-live"))["remote"]["prs"][0]["ref"], "other/other#5")
+        self.write()  # the fixture's `<checkout> (on `main`)`: the note goes, the sibling app's origin stays
+        self.assertEqual(self.units(self.status("--no-live"))["remote"]["prs"][0]["ref"], "acme/other#5")
 
     def test_a_markdown_link_to_a_pr_names_only_its_urls_pr(self):
         self.write(**{"| other#5 |": "| [#5, Their change](https://github.com/acme/other/pull/5) |"})
         self.status()
-        self.assertEqual({call["key"] for call in self.calls("gh")}, {"acme/app#12", "acme/other#5"})
+        self.assertNotIn("acme/app#5", {call["key"] for call in self.calls("gh")})
+        self.assertIn("acme/other#5", {call["key"] for call in self.calls("gh")})
 
     def test_a_link_label_with_brackets_or_code_still_names_only_its_urls_pr(self):
         for label in (r"#7, Fix \[CI\] failure", "#7, Fix [CI] failure"):
@@ -881,60 +1032,27 @@ class Status(unittest.TestCase):
         self.assertEqual(self.units(data)["build"], {
             "worker": "build", "thread": "t3-thread://v2/env/w1", "state": "running", "issue":
             "[DEV-1](https://linear.app/a/issue/DEV-1)", "waits_on": None,
-            "prs": [{"ref": "acme/app#12", "name": "#12", "url": "https://github.com/acme/app/pull/12"}]})
+            "prs": [{"ref": "?#12", "name": "#12", "url": None}]})  # a bare #N beside other#5: T3's link places it live
 
     def test_a_project_with_no_workers_decisions_or_phases_reads_empty(self):
         self.write("# ◆ bare\n\nCoordinator: <t3-thread://v2/env/lead> · Checkout: {checkout}\n\n## Goal\n\nShip.\n")
         self.assertEqual(self.status(), {"project": "bare", "goal": "Ship.", "queue": None, "queue_unread": None,
                                          "groups": [], "unread_rows": [], "decisions": [], "phases": []})
 
-    def test_html_reads_live_state_once_and_adds_the_pages_path(self):
-        alone = self.status()
-        t3_alone, gh_alone = len(self.calls("t3")), len(self.calls("gh"))
-        self.assertEqual((t3_alone, gh_alone), (1, 4))  # w1's thread; view and checks for the 2 PRs on rows not done
-        for tool in ("t3", "gh"):
-            (self.fake / f"{tool}-calls.jsonl").unlink()
-        data = self.status("--html")
-        self.assertEqual((len(self.calls("t3")), len(self.calls("gh"))), (t3_alone, gh_alone))
-        path = pathlib.Path(data.pop("html_path"))
-        self.assertEqual(data, alone)
-        self.assertEqual(path, self.tmp / f"coordinator-status-{os.getuid()}" / "export.html")
-        block = path.read_text().split('<script type="application/json" id="status-data">')[1].split("</script>")[0]
-        self.assertEqual(json.loads(base64.b64decode(json.loads(block)).decode()), data)
-        self.assertNotIn("html_path", self.status())
-        self.assertEqual(sorted(entry.name for entry in self.dir.iterdir()), ["project.md"])
-
-    def test_the_page_goes_to_a_private_folder_and_never_through_a_planted_link(self):
-        project_md = self.dir / "project.md"
-        folder = self.tmp / f"coordinator-status-{os.getuid()}"
-        folder.mkdir(mode=0o700)
-        (folder / "export.html").symlink_to(project_md)
-        before = project_md.read_text()
-        with unittest.mock.patch.object(p.tempfile, "gettempdir", return_value=str(self.tmp)):
-            page = p._write_page("export", "<p>page</p>")
-            self.assertEqual((page, page.is_symlink(), page.read_text()), (folder / "export.html", False, "<p>page</p>"))
-            self.assertEqual((project_md.read_text(), page.stat().st_mode & 0o777), (before, 0o600))
-            folder.chmod(0o755)
-            with self.assertRaisesRegex(p.ProjectError, "only this user can open"):
-                p._write_page("export", "<p>page</p>")
-
-    def test_html_bakes_the_data_into_one_block_that_round_trips_and_no_text_escapes_it(self):
-        hostile = "</script><script>alert(1)</script> <!-- <script> x"
+    def test_html_bakes_the_data_into_one_element_that_round_trips_and_no_text_escapes_it(self):
+        hostile = "</div></script><script>alert(1)</script> <!-- <script> x \\u003c/div> \\ \x01"
         self.write(**{"the user's go": hostile, "CSV first.": "<img src=x onerror=alert(1)>"})
         self.prs["acme/app#12"]["title"] = "</script><b>x</b>"
         data = self.status()
-        path = pathlib.Path(self.status("--html")["html_path"])
-        self.assertTrue(path.is_absolute())
-        page = path.read_text()
+        page = self.run_project("status", "--html")
         pasted = re.sub(r"\\u([0-9a-fA-F]{4})", lambda match: chr(int(match.group(1), 16)), page)  # html_render's `html`
-        for text in (page, pasted):
-            opener = '<script type="application/json" id="status-data">'
-            self.assertEqual(text.count(opener), 1)
-            block = text.split(opener)[1].split("</script>")[0]
-            self.assertEqual(json.loads(base64.b64decode(json.loads(block)).decode()), data)
-            self.assertNotRegex(text, r"(?i)alert\(1\)|<b>|<img|<(script|link)[^>]+src=|https?://|innerHTML")
-        self.assertIn("function draw(data)", page)
-
+        self.assertEqual(pasted, page)  # no \uXXXX left for the copy to turn back
+        self.assertEqual(self.page_data(page), self.lean(data))
+        before, rest = page.split('<div id="status-data" hidden>')
+        text, after = rest.split("</div>", 1)
+        self.assertNotRegex(text, r"[<>\\]")  # the data can't open or close a tag, nor hold an escape
+        self.assertNotRegex(before + after, r"(?i)alert\(1\)|<b>|<img|<(script|link)[^>]+src=|innerHTML")
+        self.assertIn("function draw(data, root", page)
 
 if __name__ == "__main__":
     unittest.main()

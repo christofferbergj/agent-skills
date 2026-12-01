@@ -8,9 +8,9 @@
 - Additional supporting sources: `pstack/agents/poteto-agent.md`, `pstack/.cursor-plugin/plugin.json`, `pstack/README.md`, and `pstack/docs/` at the same imported revision. The wrapper and guides inform routing and installation; no Cursor agent registration is required.
 - Tracking policy: upstream `main`, scoped to `pstack/`.
 - Imported from commit: `e5136d82418d2db3165ea1050d17577cd618cc05`.
-- Reviewed through commit: `4d5593ed7f5d978ab643800443aad3d8c131d289`.
-- Fidelity checked through: `4d5593ed7f5d978ab643800443aad3d8c131d289`.
-- Last upstream review: 2026-11-30.
+- Reviewed through commit: `43fc4fd50d73f4f32cca95cf8563a4c7b24b80c9`.
+- Fidelity checked through: `43fc4fd50d73f4f32cca95cf8563a4c7b24b80c9`.
+- Last upstream review: 2026-12-01.
 - License: [MIT, copyright 2026 Lauren Tan](LICENSE). Retain this notice with derived material.
 
 ## Local adaptations to preserve
@@ -72,3 +72,4 @@ Local maintenance on 2026-11-16, by the owner's choice: trivial mechanical edits
 
 Local maintenance on 2026-11-26, by the owner's choice: the council consult that Local adaptations records. No upstream revision was reviewed, so the reviewed-through position is unchanged.
 | 2026-11-30 | `4d5593ed7f5d978ab643800443aad3d8c131d289` | Pstack 0.15.48 to 0.15.49 (`4d5593e`, #1366), which adds Lean 4 proof compilation to /statechart; `pstack/skills/poteto-mode/` and `pstack/agents/` are unchanged. Shared inputs: the version bumps in both `plugin.json` files need no local change; the widened `pstack/README.md` row is adapted as the `statechart` listings in the root and engineering READMEs; the `docs/guide/06-verify-and-ship.md` sentence on Lean 4 proofs has no local counterpart, since the guide is read for routing and the /statechart and /pstack-help changes carry it. `sharedReviewedThrough` advances to `4d5593e`. Fidelity passes in both directions. |
+| 2026-12-01 | `43fc4fd50d73f4f32cca95cf8563a4c7b24b80c9` | Pstack 0.15.50 (#1389) changes only the version in the two plugin manifests among the shared inputs. The local distribution uses Skills CLI, so neither version is copied. The tracked mode, wrapper, guides, and suite inventory are unchanged; their rules and recorded adaptations still apply. The Statechart prose change is recorded by /statechart. |

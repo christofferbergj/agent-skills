@@ -14,7 +14,7 @@ Update the vocabulary artifact when a project term is resolved. Update an existi
 
 Architecture workflows invoke /codebase-design for design vocabulary and this skill for domain meaning. A type sketch, prototype, spec, or Pstack rationale points to the accepted model and qualifying ADRs rather than becoming a second copy of them. Proposals remain labeled as proposals until selected. Existing approved decisions and scope still govern implementation.
 
-Only record ADRs that meet this skill's tradeoff, surprise, and reversal-cost criteria. Record an already-authorized qualifying decision without another save dialog; ask when the decision itself is unresolved. Preserve superseded decisions with a continuity pointer.
+Only record ADRs that meet this skill's tradeoff, surprise, and reversal-cost criteria. Record an already-authorized qualifying decision without another save dialog; ask when the decision itself is unresolved. When a decision changes, follow [the ADR lifecycle](../ADR-FORMAT.md#when-a-decision-changes).
 
 ## Share work without sharing writes
 
