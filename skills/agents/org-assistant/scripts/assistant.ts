@@ -34,7 +34,7 @@ import { COMMANDS, type Command, EMPTY_LEDGER, LedgerError, ledgerParser } from 
 import { ShapeError } from "./parse.ts";
 import { pendingParser } from "./pending.ts";
 import type { Mode } from "./policy.ts";
-import { loadProfile, matchOrgs, orgs } from "./profile.ts";
+import { loadProfile, matchOrgs, orgs, scopeKey } from "./profile.ts";
 import { scanOrg } from "./scan.ts";
 import { status } from "./status.ts";
 import { FileError, readJson, stateDir, withLock, writeJson } from "./store.ts";
@@ -99,11 +99,24 @@ function ledger(org: string, words: string[], options: Record<string, unknown>, 
     const wants = command.args.map((arg) => `<${arg}>`).join(" ") || "no arguments";
     throw new UsageError(`ledger ${name} takes ${wants}`);
   }
-  const zone = loadProfile(org).timezone;
+  const profile = loadProfile(org);
+  const zone = profile.timezone;
+  const key = scopeKey(profile.sources);
   const folder = stateDir(org);
   const file = join(folder, "ledger.json");
   const execute = () => {
-    const book = readJson(file, ledgerParser) ?? EMPTY_LEDGER;
+    const stored = readJson(file, ledgerParser) ?? EMPTY_LEDGER;
+    // Keep call numbers monotonic so a late answer cannot settle a new scope's offer.
+    const book =
+      stored.call_scope === key
+        ? stored
+        : {
+            ...stored,
+            call_scope: key,
+            call: null,
+            queue: [],
+            cleared: null,
+          };
     let outcome: ReturnType<Command["execute"]>;
     try {
       outcome = command.execute(book, args, options, { now, zone });
@@ -149,7 +162,9 @@ function batch(org: string, id: string | null, now: Date): string {
   const folder = stateDir(org);
   const pending = readJson(join(folder, "pending.json"), pendingParser);
   const book = readJson(join(folder, "ledger.json"), ledgerParser) ?? EMPTY_LEDGER;
-  const frozen = [pending?.sent, pending?.inline].flatMap((entry) => entry ?? []);
+  const frozen = (
+    pending?.scope_key === scopeKey(sources) ? [pending?.sent, pending?.inline] : []
+  ).flatMap((entry) => entry ?? []);
   const chosen = id === null ? frozen[0] : frozen.find((entry) => entry.id === id);
   if (chosen === undefined) {
     if (id === null) return "No batch waits to be posted.";

@@ -1,10 +1,4 @@
-/**
- * One adapter per kind of source. Each reads its source, compares what it finds with its section of
- * the last snapshot, and returns its new section and its changes. A new kind, such as
- * `azure-boards`, is a module here with the same shape, a case in `scanSource`, and its kinds in
- * KINDS; until it exists, a profile that names it fails that source on every scan, so the gap
- * shows in the health line instead of passing silently.
- */
+import { boards } from "./azure-boards.ts";
 import { SourceError, read } from "../calls.ts";
 import type { Change, ChangeFields, ChangeKind, ChangeOf } from "../changes.ts";
 import type { Ledger } from "../ledger.ts";
@@ -66,10 +60,6 @@ export type Adapter<Src, S> = {
   scan(source: Src, window: Window<S>, ctx: Context): Result<S>;
 };
 
-const PLANNED: Record<string, string> = {
-  "azure-boards": "the Azure Boards adapter is not built yet; see references/scan.md",
-};
-
 /** Where a source's scan starts: its last section, `prev`, or `fresh` when it has none yet. */
 export type Start = { prev: unknown; fresh: Fresh; ctx: Context };
 
@@ -98,6 +88,8 @@ export function scanWith<Src, S>(
 /** Scans one source from where `start` says. */
 export function scanSource(source: Source, start: Start): Result<unknown> {
   switch (source.kind) {
+    case "azure-boards":
+      return scanWith({ ...start, adapter: boards, source });
     case "linear":
       return scanWith({ ...start, adapter: linear, source });
     case "slack":
@@ -107,7 +99,7 @@ export function scanSource(source: Source, start: Start): Result<unknown> {
     case "t3":
       return scanWith({ ...start, adapter: t3, source });
     case "unbuilt":
-      throw new SourceError(PLANNED[source.wanted] ?? `no adapter for kind ${source.wanted}`);
+      throw new SourceError(source.problem ?? `no adapter for kind ${source.wanted}`);
     default: {
       const unhandled: never = source;
       return unhandled;

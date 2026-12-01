@@ -93,6 +93,8 @@ const mine = object({ channel: string, ts: slackTs, thread: nullable(string) });
 type Mine = Infer<typeof mine>;
 
 const section = object({
+  baseline_ms: optional(whole),
+  baseline_from: optional(whole), // older snapshots stored whole seconds
   cursors: object({
     dm: optional(cursor),
     mention: optional(cursor),
@@ -276,13 +278,31 @@ const engaged = (item: Waiting, own: readonly Mine[]) =>
       Number(item.ts) - Number(earlier.ts) <= ENGAGED / 1000,
   );
 
+function scopedBaselineMs(window: Window<Section>, now: Date): number {
+  if (window.kind === "baseline") return now.getTime();
+  if (window.kind === "since") return window.since.getTime();
+  const prev = window.prev;
+  if (prev.baseline_ms !== undefined) return prev.baseline_ms;
+  // A scoped source never searches DMs, so that cursor still records its first scan.
+  // An older snapshot lacks the fraction. Resume at the first unambiguous second.
+  const second = prev.baseline_from ?? prev.cursors.dm?.from;
+  return second === undefined ? now.getTime() : (second + 1) * 1000;
+}
+
 function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
   const ask = asker(new Executor(source, [TOOL]), ctx.allowance);
+  const channel = source.scope?.channel;
   const me = source.me;
   const now = ctx.now.getTime() / 1000;
   const prev = window.kind === "resume" ? window.prev : null;
+  const baselineMs = channel ? scopedBaselineMs(window, ctx.now) : undefined;
+  const floor = (baselineMs ?? 0) / 1000;
+  const inWindow = (item: MessageId) => Number(item.ts) >= floor;
   const begin = {
-    from: Math.floor((window.kind === "since" ? window.since.getTime() / 1000 : now) - OVERLAP),
+    from: Math.floor(
+      (window.kind === "since" ? window.since.getTime() / 1000 : now) -
+        (channel && window.kind === "baseline" ? 0 : OVERLAP),
+    ),
     seen: [],
   };
   const cursors: Record<Search, Cursor> = {
@@ -294,9 +314,17 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
   const wait = ctx.schedule.slack_wait_minutes * 60;
   const engagedWait = ctx.schedule.slack_engaged_wait_minutes * 60;
   const recent = (item: MessageId) => now - Number(item.ts) < FORGET / 1000;
-  const list = (prev?.waiting ?? []).filter(recent);
+  const list = (prev?.waiting ?? []).filter((item) => inWindow(item) && recent(item));
   if (window.kind === "baseline") {
-    return { section: { cursors, waiting: list, mine: [] }, changes: [] };
+    return {
+      section: {
+        baseline_ms: baselineMs,
+        cursors,
+        waiting: list,
+        mine: [],
+      },
+      changes: [],
+    };
   }
 
   const known = new Set(list.map(refOf));
@@ -320,9 +348,15 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
 
   const filters: Record<Search, Record<string, unknown>> = {
     dm: { filters: "to:me", channel_types: "im,mpim" },
-    mention: { keywords: [`<@${me}>`] },
-    channels: { filters: source.channels.map((entry) => `in:<#${entry.id}>`).join(" ") },
-    replies: { filters: `from:<@${me}>` },
+    mention: { ...(channel ? { filters: `in:<#${channel}>` } : {}), keywords: [`<@${me}>`] },
+    channels: {
+      filters: channel
+        ? `in:<#${channel}>`
+        : source.channels.map((entry) => `in:<#${entry.id}>`).join(" "),
+    },
+    replies: {
+      filters: [channel && `in:<#${channel}>`, `from:<@${me}>`].filter(Boolean).join(" "),
+    },
   };
   // Each search goes on oldest first from where it stopped; once the budget runs out, the rest wait.
   const found: Record<Search, Message[]> = { dm: [], mention: [], channels: [], replies: [] };
@@ -330,23 +364,38 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
   let repliesRead = false;
   let stuck: number | null = null;
   for (const name of SEARCHES) {
-    if (spent || (name === "channels" && source.channels.length === 0)) continue;
-    const start = cursors[name];
-    const got = search(ask, filters[name], start);
-    found[name] = got.found;
+    if (
+      spent ||
+      (channel && name === "dm") ||
+      (name === "channels" && !channel && source.channels.length === 0)
+    )
+      continue;
+    const cursor = cursors[name];
+    const start = { from: Math.max(cursor.from, Math.floor(floor)), seen: cursor.seen };
+    const input = channel
+      ? { ...filters[name], channel_types: "public_channel,private_channel" }
+      : filters[name];
+    const got = search(ask, input, start);
+    if (channel && got.found.some((m) => m.channel !== channel || m.dm))
+      throw new SourceError("search returned a message outside its channel scope");
+    found[name] = got.found.filter(inWindow);
     spent = !got.ended;
     if (name === "replies") repliesRead = got.ended;
     // The next scan reaches back OVERLAP once this one read to its end, else goes on from the
     // second of the latest message it read, skipping the messages from there on it read.
     const latest = got.latest === null ? start.from : Math.floor(got.latest);
-    const from = got.ended ? Math.floor(now - OVERLAP) : Math.max(start.from, latest);
-    const seen = [...start.seen, ...got.found.map(({ channel, ts }) => ({ channel, ts }))];
+    const overlap = Math.max(Math.floor(floor), Math.floor(now - OVERLAP));
+    const from = got.ended ? overlap : Math.max(start.from, latest);
+    const seen = [
+      ...start.seen.filter(inWindow),
+      ...found[name].map(({ channel, ts }) => ({ channel, ts })),
+    ];
     cursors[name] = { from, seen: seen.filter(({ ts }) => Number(ts) >= from) };
     // A search the budget cut off with all it read in the second it started at starts there again.
     if (spent && got.latest !== null && Math.floor(got.latest) === start.from) {
       stuck = got.latest;
     }
-    if (name === "dm" || name === "mention") got.found.forEach(awaits);
+    if (name === "dm" || name === "mention") found[name].forEach(awaits);
   }
 
   // A reply takes its message off the list whenever it is read. The rest are known unanswered only
@@ -355,7 +404,7 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
   const keepFrom = now - (ENGAGED / 1000 + Math.max(wait, engagedWait));
   const kept = new Map<string, Mine>();
   for (const own of [...(prev?.mine ?? []), ...found.replies]) {
-    if (Number(own.ts) >= keepFrom) {
+    if (inWindow(own) && Number(own.ts) >= keepFrom) {
       kept.set(refOf(own), { channel: own.channel, ts: own.ts, thread: own.thread });
     }
   }
@@ -381,6 +430,7 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
     );
   }
   const names = new Map(source.channels.map((entry) => [entry.id, entry.name ?? entry.id]));
+  if (channel && !names.has(channel)) names.set(channel, channel);
   for (const message of found.channels) {
     const name = names.get(message.channel);
     if (name === undefined || message.from === me) continue;
@@ -395,8 +445,13 @@ function scan(source: SlackSource, window: Window<Section>, ctx: Context) {
     );
   }
   return {
-    section: { cursors, waiting, mine: own },
+    section: { baseline_ms: baselineMs, cursors, waiting, mine: own },
     changes,
+    // Stored activity times have whole-second resolution. New reads were filtered at full
+    // precision above; migrated snapshots start at the next whole second.
+    ...(channel
+      ? { still: (item: Change) => Date.parse(item.at) >= Math.floor(floor) * 1000 }
+      : {}),
     ...(stuck !== null
       ? {
           note: `watermark stuck at ${localIso(local(new Date(Math.floor(stuck) * 1000), ctx.zone))}: one second holds more messages than a scan reads`,

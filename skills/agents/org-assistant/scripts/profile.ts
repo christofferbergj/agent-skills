@@ -3,6 +3,7 @@
  * it loads, so a broken profile fails only its own organisation and nothing past this file
  * re-checks it. `references/state.md` shows a whole profile.
  */
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -78,6 +79,23 @@ const workspace = optional(
   ),
 );
 
+const linearId = refine(
+  string,
+  (v): v is string => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v),
+  "expected a lowercase Linear UUID",
+);
+// Linear team UUID filters include descendants even with includeSubTeams disabled.
+const teamKey = refine(
+  string,
+  (v): v is string => /^[A-Z][A-Z0-9]*$/.test(v),
+  "expected an uppercase Linear team key",
+);
+const linearScope = object({ team: optional(teamKey), project: optional(linearId) }, strict);
+const channelId = refine(
+  string,
+  (v): v is string => /^C[A-Z0-9]+$/.test(v),
+  "expected a Slack channel ID starting with C",
+);
 const linear = object(
   {
     name,
@@ -88,10 +106,47 @@ const linear = object(
     /** A ticket's link is `https://linear.app/<workspace>/issue/<id>`. */
     workspace,
     teams: names,
+    scope: optional(
+      refine(
+        linearScope,
+        (v): v is Infer<typeof linearScope> => !!(v.team || v.project),
+        "expected a team key or project UUID",
+      ),
+    ),
     tools: names,
   },
   strict,
 );
+
+const segment = refine(
+  name,
+  (v): v is string => !/[\/\\\x00-\x1f]/.test(v) && v !== "." && v !== "..",
+  "expected a URL path segment",
+);
+const stateName = refine(
+  name,
+  (v): v is string => /^[\p{L}\p{N} _-]+$/u.test(v),
+  "expected a workflow state name",
+);
+const boards = object(
+  {
+    name,
+    kind: literal("azure-boards"),
+    repo: path,
+    account: name,
+    tools: names,
+    command: array(path),
+    organization: segment,
+    project: segment,
+    active_states: refine(
+      array(stateName),
+      (states): states is string[] => states.length > 0,
+      "expected at least one active state",
+    ),
+  },
+  strict,
+);
+export type BoardsSource = Infer<typeof boards>;
 
 const slack = object(
   {
@@ -101,6 +156,7 @@ const slack = object(
     account: string,
     /** The user's Slack id. */
     me: string,
+    scope: optional(object({ channel: channelId }, strict)),
     /** A message's link is `https://<workspace>.slack.com/archives/<channel>/p<ts without the dot>`. */
     workspace,
     tools: names,
@@ -159,11 +215,17 @@ export type SlackSource = Infer<typeof slack> & ViaExecutor;
 export type GithubSource = Infer<typeof github>;
 export type T3Source = Infer<typeof t3>;
 /** A kind with no adapter yet: it fails every scan, so the gap shows in the health line. */
-export type UnbuiltSource = { kind: "unbuilt"; name: string; wanted: string };
-export type Source = LinearSource | SlackSource | GithubSource | T3Source | UnbuiltSource;
+export type UnbuiltSource = { kind: "unbuilt"; name: string; wanted: string; problem?: string };
+export type Source =
+  | BoardsSource
+  | LinearSource
+  | SlackSource
+  | GithubSource
+  | T3Source
+  | UnbuiltSource;
 
 /** Each kind of source an adapter reads, by the parser for its profile entry. */
-const SOURCE_KINDS = { linear, slack, github, t3 };
+const SOURCE_KINDS = { "azure-boards": boards, linear, slack, github, t3 };
 /** A source as the profile writes it, before the Executor command is attached. */
 type ProfileSource = Infer<(typeof SOURCE_KINDS)[keyof typeof SOURCE_KINDS]> | UnbuiltSource;
 
@@ -173,11 +235,22 @@ function isSourceKind(kind: unknown): kind is keyof typeof SOURCE_KINDS {
 
 const source = (value: unknown, at: string): ProfileSource => {
   if (!isRecord(value)) throw new ShapeError(at, "expected an object");
-  if (isSourceKind(value.kind)) return SOURCE_KINDS[value.kind](value, at);
+  // Before Boards had an adapter, profiles could include it with arbitrary metadata.
+  // An incomplete entry still fails just that source, and explains how to configure it.
+  let problem: string | undefined;
+  if (isSourceKind(value.kind)) {
+    try {
+      return SOURCE_KINDS[value.kind](value, at);
+    } catch (error) {
+      if (value.kind !== "azure-boards" || !(error instanceof ShapeError)) throw error;
+      problem = `configure the Azure Boards source: ${error.message}; see references/state.md`;
+    }
+  }
   return {
     kind: "unbuilt",
     name: name(value.name, `${at}.name`),
     wanted: string(value.kind, `${at}.kind`),
+    ...(problem ? { problem } : {}),
   };
 };
 
@@ -261,6 +334,15 @@ export function loadProfile(org: string): Profile {
   const seen = new Set<string>();
   for (const entry of read.sources) {
     if (seen.has(entry.name)) throw new FileError(file, `two sources are named ${entry.name}`);
+    if (
+      entry.kind === "slack" &&
+      entry.scope &&
+      (!/^[UW][A-Z0-9]+$/.test(entry.me) ||
+        entry.channels.some((c) => c.id !== entry.scope?.channel))
+    )
+      throw new FileError(file, "scoped Slack requires a user ID and only its scoped channel");
+    if (entry.kind === "linear" && entry.scope && entry.teams.length)
+      throw new FileError(file, "use scope.team instead of teams on a scoped Linear source");
     seen.add(entry.name);
   }
   const { executor, sources, ...rest } = read;
@@ -277,4 +359,17 @@ export function loadProfile(org: string): Profile {
     thread: read.thread === "" ? null : read.thread,
     sources: [withCommand(head), ...tail.map(withCommand)],
   };
+}
+
+export function isScoped(source: Source): boolean {
+  return (
+    source.kind === "azure-boards" ||
+    ((source.kind === "slack" || source.kind === "linear") && !!source.scope)
+  );
+}
+
+/** Pending batches can mix sources, so a change of scoped profile invalidates the whole batch. */
+export function scopeKey(sources: readonly Source[]): string | undefined {
+  if (!sources.some(isScoped)) return undefined;
+  return createHash("sha256").update(JSON.stringify(sources)).digest("hex");
 }

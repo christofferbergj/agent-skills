@@ -18,6 +18,7 @@ export type MineIssue = {
   updatedAt: string;
   project: string | null;
   team: string;
+  projectId?: string;
 };
 export type IssueDetail = {
   id: string;
@@ -99,6 +100,7 @@ export type T3Thread = {
 };
 export type World = {
   _about?: string;
+  boards?: number[];
   linear: {
     notifications: Note[];
     /** The user's tickets, in the order `list_issues` pages them. */
@@ -169,19 +171,20 @@ function slackPage(messages: SlackMessage[], limit: number, offset: number) {
 function slack(args: Record<string, unknown>, state: World["slack"]) {
   const after = Number(args.after ?? 0);
   const me = state.me;
-  const messages = state.messages.filter((m) => Number(m.ts) >= after);
   const filters = String(args.filters ?? "");
+  const channels = [...filters.matchAll(/in:<#([A-Z0-9]+)>/g)].map((m) => m[1]);
+  const messages = state.messages.filter(
+    (m) => Number(m.ts) >= after && (!channels.length || channels.includes(m.channel)),
+  );
   const keywords = JSON.stringify(args.keywords ?? []);
   let picked: SlackMessage[] = [];
   if (filters === "to:me")
     picked = messages.filter((m) => m.channel.startsWith("D") && m.from !== me);
   else if (keywords === JSON.stringify([`<@${me}>`]))
     picked = messages.filter((m) => m.mentions?.includes(me));
-  else if (filters === `from:<@${me}>`) picked = messages.filter((m) => m.from === me);
-  else if (filters.startsWith("in:<#")) {
-    const channels = new Set(filters.split(" ").map((part) => part.slice(5, -1)));
-    picked = messages.filter((m) => channels.has(m.channel));
-  }
+  else if (filters.split(" ").includes(`from:<@${me}>`))
+    picked = messages.filter((m) => m.from === me);
+  else if (channels.length) picked = messages;
   const sign = args.sort_dir === "asc" ? 1 : -1;
   picked.sort((a, b) => sign * (Number(a.ts) - Number(b.ts)));
   return slackPage(picked, Number(args.limit ?? 20), Number(args.cursor ?? "0"));
@@ -214,8 +217,13 @@ function linear(path: string, args: Record<string, unknown>, state: World["linea
     const updated = (state.team[String(args.team)] ?? []).filter(
       (issue) => issue.updatedAt > String(args.updatedAt ?? ""),
     );
+    const mine = state.mine.filter(
+      (i) =>
+        (!args.team || i.id.startsWith(String(args.team) + "-")) &&
+        (!args.project || args.project === i.projectId),
+    );
     const { items, ...rest } =
-      args.assignee === "me" ? page(state.mine, args, state) : page(updated, args, state);
+      args.assignee === "me" ? page(mine, args, state) : page(updated, args, state);
     return { issues: items, ...rest };
   }
   if (path.endsWith("list_comments")) return [];
@@ -229,13 +237,27 @@ function linear(path: string, args: Record<string, unknown>, state: World["linea
 type Call = { path: string; input: { input: Record<string, unknown> } };
 
 /** `probe … call <body>`: answers each call in the body as Executor would. */
-function probe(args: string[]): void {
+function probe(args: string[], project = false): void {
   const body: { calls: Call[] } = JSON.parse(args[1] ?? "{}");
   const state = world();
   const values = body.calls.map(({ path, input: { input } }) => {
     log("probe", { path, input });
     const app = path.split(".")[1] ?? "";
     const failure = state.fail?.[app];
+    if (path === 'tools["azure-devops"].workItems.queryByWiql') {
+      if (!project || process.cwd() !== FAKE || args[0] !== "call")
+        throw new Error("wrong project route");
+      return {
+        path,
+        ok: true,
+        value: {
+          workItems: state.boards
+            ?.slice(0, Number(input.top))
+            .map((id) => ({ id, url: "private-url" })),
+          asOf: "now",
+        },
+      };
+    }
     if (failure === "auth") {
       return {
         path,
@@ -340,6 +362,7 @@ function t3(args: string[]): void {
 }
 
 const [tool, ...rest] = process.argv.slice(2);
-if (tool === "probe") probe(rest);
+if (tool === "probe" && rest[0] === "project") probe(rest.slice(1), true);
+else if (tool === "probe") probe(rest);
 else if (tool === "gh") gh(rest);
 else if (tool === "t3") t3(rest);

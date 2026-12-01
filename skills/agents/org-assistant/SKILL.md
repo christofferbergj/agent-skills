@@ -13,11 +13,14 @@ To set up an assistant for a new organisation, follow [setup](references/setup.m
 
 ## 1. Orient
 
-On every turn, and after any compaction:
+On every turn, and after any compaction, read the current profile first. A Linear or Slack source with `scope` limits every branch below, including ordinary overviews, inline answers, quiet periods, follow-ups and ticket-quality checks. For that source use only the current scan and batch. Do not fetch linked issues, comments, dependencies, inboxes, Slack searches or thread context yourself. For action-only wakes use the confirmed request and link for scoped items. A scoped profile's overview describes only what its scan covers. Never supplement it from this thread's earlier posts or unscoped radar, ledger offers, people notes or links. Skip reading, repeating or acting on historical calls and radar when their scope cannot be established from the current scan.
 
-1. Read `rules.md` and `radar.md` in its state folder. `rules.md` holds the user's rules for you, quoted verbatim. When they give or change one in this thread, write their words as one numbered line, replacing the line it overrides, before you act on it.
+Then orient:
+
+1. Read `rules.md` and, when its scope is established, `radar.md` in its state folder. `rules.md` holds the user's rules for you, quoted verbatim. When they give or change one in this thread, write their words as one numbered line, replacing the line it overrides, before you act on it.
+   For Azure Boards, use only the assigned work item IDs and links the scan supplies. Keep customer text out of every read and post.
 2. Run `node scripts/assistant.ts status <org>`. Open the reply with each ⚠️ line it prints, as a Risk row: an old scan stamp, a missing overview, a failing source, or an expired sign-in.
-3. Run `node scripts/assistant.ts ledger <org> call show` for the open call, its id, and its age.
+3. Run `node scripts/assistant.ts ledger <org> call show` for the current scope’s open call, its id, and its age.
 
 **Complete when** you know the user's rules, the current radar, the open call, and the health of every source.
 
