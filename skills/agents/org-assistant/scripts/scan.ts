@@ -218,7 +218,7 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
       now,
       zone: profile.timezone,
       schedule: profile.schedule,
-      actionOnly: !!profile.action_only,
+      privateDelivery: !!profile.notifications,
       ledger,
       thread: profile.thread,
       allowance,
@@ -277,7 +277,7 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
   }
   const backlog = [...pending.gathered, ...(pending.awaiting_scope ?? [])];
   const awaiting = backlog.filter((item) => unreadable.has(item.source));
-  if (profile.action_only && awaiting.length > 0) {
+  if (profile.notifications && awaiting.length > 0) {
     failed.push("could not confirm the scope of pending requests; retry next scan");
   }
   const remaining = backlog.filter(
@@ -354,8 +354,8 @@ function finish(scan: Scan, end: Ending, state: State): { send: SentBatch | null
       return { send: null, state: { ...state, pending: freezeInline(state.pending, { org, at }) } };
     case "giveUp": {
       // A legacy or exhausted batch can stop needing the user while it blocks later work.
-      if (profile.action_only && state.pending.sent) {
-        const checked = gate(profile, state.pending.sent, state, state.pending, scan.now);
+      if (profile.notifications && state.pending.sent) {
+        const checked = gate(scan, state.pending.sent, state, state.pending);
         state = checked.state;
         if (!state.pending.sent) return { send: null, state };
       }
@@ -413,10 +413,10 @@ function runScan(
   const driven = drive(scan, mode, start);
   const { end, found } = driven;
   const candidate = finish(scan, end, driven.state);
-  const { send, state, requests } =
-    profile.action_only && candidate.send
-      ? gate(profile, candidate.send, candidate.state, driven.state.pending, now)
-      : { ...candidate, requests: null };
+  const { send, state, notices } =
+    profile.notifications && candidate.send
+      ? gate(scan, candidate.send, candidate.state, driven.state.pending)
+      : { ...candidate, notices: null };
 
   let { pending } = state;
   const { snapshot } = state;
@@ -431,10 +431,10 @@ function runScan(
     dry_run: mode === "dry",
     wake: send?.kind ?? null,
     reason:
-      requests !== null && send === null
+      notices !== null && send === null
         ? state.failed.length > driven.state.failed.length
           ? "private action check deferred"
-          : "private check found no action"
+          : "private check found nothing to notify"
         : end.reason,
     batch: shown?.id ?? null,
     // The timer's report goes to the journal, so it counts the batch by kind; a dry run's and an
@@ -454,9 +454,9 @@ function runScan(
   const message =
     send === null
       ? null
-      : requests === null
+      : notices === null
         ? wakeMessage(org, send, snapshot, zone)
-        : `<org-assistant org="${org}" batch="${send.id}" mode="action-only" try="${send.tries.length + 1}">\n${requests.join("\n")}\nUse /org-assistant to post these requests and mark batch ${send.id} delivered.\n</org-assistant>\n`;
+        : `<org-assistant org="${org}" batch="${send.id}" mode="${profile.notifications?.mode === "actions_and_important" ? "attention" : "action-only"}" try="${send.tries.length + 1}">\n${notices.join("\n")}\nUse /org-assistant to report the confirmed items and mark batch ${send.id} delivered.\n</org-assistant>\n`;
   if (mode === "dry") {
     report.would_send = message;
     process.stdout.write(`${JSON.stringify(report, null, 1)}\n`);

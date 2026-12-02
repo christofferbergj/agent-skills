@@ -109,7 +109,7 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
       const prev = seen[id];
       let thread = summary;
       let requestFingerprint: string | undefined;
-      if (ctx.actionOnly && summary.status === "waiting" && watched(summary, ctx.now)) {
+      if (ctx.privateDelivery && summary.status === "waiting" && watched(summary, ctx.now)) {
         try {
           const detail = actionContext(id, ctx.now, 30_000);
           if (!detail) continue;
@@ -134,7 +134,7 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
       const moved = prev?.status !== thread.status || prev.run !== thread.latestRunId;
       const same = prev !== undefined && !moved && prev.items === thread.itemCount;
       const changedWait =
-        ctx.actionOnly &&
+        ctx.privateDelivery &&
         thread.status === "waiting" &&
         ((thread.pendingRequestCount ?? 0) > 0
           ? (thread.pendingRequestCount ?? 0) > (prev?.pendingRequests ?? 0) ||
@@ -143,7 +143,7 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
             prev?.pendingRequests !== thread.pendingRequestCount ||
             prev?.machineWait !== thread.blockedOnThreadWait);
       const record: Seen = {
-        ...(ctx.actionOnly
+        ...(ctx.privateDelivery
           ? {
               pendingRequests: thread.pendingRequestCount,
               machineWait: thread.blockedOnThreadWait,

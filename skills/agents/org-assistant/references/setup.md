@@ -9,7 +9,7 @@ Read when the user asks for an assistant for an organisation that has no profile
 3. **Dry-run the scan**: `node scripts/assistant.ts scan <org> --dry-run --since 24h`. Read its batch: each source should report ok, and the changes should match what the user would expect from the last day. Show the batch as ids, kinds, and counts.
 4. **Simulate the failures** the scan's tests cover, against a copy of the state folder (`ORG_ASSISTANT_STATE` set to a scratch folder): a missed scan, an expired sign-in, a failed wake, and a busy thread, and check that nothing is lost or sent twice.
 5. **With the user's go**, start the thread in the organisation's T3 project with the title `✦ <name> assistant`, on the organisation's own seat with Sonnet 5.5 at medium effort, and pin it. Put its id in the profile's `thread`, and write `rules.md` from the user's rules.
-6. **With the user's go**, run one real scan (`node scripts/assistant.ts scan <org>`), which records the baseline, then enable the timer as [scan](scan.md#timer) shows if it isn't running yet. Check the next weekday overview. With ordinary delivery it posts to the thread. With action-only delivery it posts only confirmed requests and records a quiet check privately.
+6. **With the user's go**, run one real scan (`node scripts/assistant.ts scan <org>`), which records the baseline, then enable the timer as [scan](scan.md#timer) shows if it isn't running yet. Check the next weekday overview. With ordinary delivery it posts to the thread. With private delivery it posts qualifying requests or important updates and records a quiet check privately.
 7. **Week one**: count the thread's runs each day (`runCount` from `t3 thread show <id> --json`) and set them beside T3's Limits for the seat, so the user can settle Sonnet or Opus.
 
 **Complete when** the thread is pinned, the profile names it, the timer runs, and `pending.json` records the first weekday overview’s local date in `meta.overview_on`. For that overview, verify delivery or private completion:
@@ -23,12 +23,13 @@ A profile owns its thread, pending deliveries, open calls and radar. For one age
 
 When moving a project between profiles, retire its old notification route before enabling the new one. Check the old profile for open calls and in-flight deliveries first. Keep its ledger with the thread that made those calls. Dry-run the destination profile and establish its baseline so current assignments do not all become new requests. Two active profiles covering the same work have independent delivery histories and can notify twice.
 
-## Activate action-only delivery for FysioScout
+## Activate private notifications for FysioScout
 
-After installing the updated skill, edit the existing `~/.config/org-assistant/fysioscout/profile.json`. Add this top-level field alongside `schedule` or `sources`:
+After installing the updated skill, edit the existing `~/.config/org-assistant/fysioscout/profile.json`. Set this top-level field alongside `schedule` or `sources`. If the profile already has `action_only`, replace that field and keep its executable and model:
 
 ```json
-"action_only": {
+"notifications": {
+  "mode": "actions_and_important",
   "codex": "~/.local/share/mise/installs/npm-openai-codex/latest/node_modules/.bin/codex",
   "model": "gpt-6.2-sol"
 }
@@ -36,4 +37,4 @@ After installing the updated skill, edit the existing `~/.config/org-assistant/f
 
 Append `tools.slack.mcp.slack_read_thread` and `tools.slack.mcp.slack_read_channel` to the Slack source’s `tools` and `tools.linear.list_comments` to the Linear source’s `tools`. Keep both on their existing Executor accounts. Use an authenticated Codex CLI supporting `exec --ephemeral --ignore-user-config`. The classifier launcher inherits the scan’s Node executable directory on its PATH. Set `codex` to the absolute executable path reported by `mise which codex` if installed elsewhere.
 
-Run `node scripts/assistant.ts scan fysioscout --dry-run` from the installed skill using the timer’s environment. It reads sources and can run private triage when delivery is due. Inspect `would_send`, `health` and `failed`. The timer reads the profile on its next scan. Keep the existing rules, cursors, and pending batches. Removing `action_only` restores ordinary delivery for future candidates.
+Run `node scripts/assistant.ts scan fysioscout --dry-run` from the installed skill using the timer’s environment. It reads sources and can run private triage when delivery is due. Inspect `would_send`, `health` and `failed`. The timer reads the profile on its next scan. Keep the existing rules, cursors, and pending batches. Choose `actions` for personal requests alone. Existing `action_only` profiles select that mode. Removing the private notification configuration restores ordinary delivery.

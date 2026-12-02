@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Org, linearTime, slackTs, utc } from "./helpers.ts";
 
-function activate(org: Org) {
+function activate(org: Org, important = false) {
   const cmd = join(org.fake, "judge");
   writeFileSync(
     cmd,
@@ -13,7 +13,7 @@ input=$(cat)
 case "$input" in
   *request-withdrawn*) echo QUIET ;;
   *private-approval*) echo APPROVE ;;
-  *private-build-error*) echo PROVIDE ;;
+  *private-impact*) echo DISRUPTION ;;
   *private-failure*) echo broken >&2; exit 1 ;;
   *private-underway*) echo QUIET ;;
   *) exit 2 ;;
@@ -22,7 +22,9 @@ esac
     { mode: 0o700 },
   );
   org.writeProfile((p) => {
-    p.action_only = { codex: cmd, model: "fixture" };
+    const classifier = { codex: cmd, model: "fixture" };
+    if (important) p.notifications = { mode: "actions_and_important", ...classifier };
+    else p.action_only = classifier;
     const linear = p.sources.find((s) => s.kind === "linear");
     (linear?.tools as string[]).push("tools.linear.list_comments");
     const slack = p.sources.find((s) => s.kind === "slack");
@@ -78,7 +80,7 @@ test("timer privately acknowledges the overview, ongoing verification, and draft
   pr.statusCheckRollup[0]!.name = "private-build-error: typecheck";
   org.save();
   org.scan("10:00");
-  assert.match(org.lastSent()!.message, /Resolve the failing check at example\/web#11/);
+  assert.equal(org.sent().length, 1);
 });
 
 test("a legacy retry rechecks Slack privately; an unavailable check costs no send try", (t) => {
@@ -216,4 +218,85 @@ esac
   assert.match(org.pending().gathered[0]!.ref, /DASK/);
   org.scan("10:15", { code: 1 });
   assert.match(org.lastSent()!.message, /Give or decline approval at slack:DASK/);
+});
+
+test("personal requests and material news can share a wake; owned red checks and routine updates stay quiet", (t) => {
+  const org = new Org(t);
+  activate(org, true);
+  org.scan("08:30");
+  const pr = org.world.github["example/web"]!.mine![0]!;
+  pr.isDraft = false;
+  pr.statusCheckRollup = [{ name: "pagination", status: "COMPLETED", conclusion: "FAILURE" }];
+  org.world.slack.messages.push({
+    from: "U1",
+    channel: "DROUTINE",
+    ts: slackTs("08:35"),
+    text: "private-underway: pagination fix is underway",
+  });
+  org.save();
+  org.scan("09:15");
+  assert.deepEqual(org.sent(), []);
+  assert.equal(org.pending().sent, null);
+  const thread = org.world.t3.threads.find((s) => s.threadId === "t-other")!;
+  Object.assign(thread, { status: "waiting", pendingRequestCount: 1 });
+  org.world.slack.messages.push({
+    from: "U2",
+    channel: "DNEWS",
+    ts: slackTs("09:16"),
+    text: "private-impact: booking is down for all customers; the team is mitigating it",
+  });
+  org.save();
+  org.scan("10:00");
+  const wake = org.lastSent()!.message;
+  assert.match(wake, /mode="attention"/);
+  assert.match(wake, /Answer the pending request at t3:t-other/);
+  assert.match(wake, /For awareness: Customer-facing service disruption at slack:DNEWS/);
+  assert.doesNotMatch(wake, /DROUTINE|example.web#11/);
+  assert.doesNotMatch(wake + org.stateText(), /private-impact|booking is down/);
+  org.deliver();
+  org.scan("10:15");
+  assert.equal(org.sent().length, 1);
+});
+
+test("an explicitly awaited release can notify without an action and a cleared wait cancels its retry", (t) => {
+  const org = new Org(t);
+  activate(org, true);
+  org.scan("08:30");
+  org.ledger(["waits", "example/web#11", "example/api"]);
+  org.world.github["example/api"]!.releases!.unshift({
+    tagName: "v2",
+    isDraft: false,
+    publishedAt: utc("09:05"),
+  });
+  org.save();
+  org.scan("09:15");
+  assert.match(
+    org.lastSent()!.message,
+    /For awareness: A release you were waiting for shipped at example\/api@v2/,
+  );
+  org.ledger(["waits", "example/web#11", "off"]);
+  org.scan("10:15");
+  assert.equal(org.sent().length, 1);
+  assert.equal(org.pending().sent, null);
+});
+
+test("switching policy retires a frozen CI wake and still delivers a later review request", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  const repo = org.world.github["example/web"]!;
+  repo.mine![0]!.statusCheckRollup = [
+    { name: "pagination", status: "COMPLETED", conclusion: "FAILURE" },
+  ];
+  org.save();
+  org.scan("09:15");
+  assert.deepEqual(org.batch(), ["pr.ci_failed example/web#11"]);
+  const prior = org.sent().length;
+  activate(org, true);
+  org.scan("10:15");
+  assert.equal(org.sent().length, prior);
+  assert.equal(org.pending().sent, null);
+  repo.requested = [{ number: 12, updatedAt: utc("10:16") }];
+  org.save();
+  org.scan("10:30");
+  assert.match(org.lastSent()!.message, /Review the pull request at example\/web#12/);
 });

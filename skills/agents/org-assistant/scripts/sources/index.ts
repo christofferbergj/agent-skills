@@ -32,7 +32,7 @@ export type Context = {
   now: Date;
   zone: string;
   schedule: Schedule;
-  actionOnly?: boolean;
+  privateDelivery?: boolean;
   ledger: Ledger;
   /** The assistant thread, which the T3 source leaves out. */
   thread: string | null;
