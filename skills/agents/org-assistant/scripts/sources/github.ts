@@ -33,6 +33,7 @@ const check = object({
 });
 const minePr = object({
   number,
+  isDraft: optional(boolean),
   reviewDecision: nullable(string),
   statusCheckRollup: nullable(array(check)),
   updatedAt: nullable(string),
@@ -53,7 +54,7 @@ const release = object({
 
 const ci = literal("failing", "pending", "passing");
 const repoState = object({
-  mine: optional(record(object({ ci, review: string }))),
+  mine: optional(record(object({ ci, review: string, draft: optional(boolean) }))),
   requested: optional(array(string)),
   /** Issue number → whether it is assigned to the user. */
   issues: optional(record(boolean)),
@@ -64,7 +65,7 @@ type RepoState = Infer<typeof repoState>;
 const section = object({ at: string, repos: record(repoState) });
 type Section = Infer<typeof section>;
 
-function ciOf(rollup: Infer<typeof check>[] | null): Infer<typeof ci> {
+export function ciOf(rollup: Infer<typeof check>[] | null): Infer<typeof ci> {
   const states = (rollup ?? []).map((entry) => ({
     conclusion: entry.conclusion ?? entry.state ?? "",
     status: entry.status ?? "",
@@ -115,7 +116,7 @@ function scan(source: GithubSource, window: Window<Section>, ctx: Context) {
     const old: RepoState = prev?.repos[repo] ?? {};
     const state: RepoState = {};
     if (entry.mine) {
-      const fields = "number,reviewDecision,statusCheckRollup,updatedAt";
+      const fields = "number,isDraft,reviewDecision,statusCheckRollup,updatedAt";
       const prs = gh(
         at,
         ["pr", "list", "--author", "@me", "--state", "open", "--limit", "100", "--json", fields],
@@ -128,6 +129,7 @@ function scan(source: GithubSource, window: Window<Section>, ctx: Context) {
         const seen = {
           ci: ciOf(pr.statusCheckRollup),
           review: pr.reviewDecision ?? "",
+          draft: pr.isDraft,
         };
         state.mine[String(pr.number)] = seen;
         const was = old.mine?.[String(pr.number)];
@@ -138,7 +140,11 @@ function scan(source: GithubSource, window: Window<Section>, ctx: Context) {
           (was === undefined && old.mine === undefined && !(since !== null && at >= since))
         )
           continue;
-        if (seen.ci === "failing" && was?.ci !== "failing") {
+        if (
+          seen.ci === "failing" &&
+          (was?.ci !== "failing" ||
+            (ctx.notificationMode === "actions" && was.draft === true && seen.draft === false))
+        ) {
           changes.push(ctx.change("pr.ci_failed", { ref, at, key, detail: {} }));
         }
         if (seen.review !== (was?.review ?? "") && seen.review === "CHANGES_REQUESTED") {

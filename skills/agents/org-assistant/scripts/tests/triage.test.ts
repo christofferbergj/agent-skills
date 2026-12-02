@@ -13,6 +13,7 @@ input=$(cat)
 case "$input" in
   *request-withdrawn*) echo QUIET ;;
   *private-approval*) echo APPROVE ;;
+  *private-build-error*) echo PROVIDE ;;
   *private-impact*) echo DISRUPTION ;;
   *private-failure*) echo broken >&2; exit 1 ;;
   *private-underway*) echo QUIET ;;
@@ -80,7 +81,7 @@ test("timer privately acknowledges the overview, ongoing verification, and draft
   pr.statusCheckRollup[0]!.name = "private-build-error: typecheck";
   org.save();
   org.scan("10:00");
-  assert.equal(org.sent().length, 1);
+  assert.match(org.lastSent()!.message, /Resolve the failing check at example\/web#11/);
 });
 
 test("a legacy retry rechecks Slack privately; an unavailable check costs no send try", (t) => {
@@ -278,6 +279,26 @@ test("an explicitly awaited release can notify without an action and a cleared w
   org.scan("10:15");
   assert.equal(org.sent().length, 1);
   assert.equal(org.pending().sent, null);
+
+  // The thread can clear a wait while the timer is still inside a remote source read.
+  org.ledger(["waits", "example/web#11", "example/api"]);
+  org.world.github["example/api"]!.releases!.unshift({
+    tagName: "v3",
+    isDraft: false,
+    publishedAt: utc("10:30"),
+  });
+  const gh = join(org.fake, "bin", "gh");
+  const clearWait = org.argv(["ledger", "acme", "waits", "example/web#11", "off"]);
+  writeFileSync(
+    gh,
+    readFileSync(gh, "utf8").replace(
+      "exec ",
+      `if [ "$1" = release ]; then "${process.execPath}" ${clearWait.map((arg) => "'" + arg.replaceAll("'", "'\\''") + "'").join(" ")} >/dev/null || exit 1; fi\nexec `,
+    ),
+  );
+  org.save();
+  org.scan("11:00");
+  assert.equal(org.sent().length, 1);
 });
 
 test("switching policy retires a frozen CI wake and still delivers a later review request", (t) => {
@@ -299,4 +320,76 @@ test("switching policy retires a frozen CI wake and still delivers a later revie
   org.save();
   org.scan("10:30");
   assert.match(org.lastSent()!.message, /Review the pull request at example\/web#12/);
+});
+
+test("important news during a T3 machine wait only wakes again for changed evidence", (t) => {
+  const org = new Org(t);
+  activate(org, true);
+  org.scan("08:30");
+  const thread = org.world.t3.threads.find((s) => s.threadId === "t-other")!;
+  Object.assign(thread, { status: "waiting", pendingRequestCount: 0, blockedOnThreadWait: true });
+  org.world.t3.context = {
+    "t-other": "private-impact: booking is down; another agent is mitigating",
+  };
+  org.save();
+  org.scan("09:00");
+  assert.match(org.lastSent()!.message, /For awareness: Customer-facing service disruption/);
+  org.deliver();
+  thread.itemCount++;
+  org.save();
+  org.scan("09:15");
+  assert.equal(org.sent().length, 1);
+  org.world.t3.context["t-other"] = "private-approval: pending another agent's review";
+  org.save();
+  org.scan("09:30");
+  assert.equal(org.sent().length, 1);
+});
+
+test("repeated top-level incident DMs are compared with earlier reports in the same conversation", (t) => {
+  const org = new Org(t);
+  activate(org, true);
+  writeFileSync(
+    join(org.fake, "judge"),
+    `#!${process.execPath}
+const fs = require("node:fs");
+const event = JSON.parse(fs.readFileSync(0, "utf8").trim().split("\\n").at(-1));
+console.log(event.earlierMessages?.some(m => m.text === event.thread[0].text) ? "QUIET" : "DISRUPTION");
+`,
+  );
+  org.scan("08:30");
+  const message = { from: "U1", channel: "DNEWS", text: "Booking has stopped for all customers" };
+  org.world.slack.messages.push({ ...message, ts: slackTs("08:35") });
+  org.save();
+  org.scan("09:15");
+  assert.match(org.lastSent()!.message, /For awareness: Customer-facing service disruption/);
+  org.deliver();
+  org.world.slack.messages.push({ ...message, ts: slackTs("09:20") });
+  org.save();
+  org.scan("10:00");
+  assert.equal(org.sent().length, 1);
+});
+
+test("a confirmed change to an assigned deadline in the planning week qualifies for awareness", (t) => {
+  const org = new Org(t);
+  activate(org, true);
+  const ticket = org.world.linear.mine[0]!;
+  ticket.dueDate = "2026-12-30";
+  org.save();
+  org.scan("08:30");
+  Object.assign(ticket, { dueDate: "2026-12-01", updatedAt: linearTime("09:01") });
+  Object.assign(org.world.linear.issues[ticket.id]!, {
+    dueDate: ticket.dueDate,
+    statusType: "started",
+    assigneeId: ticket.assigneeId,
+  });
+  org.save();
+  org.scan("09:15");
+  assert.match(
+    org.lastSent()!.message,
+    /For awareness: Your assigned ticket's due date changed to 2026-12-01 at ENG-101/,
+  );
+  Object.assign(org.world.linear.issues[ticket.id]!, { assigneeId: "someone-else" });
+  org.save();
+  org.scan("10:15");
+  assert.equal(org.sent().length, 1);
 });

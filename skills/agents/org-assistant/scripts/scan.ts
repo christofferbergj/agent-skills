@@ -218,7 +218,7 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
       now,
       zone: profile.timezone,
       schedule: profile.schedule,
-      privateDelivery: !!profile.notifications,
+      notificationMode: profile.notifications?.mode,
       ledger,
       thread: profile.thread,
       allowance,
@@ -393,6 +393,7 @@ function runScan(
   const key = scopeKey(profile.sources);
   const reset =
     (stored !== null && stored.scope_key !== key) || (queued !== null && queued.scope_key !== key);
+  const readLedger = () => readJson(join(folder, "ledger.json"), ledgerParser) ?? EMPTY_LEDGER;
   const scan: Scan = {
     org,
     profile,
@@ -400,7 +401,7 @@ function runScan(
     at: local(now, zone),
     first: reset || (stored === null && options.since === null),
     since: options.since,
-    ledger: readJson(join(folder, "ledger.json"), ledgerParser) ?? EMPTY_LEDGER,
+    ledger: readLedger(),
   };
   const start = {
     snapshot: reset || !stored ? { ...EMPTY_SNAPSHOT, scope_key: key } : stored,
@@ -412,6 +413,8 @@ function runScan(
   };
   const driven = drive(scan, mode, start);
   const { end, found } = driven;
+  // Remote reads run outside the ledger lock. A wait or notification can be withdrawn meanwhile.
+  if (profile.notifications) scan.ledger = readLedger();
   const candidate = finish(scan, end, driven.state);
   const { send, state, notices } =
     profile.notifications && candidate.send
@@ -458,7 +461,9 @@ function runScan(
         ? wakeMessage(org, send, snapshot, zone)
         : `<org-assistant org="${org}" batch="${send.id}" mode="${profile.notifications?.mode === "actions_and_important" ? "attention" : "action-only"}" try="${send.tries.length + 1}">\n${notices.join("\n")}\nUse /org-assistant to report the confirmed items and mark batch ${send.id} delivered.\n</org-assistant>\n`;
   if (mode === "dry") {
-    report.would_send = message;
+    report.would_send =
+      send && profile.notifications && !stillWanted(send, readLedger(), now) ? null : message;
+    if (!report.would_send) report.wake = null;
     process.stdout.write(`${JSON.stringify(report, null, 1)}\n`);
     return failed.length > 0 ? 1 : 0;
   }
@@ -469,21 +474,45 @@ function runScan(
   const target = profile.thread;
   // The sources took minutes to read; the thread may have turned busy or answered meanwhile.
   if (send !== null && message !== null && target !== null && !moved(target, send.id)) {
-    pending = startTry(pending, now);
-    writeJson(files.pending, pending);
-    const ok = sendWake(target, message);
-    pending = finishTry(pending, ok);
-    writeJson(files.pending, pending);
-    if (!ok) {
-      say(`${org}: t3 thread send failed`);
-      if ((pending.sent?.tries.length ?? 0) >= 1 + profile.schedule.retries) {
-        failed.push(`batch ${send.id}'s last wake failed to send`);
+    if (profile.notifications && !stillWanted(send, readLedger(), now)) {
+      report.wake = null;
+      report.reason = "delivery changed during the scan";
+    } else {
+      pending = startTry(pending, now);
+      writeJson(files.pending, pending);
+      const ok = sendWake(target, message);
+      pending = finishTry(pending, ok);
+      writeJson(files.pending, pending);
+      if (!ok) {
+        say(`${org}: t3 thread send failed`);
+        if ((pending.sent?.tries.length ?? 0) >= 1 + profile.schedule.retries) {
+          failed.push(`batch ${send.id}'s last wake failed to send`);
+        }
       }
     }
   }
   process.stdout.write(`${JSON.stringify(report)}\n`);
   for (const line of failed) say(`${org}: ${line}`);
   return failed.length > 0 ? 1 : 0;
+}
+
+/** Check user decisions again immediately before dispatch. The next scan reconciles a held batch. */
+function stillWanted(batch: SentBatch, ledger: Ledger, now: Date): boolean {
+  const hold = holds(ledger, now);
+  if (
+    hold.paused ||
+    (hold.quiet && batch.kind === "delta") ||
+    ledger.delivered.some((d) => d.batch === batch.id)
+  )
+    return false;
+  return batch.items.every(
+    (item) =>
+      !muted(item, ledger.mutes, now) &&
+      (item.kind !== "release.awaited" ||
+        item.detail.prs.every((pr) =>
+          ledger.waits.some((wait) => wait.pr === pr && item.ref.startsWith(wait.on + "@")),
+        )),
+  );
 }
 
 /** Whether the thread turned busy, or named this batch, since the scan first read it. */

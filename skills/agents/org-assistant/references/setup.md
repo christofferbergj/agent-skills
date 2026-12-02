@@ -15,7 +15,7 @@ Read when the user asks for an assistant for an organisation that has no profile
 **Complete when** the thread is pinned, the profile names it, the timer runs, and `pending.json` records the first weekday overview’s local date in `meta.overview_on`. For that overview, verify delivery or private completion:
 
 - The scan dispatched a wake. After the scan settles the batch, its non-null `meta.overview_id` equals `meta.overview_delivered`. This includes a request the assistant closed without posting because the user had already acted.
-- Action-only delivery found nothing to send. The first check can finish privately, or a later check can clear a dispatched overview after every request is withdrawn. Verify that the scan which checked that overview succeeded, reported `wake: null`, and left its non-null `meta.overview_id` outside the `sent` slot. A failed check or an overview still in `sent` remains pending.
+- Private delivery found nothing to send. The first check can finish privately, or a later check can clear a dispatched overview after every request or update stops qualifying. Verify that the scan which checked that overview succeeded, reported `wake: null`, and left its non-null `meta.overview_id` outside the `sent` slot. A failed check or an overview still in `sent` remains pending.
 
 ## Choose which thread receives a project's requests
 
@@ -35,6 +35,6 @@ After installing the updated skill, edit the existing `~/.config/org-assistant/f
 }
 ```
 
-Append `tools.slack.mcp.slack_read_thread` and `tools.slack.mcp.slack_read_channel` to the Slack source’s `tools` and `tools.linear.list_comments` to the Linear source’s `tools`. Keep both on their existing Executor accounts. Use an authenticated Codex CLI supporting `exec --ephemeral --ignore-user-config`. The classifier launcher inherits the scan’s Node executable directory on its PATH. Set `codex` to the absolute executable path reported by `mise which codex` if installed elsewhere.
+Add only missing tools: `tools.slack.mcp.slack_read_thread` and `tools.slack.mcp.slack_read_channel` to the unscoped Slack source’s `tools`, and `tools.linear.list_comments` to the unscoped Linear source’s `tools`. A channel-scoped Slack source needs only the thread read for triage. A scoped Linear source needs no additional read. On a scoped profile a source-list edit starts a new baseline, so check its open calls and pending batches first. Keep both on their existing Executor accounts. Use an authenticated Codex CLI supporting `exec --ephemeral --ignore-user-config`. The classifier launcher inherits the scan’s Node executable directory on its PATH. Set `codex` to the absolute executable path reported by `mise which codex` if installed elsewhere.
 
 Run `node scripts/assistant.ts scan fysioscout --dry-run` from the installed skill using the timer’s environment. It reads sources and can run private triage when delivery is due. Inspect `would_send`, `health` and `failed`. The timer reads the profile on its next scan. Keep the existing rules, cursors, and pending batches. Choose `actions` for personal requests alone. Existing `action_only` profiles select that mode. Removing the private notification configuration restores ordinary delivery.
