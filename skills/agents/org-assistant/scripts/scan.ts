@@ -219,6 +219,7 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
       zone: profile.timezone,
       schedule: profile.schedule,
       notificationMode: profile.notifications?.mode,
+      seen: state.pending.seen,
       ledger,
       thread: profile.thread,
       allowance,

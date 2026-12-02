@@ -322,7 +322,7 @@ test("switching policy retires a frozen CI wake and still delivers a later revie
   assert.match(org.lastSent()!.message, /Review the pull request at example\/web#12/);
 });
 
-test("important news during a T3 machine wait only wakes again for changed evidence", (t) => {
+test("ending a T3 machine wait releases a personal request without repeating delivered news", (t) => {
   const org = new Org(t);
   activate(org, true);
   org.scan("08:30");
@@ -335,14 +335,25 @@ test("important news during a T3 machine wait only wakes again for changed evide
   org.scan("09:00");
   assert.match(org.lastSent()!.message, /For awareness: Customer-facing service disruption/);
   org.deliver();
+  thread.blockedOnThreadWait = false;
   thread.itemCount++;
   org.save();
   org.scan("09:15");
   assert.equal(org.sent().length, 1);
-  org.world.t3.context["t-other"] = "private-approval: pending another agent's review";
+  thread.blockedOnThreadWait = true;
+  org.world.t3.context["t-other"] = "private-approval: approve this release after verification";
   org.save();
   org.scan("09:30");
+  org.scan("09:45");
   assert.equal(org.sent().length, 1);
+  thread.blockedOnThreadWait = false;
+  org.save();
+  org.scan("10:00");
+  assert.equal(org.sent().length, 2);
+  assert.match(org.lastSent()!.message, /Give or decline approval at t3:t-other/);
+  org.deliver();
+  org.scan("10:15");
+  assert.equal(org.sent().length, 2);
 });
 
 test("repeated top-level incident DMs are compared with earlier reports in the same conversation", (t) => {

@@ -16,7 +16,7 @@ import { slack } from "./sources/slack.ts";
 import { ciOf, github } from "./sources/github.ts";
 import { boards } from "./sources/azure-boards.ts";
 import { CLOSED, linear } from "./sources/linear.ts";
-import { t3, actionContext } from "./sources/t3.ts";
+import { t3, actionContext, machineWaitReceipt } from "./sources/t3.ts";
 
 const READ_THREAD = "tools.slack.mcp.slack_read_thread";
 const READ_CHANNEL = "tools.slack.mcp.slack_read_channel";
@@ -37,6 +37,7 @@ const updates = {
   COMMITMENT: "A confirmed delivery commitment changed",
 } as const;
 
+const untilMachineWaitEnds = Symbol("until machine wait ends");
 type Decision = string | { update: string; item?: Change } | null;
 type ScanContext = { profile: Profile; ledger: Ledger; now: Date };
 
@@ -134,7 +135,7 @@ function decide(
   item: Change,
   timeout: number,
   classify: (evidence: unknown) => Decision,
-): Decision {
+): Decision | typeof untilMachineWaitEnds {
   // Check state alone establishes neither a personal handoff nor customer impact.
   if (muted(item, ledger.mutes, now)) return null;
   if (
@@ -167,8 +168,9 @@ function decide(
       profile.notifications?.mode !== "actions_and_important"
     )
       return null;
+    const held = item.kind === "thread.waiting" ? untilMachineWaitEnds : null;
     if (!context.messages.some((m) => m.text?.trim())) {
-      if (context.thread.blockedOnThreadWait) return null;
+      if (context.thread.blockedOnThreadWait) return held;
       throw unavailable();
     }
     const decision = classify({
@@ -177,7 +179,9 @@ function decide(
       backgroundTasks: context.thread.pendingBackgroundTasks?.length,
       messages: context.messages,
     });
-    return context.thread.blockedOnThreadWait && typeof decision === "string" ? null : decision;
+    if (context.thread.blockedOnThreadWait && (decision === null || typeof decision === "string"))
+      return held;
+    return decision;
   }
   if (source.kind === "slack" && item.kind === "slack.waiting") {
     const section = read(slack.section, raw, "Slack state");
@@ -349,7 +353,8 @@ export function gate(scan: ScanContext, batch: SentBatch, state: State, before: 
     }
     try {
       const decision = decide(scan, state.snapshot, item, remaining, classify);
-      if (decision === null) seen[item.id] = iso(now);
+      if (decision === untilMachineWaitEnds) seen[machineWaitReceipt(item.id)] = iso(now);
+      else if (decision === null) seen[item.id] = iso(now);
       else {
         items.push(typeof decision === "string" ? item : (decision.item ?? item));
         const label = typeof decision === "string" ? decision : `For awareness: ${decision.update}`;

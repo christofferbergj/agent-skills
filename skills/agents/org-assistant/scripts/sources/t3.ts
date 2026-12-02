@@ -41,6 +41,8 @@ const TURNS: Record<string, ChangeKind> = {
 /** How long a running thread may go without a new item before it counts as stalled. */
 const STALL = HOUR;
 const QUIET = ["--log-level", "error"];
+/** A private decision made during a machine wait expires when that wait ends. */
+export const machineWaitReceipt = (eventId: string) => `machine-wait:${eventId}`;
 /** A stall's key: when the scan first saw the thread at its status, run, and item count. */
 const stallKey = (since: string) => `stalled@${since}`;
 
@@ -217,7 +219,14 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
       const held = (turn: { at: string }) => ctx.now.getTime() - Date.parse(turn.at) < SEEN_FOR;
       if (kind !== undefined && record.turn !== null && (moved || standing({ kind }))) {
         if (held(record.turn)) {
-          changes.push(ctx.change(kind, { ref, at: now, key: record.turn.key, detail }));
+          const event = ctx.change(kind, { ref, at: now, key: record.turn.key, detail });
+          const stillHeld =
+            ctx.notificationMode === "actions_and_important" &&
+            kind === "thread.waiting" &&
+            thread.blockedOnThreadWait &&
+            !thread.pendingRequestCount &&
+            ctx.seen[machineWaitReceipt(event.id)];
+          if (!stillHeld) changes.push(event);
         }
       }
     }

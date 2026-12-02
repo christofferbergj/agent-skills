@@ -33,6 +33,8 @@ export type Context = {
   zone: string;
   schedule: Schedule;
   notificationMode?: NonNullable<Profile["notifications"]>["mode"];
+  /** Private checks still acknowledged within the current delivery window. */
+  seen: Readonly<Record<string, string>>;
   ledger: Ledger;
   /** The assistant thread, which the T3 source leaves out. */
   thread: string | null;
