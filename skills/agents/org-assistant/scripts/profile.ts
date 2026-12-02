@@ -256,6 +256,9 @@ const source = (value: unknown, at: string): ProfileSource => {
 
 const zone = refine(string, (value): value is string => isZone(value), "unknown timezone");
 
+const classifier = { codex: path, model: name };
+const notificationMode = literal("actions", "actions_and_important");
+
 const profile = object(
   {
     /** The folder's name. */
@@ -265,7 +268,8 @@ const profile = object(
     timezone: withDefault(zone, "Europe/Copenhagen"),
     /** Empty until go-live: the scan then sends nothing. */
     thread: withDefault(string, ""),
-    action_only: optional(object({ codex: path, model: name }, strict)),
+    action_only: optional(object(classifier, strict)),
+    notifications: optional(object({ mode: notificationMode, ...classifier }, strict)),
     executor: optional(object({ command: array(path) }, strict)),
     schedule: withDefault(scheduleParser, {}),
     sources: refine(
@@ -279,7 +283,10 @@ const profile = object(
   strict,
 );
 
-export type Profile = Omit<Infer<typeof profile>, "org" | "thread" | "executor" | "sources"> & {
+export type Profile = Omit<
+  Infer<typeof profile>,
+  "org" | "thread" | "executor" | "sources" | "action_only"
+> & {
   org: string;
   /** The assistant thread's id, or null before go-live. */
   thread: string | null;
@@ -345,7 +352,9 @@ export function loadProfile(org: string): Profile {
       throw new FileError(file, "use scope.team instead of teams on a scoped Linear source");
     seen.add(entry.name);
   }
-  const { executor, sources, ...rest } = read;
+  const { executor, sources, action_only, notifications, ...rest } = read;
+  if (notifications && action_only)
+    throw new FileError(file, "choose one notification policy: notifications or action_only");
   const withCommand = (entry: ProfileSource): Source => {
     if (entry.kind !== "linear" && entry.kind !== "slack") return entry;
     if (executor === undefined)
@@ -355,6 +364,7 @@ export function loadProfile(org: string): Profile {
   const [head, ...tail] = sources;
   return {
     ...rest,
+    notifications: notifications ?? (action_only && { mode: "actions", ...action_only }),
     org,
     thread: read.thread === "" ? null : read.thread,
     sources: [withCommand(head), ...tail.map(withCommand)],

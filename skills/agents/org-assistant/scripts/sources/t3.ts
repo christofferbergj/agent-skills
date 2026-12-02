@@ -41,6 +41,8 @@ const TURNS: Record<string, ChangeKind> = {
 /** How long a running thread may go without a new item before it counts as stalled. */
 const STALL = HOUR;
 const QUIET = ["--log-level", "error"];
+/** A private decision made during a machine wait expires when that wait ends. */
+export const machineWaitReceipt = (eventId: string) => `machine-wait:${eventId}`;
 /** A stall's key: when the scan first saw the thread at its status, run, and item count. */
 const stallKey = (since: string) => `stalled@${since}`;
 
@@ -109,7 +111,7 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
       const prev = seen[id];
       let thread = summary;
       let requestFingerprint: string | undefined;
-      if (ctx.actionOnly && summary.status === "waiting" && watched(summary, ctx.now)) {
+      if (ctx.notificationMode && summary.status === "waiting" && watched(summary, ctx.now)) {
         try {
           const detail = actionContext(id, ctx.now, 30_000);
           if (!detail) continue;
@@ -117,7 +119,10 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
             ...detail.thread,
             blockedOnThreadWait: detail.thread.blockedOnThreadWait ?? undefined,
           };
-          if (detail.thread.pendingRequestCount > 0) {
+          if (
+            detail.thread.pendingRequestCount > 0 ||
+            ctx.notificationMode === "actions_and_important"
+          ) {
             const message = detail.messages.findLast(
               (entry) => entry.role === "assistant" && entry.text,
             )?.text;
@@ -133,17 +138,22 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
       }
       const moved = prev?.status !== thread.status || prev.run !== thread.latestRunId;
       const same = prev !== undefined && !moved && prev.items === thread.itemCount;
+      const compareText =
+        ctx.notificationMode === "actions_and_important" &&
+        requestFingerprint !== undefined &&
+        prev?.requestFingerprint !== undefined;
+      const textChanged = requestFingerprint !== prev?.requestFingerprint;
       const changedWait =
-        ctx.actionOnly &&
+        ctx.notificationMode &&
         thread.status === "waiting" &&
         ((thread.pendingRequestCount ?? 0) > 0
-          ? (thread.pendingRequestCount ?? 0) > (prev?.pendingRequests ?? 0) ||
-            requestFingerprint !== prev?.requestFingerprint
-          : !same ||
+          ? (thread.pendingRequestCount ?? 0) > (prev?.pendingRequests ?? 0) || textChanged
+          : (compareText ? textChanged : !same) ||
             prev?.pendingRequests !== thread.pendingRequestCount ||
-            prev?.machineWait !== thread.blockedOnThreadWait);
+            (ctx.notificationMode === "actions" &&
+              prev?.machineWait !== thread.blockedOnThreadWait));
       const record: Seen = {
-        ...(ctx.actionOnly
+        ...(ctx.notificationMode
           ? {
               pendingRequests: thread.pendingRequestCount,
               machineWait: thread.blockedOnThreadWait,
@@ -209,7 +219,14 @@ function scan(source: T3Source, window: Window<Section>, ctx: Context) {
       const held = (turn: { at: string }) => ctx.now.getTime() - Date.parse(turn.at) < SEEN_FOR;
       if (kind !== undefined && record.turn !== null && (moved || standing({ kind }))) {
         if (held(record.turn)) {
-          changes.push(ctx.change(kind, { ref, at: now, key: record.turn.key, detail }));
+          const event = ctx.change(kind, { ref, at: now, key: record.turn.key, detail });
+          const stillHeld =
+            ctx.notificationMode === "actions_and_important" &&
+            kind === "thread.waiting" &&
+            thread.blockedOnThreadWait &&
+            !thread.pendingRequestCount &&
+            ctx.seen[machineWaitReceipt(event.id)];
+          if (!stillHeld) changes.push(event);
         }
       }
     }

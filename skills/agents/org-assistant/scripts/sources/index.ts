@@ -3,7 +3,7 @@ import { SourceError, read } from "../calls.ts";
 import type { Change, ChangeFields, ChangeKind, ChangeOf } from "../changes.ts";
 import type { Ledger } from "../ledger.ts";
 import type { Parser } from "../parse.ts";
-import type { Schedule, Source } from "../profile.ts";
+import type { Profile, Schedule, Source } from "../profile.ts";
 import { github } from "./github.ts";
 import { linear } from "./linear.ts";
 import { SLACK_CALLS, slack } from "./slack.ts";
@@ -32,7 +32,9 @@ export type Context = {
   now: Date;
   zone: string;
   schedule: Schedule;
-  actionOnly?: boolean;
+  notificationMode?: NonNullable<Profile["notifications"]>["mode"];
+  /** Private checks still acknowledged within the current delivery window. */
+  seen: Readonly<Record<string, string>>;
   ledger: Ledger;
   /** The assistant thread, which the T3 source leaves out. */
   thread: string | null;

@@ -154,6 +154,7 @@ test("a value no real source sends fails that source alone, and the scan goes on
 
 test("an adapter's unexpected error fails its source by the error's type, never its text", () => {
   const ctx: Context = {
+    seen: {},
     now: new Date(`${THU}T09:05:00Z`),
     zone: "Europe/Copenhagen",
     schedule: parse(scheduleParser, {}),

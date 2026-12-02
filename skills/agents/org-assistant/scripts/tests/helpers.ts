@@ -88,6 +88,7 @@ export type ProfileJson = {
   thread?: string;
   executor?: { command: string[] };
   action_only?: { codex: string; model: string };
+  notifications?: { mode: "actions" | "actions_and_important"; codex: string; model: string };
   schedule?: Record<string, unknown>;
   sources: Record<string, unknown>[];
 };

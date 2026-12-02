@@ -274,9 +274,15 @@ function probe(args: string[], project = false): void {
           (m) => m.channel === input.channel_id && (m.thread ?? m.ts) === input.message_ts,
         )
       : path.endsWith("slack_read_channel")
-        ? state.slack.messages.filter(
-            (m) => m.channel === input.channel_id && Number(m.ts) > Number(input.oldest),
-          )
+        ? state.slack.messages
+            .filter(
+              (m) =>
+                m.channel === input.channel_id &&
+                (!input.oldest || Number(m.ts) > Number(input.oldest)) &&
+                (!input.latest || Number(m.ts) < Number(input.latest)),
+            )
+            .sort((a, b) => Number(b.ts) - Number(a.ts))
+            .slice(0, Number(input.limit ?? 100))
         : app === "slack"
           ? slack(input, state.slack)
           : linear(path, input, state.linear);

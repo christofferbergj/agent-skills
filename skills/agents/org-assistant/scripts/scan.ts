@@ -218,7 +218,8 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
       now,
       zone: profile.timezone,
       schedule: profile.schedule,
-      actionOnly: !!profile.action_only,
+      notificationMode: profile.notifications?.mode,
+      seen: state.pending.seen,
       ledger,
       thread: profile.thread,
       allowance,
@@ -277,7 +278,7 @@ function readSources(scan: Scan, state: State): { found: Change[]; state: State 
   }
   const backlog = [...pending.gathered, ...(pending.awaiting_scope ?? [])];
   const awaiting = backlog.filter((item) => unreadable.has(item.source));
-  if (profile.action_only && awaiting.length > 0) {
+  if (profile.notifications && awaiting.length > 0) {
     failed.push("could not confirm the scope of pending requests; retry next scan");
   }
   const remaining = backlog.filter(
@@ -354,8 +355,8 @@ function finish(scan: Scan, end: Ending, state: State): { send: SentBatch | null
       return { send: null, state: { ...state, pending: freezeInline(state.pending, { org, at }) } };
     case "giveUp": {
       // A legacy or exhausted batch can stop needing the user while it blocks later work.
-      if (profile.action_only && state.pending.sent) {
-        const checked = gate(profile, state.pending.sent, state, state.pending, scan.now);
+      if (profile.notifications && state.pending.sent) {
+        const checked = gate(scan, state.pending.sent, state, state.pending);
         state = checked.state;
         if (!state.pending.sent) return { send: null, state };
       }
@@ -393,6 +394,7 @@ function runScan(
   const key = scopeKey(profile.sources);
   const reset =
     (stored !== null && stored.scope_key !== key) || (queued !== null && queued.scope_key !== key);
+  const readLedger = () => readJson(join(folder, "ledger.json"), ledgerParser) ?? EMPTY_LEDGER;
   const scan: Scan = {
     org,
     profile,
@@ -400,7 +402,7 @@ function runScan(
     at: local(now, zone),
     first: reset || (stored === null && options.since === null),
     since: options.since,
-    ledger: readJson(join(folder, "ledger.json"), ledgerParser) ?? EMPTY_LEDGER,
+    ledger: readLedger(),
   };
   const start = {
     snapshot: reset || !stored ? { ...EMPTY_SNAPSHOT, scope_key: key } : stored,
@@ -412,11 +414,13 @@ function runScan(
   };
   const driven = drive(scan, mode, start);
   const { end, found } = driven;
+  // Remote reads run outside the ledger lock. A wait or notification can be withdrawn meanwhile.
+  if (profile.notifications) scan.ledger = readLedger();
   const candidate = finish(scan, end, driven.state);
-  const { send, state, requests } =
-    profile.action_only && candidate.send
-      ? gate(profile, candidate.send, candidate.state, driven.state.pending, now)
-      : { ...candidate, requests: null };
+  const { send, state, notices } =
+    profile.notifications && candidate.send
+      ? gate(scan, candidate.send, candidate.state, driven.state.pending)
+      : { ...candidate, notices: null };
 
   let { pending } = state;
   const { snapshot } = state;
@@ -431,10 +435,10 @@ function runScan(
     dry_run: mode === "dry",
     wake: send?.kind ?? null,
     reason:
-      requests !== null && send === null
+      notices !== null && send === null
         ? state.failed.length > driven.state.failed.length
           ? "private action check deferred"
-          : "private check found no action"
+          : "private check found nothing to notify"
         : end.reason,
     batch: shown?.id ?? null,
     // The timer's report goes to the journal, so it counts the batch by kind; a dry run's and an
@@ -454,11 +458,13 @@ function runScan(
   const message =
     send === null
       ? null
-      : requests === null
+      : notices === null
         ? wakeMessage(org, send, snapshot, zone)
-        : `<org-assistant org="${org}" batch="${send.id}" mode="action-only" try="${send.tries.length + 1}">\n${requests.join("\n")}\nUse /org-assistant to post these requests and mark batch ${send.id} delivered.\n</org-assistant>\n`;
+        : `<org-assistant org="${org}" batch="${send.id}" mode="${profile.notifications?.mode === "actions_and_important" ? "attention" : "action-only"}" try="${send.tries.length + 1}">\n${notices.join("\n")}\nUse /org-assistant to report the confirmed items and mark batch ${send.id} delivered.\n</org-assistant>\n`;
   if (mode === "dry") {
-    report.would_send = message;
+    report.would_send =
+      send && profile.notifications && !stillWanted(send, readLedger(), now) ? null : message;
+    if (!report.would_send) report.wake = null;
     process.stdout.write(`${JSON.stringify(report, null, 1)}\n`);
     return failed.length > 0 ? 1 : 0;
   }
@@ -469,21 +475,45 @@ function runScan(
   const target = profile.thread;
   // The sources took minutes to read; the thread may have turned busy or answered meanwhile.
   if (send !== null && message !== null && target !== null && !moved(target, send.id)) {
-    pending = startTry(pending, now);
-    writeJson(files.pending, pending);
-    const ok = sendWake(target, message);
-    pending = finishTry(pending, ok);
-    writeJson(files.pending, pending);
-    if (!ok) {
-      say(`${org}: t3 thread send failed`);
-      if ((pending.sent?.tries.length ?? 0) >= 1 + profile.schedule.retries) {
-        failed.push(`batch ${send.id}'s last wake failed to send`);
+    if (profile.notifications && !stillWanted(send, readLedger(), now)) {
+      report.wake = null;
+      report.reason = "delivery changed during the scan";
+    } else {
+      pending = startTry(pending, now);
+      writeJson(files.pending, pending);
+      const ok = sendWake(target, message);
+      pending = finishTry(pending, ok);
+      writeJson(files.pending, pending);
+      if (!ok) {
+        say(`${org}: t3 thread send failed`);
+        if ((pending.sent?.tries.length ?? 0) >= 1 + profile.schedule.retries) {
+          failed.push(`batch ${send.id}'s last wake failed to send`);
+        }
       }
     }
   }
   process.stdout.write(`${JSON.stringify(report)}\n`);
   for (const line of failed) say(`${org}: ${line}`);
   return failed.length > 0 ? 1 : 0;
+}
+
+/** Check user decisions again immediately before dispatch. The next scan reconciles a held batch. */
+function stillWanted(batch: SentBatch, ledger: Ledger, now: Date): boolean {
+  const hold = holds(ledger, now);
+  if (
+    hold.paused ||
+    (hold.quiet && batch.kind === "delta") ||
+    ledger.delivered.some((d) => d.batch === batch.id)
+  )
+    return false;
+  return batch.items.every(
+    (item) =>
+      !muted(item, ledger.mutes, now) &&
+      (item.kind !== "release.awaited" ||
+        item.detail.prs.every((pr) =>
+          ledger.waits.some((wait) => wait.pr === pr && item.ref.startsWith(wait.on + "@")),
+        )),
+  );
 }
 
 /** Whether the thread turned busy, or named this batch, since the scan first read it. */

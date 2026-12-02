@@ -142,7 +142,8 @@ function scan(source: GithubSource, window: Window<Section>, ctx: Context) {
           continue;
         if (
           seen.ci === "failing" &&
-          (was?.ci !== "failing" || (ctx.actionOnly && was.draft === true && seen.draft === false))
+          (was?.ci !== "failing" ||
+            (ctx.notificationMode === "actions" && was.draft === true && seen.draft === false))
         ) {
           changes.push(ctx.change("pr.ci_failed", { ref, at, key, detail: {} }));
         }
