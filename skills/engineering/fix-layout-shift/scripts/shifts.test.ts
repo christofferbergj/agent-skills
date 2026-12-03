@@ -143,6 +143,12 @@ test("gives every target and width its own video name, and keeps names that don'
   assert.equal(names[6], "about-desktop.webm");
 });
 
+test("never numbers a colliding name into another route's name", () => {
+  const routes = ["/", "/home", "/home-1"];
+  const names = artifactNames(routes.map((name) => ({ kind: "route", name, width: "mobile" })));
+  assert.equal(new Set(names).size, routes.length);
+});
+
 test("refuses a route listed twice", () => {
   const route = { kind: "route", name: "/pricing", width: "mobile" };
   assert.throws(() => artifactNames([route, route]), /listed twice/);
@@ -214,14 +220,25 @@ test("refuses to replace the last comparison with an empty one", () => {
   assert.deepEqual(comparison(dir), ["old-mobile.mp4"]);
 });
 
-test("names a video the report lists but the run lost", () => {
+test("names a lost video and how to replace it without re-recording the baseline on fixed code", () => {
   const dir = project({ ...recorded("before", [HOME]), ...recorded("after", [HOME]) });
-  rmSync(join(dir, "out/layout-shift/after/home-mobile.webm"));
+  rmSync(join(dir, "out/layout-shift/before/home-mobile.webm"));
   const result = compareRuns(dir);
   assert.equal(result.status, 1);
   assert.match(
     result.stderr,
-    /videos that aren't there: out\/layout-shift\/after\/home-mobile\.webm/,
+    /videos that aren't there: out\/layout-shift\/before\/home-mobile\.webm\. Record before again, only from the code before the fixes\./,
+  );
+});
+
+test("asks for a page the baseline lacks to be recorded from the code before the fixes", () => {
+  const flow = { kind: "flow", name: "checkout", width: "mobile", video: "checkout-mobile.webm" };
+  const dir = project({ ...recorded("before", [HOME]), ...recorded("after", [HOME, flow]) });
+  const result = compareRuns(dir);
+  assert.equal(result.status, 1);
+  assert.match(
+    result.stderr,
+    /Missing: flow checkout \(mobile\) in before\. Record before again, only from the code before the fixes\.$/m,
   );
 });
 
@@ -244,16 +261,27 @@ test("says how to get ffmpeg when it isn't on the PATH", () => {
   assert.match(result.stderr, /ffmpeg isn't on the PATH/);
 });
 
-test("refuses to compare against a run whose last attempt failed", () => {
-  const dir = project({ "shifts.config.cjs": config('routes: ["/"]') });
+test("refuses to compare against an after run whose last attempt failed, even on its config", () => {
+  const dir = project({
+    "shifts.config.cjs": config('routes: ["/"]'),
+    "typo.config.cjs": config('flows: { checkout: { route: "/", step: async () => {} } }'),
+  });
   for (const label of ["before", "after"])
     assert.equal(cli(dir, ["run", "shifts.config.cjs", label]).status, 0);
-  const retry = cli(dir, ["run", "shifts.config.cjs", "after"], fake({ chrome: false }));
-  assert.equal(retry.status, 1);
+  assert.equal(cli(dir, ["run", "typo.config.cjs", "after"]).status, 1);
   const result = compareRuns(dir);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /The last run of out\/layout-shift\/after didn't finish/);
+  assert.match(
+    result.stderr,
+    /The last run of out\/layout-shift\/after didn't finish[^]*Rerun after\./,
+  );
   assert.equal(existsSync(join(dir, "out/layout-shift/compare")), false);
+});
+
+test("prints a refusal as its message, not a stack trace", () => {
+  const result = cli(project(), ["compare", "before", "after"]);
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr, "No complete run at out/layout-shift/before\n");
 });
 
 test("publishes a complete run in place of the last one", () => {
@@ -286,11 +314,18 @@ test("keeps a flow's shifts from before and after it loads another page", () => 
   );
 });
 
-test("measures the page a flow's form posts to, even when it answers with an error status", () => {
+test("measures a form a flow submits that comes back with its validation errors", () => {
   const dir = project({ "shifts.config.cjs": config(flowTo("/invite")) });
   const spec = { pages: { "/invite": { status: 422, method: "POST" } } };
   const result = cli(dir, ["run", "shifts.config.cjs", "before"], fake(spec));
   assert.equal(result.status, 0, result.stdout);
+});
+
+test("fails a flow whose form post lands on a server error", () => {
+  const { result } = failedRun(flowTo("/invite"), {
+    pages: { "/invite": { status: 500, method: "POST" } },
+  });
+  assert.match(result.stdout, /HTTP 500 from \/invite/);
 });
 
 test("refuses the label compare, where compare writes its videos", () => {
@@ -352,6 +387,11 @@ for (const [browser, spec] of [
     assert.match(result.stdout, /observer didn't start/);
   });
 }
+
+test("fails a flow that starts on a page the observer didn't start on", () => {
+  const { result } = failedRun(flowTo("/next"), { pages: { "/": { observer: false } } });
+  assert.match(result.stdout, /observer didn't start on the page the flow started on/);
+});
 
 test("fails a flow that ends on a page the observer didn't start on", () => {
   const { result } = failedRun(flowTo("/next"), { pages: { "/next": { observer: false } } });

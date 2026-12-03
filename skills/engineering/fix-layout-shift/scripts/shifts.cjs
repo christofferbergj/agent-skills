@@ -41,7 +41,6 @@
 // Env: CHROME_PATH, HEADED=1, NO_OUTLINES=1
 const fs = require("fs");
 const path = require("path");
-const { createHash } = require("crypto");
 const { spawnSync } = require("child_process");
 
 const ROOT = path.join(process.cwd(), "out", "layout-shift");
@@ -69,22 +68,22 @@ const slug = (s) =>
     .toLowerCase() || "home";
 
 // One video name per target and width. "/" and "/home" both slug to "home",
-// and a flow can share a route's name, so colliding names get a suffix hashed
-// from the target and width. A counter could produce another target's plain
-// name, such as "home-2"; a hash can't. Names that don't collide stay as
-// upstream names them.
+// and a flow can share a route's name, so names that collide get a number after
+// an underscore. slug() never writes one, so a numbered name can't match
+// another target's. Names that don't collide stay as upstream names them.
 function artifactNames(measurements) {
+  const ids = measurements.map((m) => JSON.stringify([m.kind, m.name, m.width]));
+  const repeated = measurements.find((m, i) => ids.indexOf(ids[i]) !== i);
+  if (repeated) throw new Error(`The ${repeated.kind} ${repeated.name} is listed twice`);
   const base = (m) => `${slug(m.name)}-${slug(m.width)}`;
   const count = new Map();
   for (const m of measurements) count.set(base(m), (count.get(base(m)) || 0) + 1);
-  const names = measurements.map((m) =>
-    count.get(base(m)) > 1
-      ? `${slug(m.name)}-${createHash("sha1").update(`${m.kind} ${m.name} ${m.width}`).digest("hex").slice(0, 6)}-${slug(m.width)}.webm`
-      : `${base(m)}.webm`,
-  );
-  const repeated = measurements.find((m, i) => names.indexOf(names[i]) !== i);
-  if (repeated) throw new Error(`The ${repeated.kind} ${repeated.name} is listed twice`);
-  return names;
+  const numbered = new Map();
+  return measurements.map((m) => {
+    if (count.get(base(m)) === 1) return `${base(m)}.webm`;
+    numbered.set(base(m), (numbered.get(base(m)) || 0) + 1);
+    return `${slug(m.name)}_${numbered.get(base(m))}-${slug(m.width)}.webm`;
+  });
 }
 
 // Runs in the page before any of its scripts. Each entry goes straight to the
@@ -226,36 +225,37 @@ async function recordShifts(page) {
     if (!docs.has(doc)) docs.set(doc, docs.size + 1);
     if (m.t !== undefined) shifts.push(toShift(m, phase, docs.get(doc)));
   });
+  // A browser without layout-shift entries, or a page whose observer didn't
+  // start, records nothing and would pass as a page without shifts.
+  const assertObserved = async (where) => {
+    const doc = await page.evaluate(() => window.__layoutShiftDoc);
+    if (typeof doc !== "string" || !docs.has(doc))
+      throw new Error(`The layout-shift observer didn't start on ${where}`);
+  };
   return {
     shifts,
     async startFlow() {
       // Let the load's last entries arrive before the flow's begin.
       await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      await assertObserved("the page the flow started on");
       phase = "flow";
     },
-    // A browser without layout-shift entries, or a page whose observer didn't
-    // start, records nothing and would pass as a page without shifts.
-    async assertObserved() {
-      const last = await page.evaluate(() => window.__layoutShiftDoc);
-      if (typeof last !== "string" || !docs.has(last))
-        throw new Error(
-          "The layout-shift observer didn't start on the page this measurement ended on",
-        );
-    },
+    assertObserved: () => assertObserved("the page this measurement ended on"),
   };
 }
 
 // Any page the measurement lands on, at load or later in a flow, must load
-// without an HTTP error, or its shifts belong to an error page. A form a flow
-// submits can answer with an error status and still render the page to measure.
+// without an HTTP error, or its shifts belong to an error page. The exception is
+// a form a flow submits that comes back with its validation errors.
 function watchLoads(page) {
   let failed = null;
   page.on("response", (response) => {
     const request = response.request();
+    const rejectedForm = request.method() !== "GET" && [400, 422].includes(response.status());
     if (
       response.status() >= 400 &&
+      !rejectedForm &&
       request.isNavigationRequest() &&
-      request.method() === "GET" &&
       response.frame() === page.mainFrame()
     )
       failed ??= `HTTP ${response.status()} from ${new URL(response.url()).pathname}`;
@@ -491,36 +491,46 @@ function compare(beforeLabel, afterLabel) {
   // Videos pair by the target and width each run's report recorded them for,
   // not by file name, so a changed config can't pass one page off as another.
   const rel = (file) => path.relative(process.cwd(), file);
+  // How to repair each run. The before run is the baseline, so it's only ever
+  // recorded again from the code before the fixes.
+  const redo = new Map([
+    [before, `Record ${slug(beforeLabel)} again, only from the code before the fixes.`],
+    [after, `Rerun ${slug(afterLabel)}.`],
+  ]);
+  const repair = (dirs) => [...new Set(dirs)].map((dir) => redo.get(dir)).join(" ");
+  // A failed rerun of the after run leaves the older one in place, filmed
+  // before the latest fixes.
+  if (fs.existsSync(`${after}.incomplete`))
+    throw new Error(
+      `The last run of ${rel(after)} didn't finish, so its videos may predate the latest fixes. ${repair([after])}`,
+    );
   const videos = (dir) => {
-    // A failed rerun leaves the older complete run in place, filmed before the
-    // latest changes.
-    if (fs.existsSync(`${dir}.incomplete`))
-      throw new Error(
-        `The last run of ${rel(dir)} didn't finish, so its videos may predate the latest changes. Rerun it until it completes; its attempt is in ${rel(dir)}.incomplete.`,
-      );
     const report = path.join(dir, "report.json");
     if (!fs.existsSync(report)) throw new Error(`No complete run at ${rel(dir)}`);
     const rows = JSON.parse(fs.readFileSync(report, "utf8"));
     return new Map(
       rows.map((r) => [
         JSON.stringify([r.kind, r.name, r.width]),
-        { page: `${r.kind} ${r.name} (${r.width})`, video: path.join(dir, r.video) },
+        { page: `${r.kind} ${r.name} (${r.width})`, dir, video: path.join(dir, r.video) },
       ]),
     );
   };
   const [left, right] = [videos(before), videos(after)];
-  const unmatched = (from, to, label) =>
-    [...from].filter(([key]) => !to.has(key)).map(([, v]) => `${v.page} in ${slug(label)}`);
-  const missing = [...unmatched(left, right, afterLabel), ...unmatched(right, left, beforeLabel)];
+  // Each page one run has and the other lacks, with the run that lacks it.
+  const unmatched = (from, to, dir) =>
+    [...from]
+      .filter(([key]) => !to.has(key))
+      .map(([, v]) => ({ page: `${v.page} in ${path.basename(dir)}`, dir }));
+  const missing = [...unmatched(left, right, after), ...unmatched(right, left, before)];
   if (missing.length)
     throw new Error(
-      `The two runs don't cover the same pages. Missing: ${missing.join(", ")}. Rerun ${slug(afterLabel)} with the config ${slug(beforeLabel)} used; record ${slug(beforeLabel)} again only from the code before the fixes.`,
+      `The two runs don't cover the same pages, and both need one config that lists every page. Missing: ${missing.map((m) => m.page).join(", ")}. ${repair(missing.map((m) => m.dir))}`,
     );
   if (!left.size) throw new Error("The runs recorded no pages to compare");
   const lost = [...left.values(), ...right.values()].filter((v) => !fs.existsSync(v.video));
   if (lost.length)
     throw new Error(
-      `A run's report lists videos that aren't there: ${lost.map((v) => rel(v.video)).join(", ")}. Rerun the run that lost them.`,
+      `A run's report lists videos that aren't there: ${lost.map((v) => rel(v.video)).join(", ")}. ${repair(lost.map((v) => v.dir))}`,
     );
   // The videos are built beside the last comparison and replace it only when
   // every pair encoded, so no stale video is left among the new ones.
