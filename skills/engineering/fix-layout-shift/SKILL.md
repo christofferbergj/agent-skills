@@ -80,7 +80,7 @@ Group shifts by cause. Twelve shifted rows on six pages are often one `<Avatar>`
 
 Fix each cause, at its source, in the project's conventions: in the shared component, not on each page that uses it. Each fix makes the final size known before the content arrives (Hard Rule 2).
 
-**Completion criterion:** every cause has a fix applied, and none of the fixes hides, fades, or delays content.
+**Completion criterion:** every cause in the project's code has a fix applied, every cause outside it is written up for Part 3 of the output, and none of the fixes hides, fades, or delays content.
 
 ### Phase 6 — Prove it
 

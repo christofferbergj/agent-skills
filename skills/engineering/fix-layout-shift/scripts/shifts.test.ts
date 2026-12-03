@@ -18,14 +18,16 @@ import { test } from "node:test";
 const SCRIPT = join(import.meta.dirname, "shifts.cjs");
 const { artifactNames, cls } = createRequire(import.meta.url)(SCRIPT);
 
-// Stands in for playwright-core. Each FAKE scenario plays a page that does what
-// a real one can: answer with an HTTP status, call the recorder from the main
-// frame or an iframe, load an iframe or image that answers 404, or fail to
-// start the observer.
+// Stands in for playwright-core. Every navigation runs the real init script in
+// a fake window. Each FAKE scenario plays a page or browser that does what a
+// real one can: shift, answer with an HTTP status, call the recorder from the
+// main frame or an iframe, load an iframe or image that answers 404, lack
+// layout-shift entries, or fail to start the observer or to set up.
 const FAKE_BROWSER = `
+const fs = require("fs");
 const scenario = process.env.FAKE;
 let record, onResponse, init;
-const main = {}, iframe = {};
+const main = {}, iframe = {}, contexts = [];
 const respond = (url, status, frame, navigation) => onResponse && onResponse({ status: () => status,
   url: () => url, frame: () => frame, request: () => ({ isNavigationRequest: () => navigation }) });
 const page = {
@@ -34,46 +36,53 @@ const page = {
   addInitScript: async (fn) => { init = fn; },
   goto: async (url) => {
     const from = (frame, message) => record && record({ frame, page }, message);
-    if (scenario === "no-observer") {
-      global.window = { __layoutShiftRecord: (m) => from(main, m) };
-      global.PerformanceObserver = class { observe() { throw new Error("unsupported"); } };
-      try { init(false); } catch {}
-    } else {
-      from(main, { doc: "a" });
-    }
+    global.window = { __layoutShiftRecord: (m) => from(main, m) };
+    global.PerformanceObserver = class {
+      static supportedEntryTypes = scenario === "unsupported" ? [] : ["layout-shift"];
+      observe() {
+        if (scenario === "no-observer" || (scenario === "next-unobserved" && url.endsWith("/next")))
+          throw new Error("unsupported");
+      }
+    };
+    try { if (init) init(false); } catch {}
+    const doc = window.__layoutShiftDoc;
+    if (scenario === "shifting") from(main, { doc, t: 100, value: 0.1 });
     if (scenario === "hostile") {
       from(main, null);
-      from(main, { doc: "a", t: "soon", value: 0.1, sources: [{ node: "x\`\\n## Injected", from: "nowhere" }] });
+      from(main, { doc, t: "soon", value: 0.1, sources: [{ node: "x\`\\n## Injected", from: "nowhere" }] });
     }
     if (scenario === "iframe") {
-      from(main, { doc: "a", t: 0, value: 0.1 });
+      from(main, { doc, t: 0, value: 0.1 });
       from(iframe, { doc: "b" });
       from(iframe, { doc: "b", t: 10, value: 0.05 });
-      from(main, { doc: "a", t: 20, value: 0.1 });
-    }
-    if (scenario === "iframe") {
+      from(main, { doc, t: 20, value: 0.1 });
       respond("http://localhost:3000/ad", 404, iframe, true);
       respond("http://localhost:3000/logo.png", 404, main, false);
     }
     respond(url, url.endsWith("/404") ? 404 : 200, main, true);
   },
-  evaluate: async () => {},
+  evaluate: async (fn) => fn(),
   waitForLoadState: async () => {},
   waitForTimeout: async () => {},
-  video: () => null,
-};
-const ctx = {
-  exposeBinding: async (_name, fn) => { record = fn; },
-  newPage: async () => page,
-  newCDPSession: async () => ({ send: async () => {} }),
-  close: async () => {},
-  storageState: async () => ({ cookies: [], origins: [] }),
+  video: () => ({ saveAs: async (file) => fs.writeFileSync(file, "webm") }),
 };
 module.exports = { chromium: { launch: async () => {
   if (scenario === "no-chrome") throw new Error("Chrome unavailable");
   return {
-    newContext: async () => { if (scenario === "setup") throw new Error("storageState file missing"); return ctx; },
-    close: async () => {},
+    newContext: async () => {
+      if (scenario === "setup") throw new Error("storageState file missing");
+      const ctx = {
+        exposeBinding: async (_name, fn) => { record = fn; },
+        newPage: async () => { if (scenario === "page-setup") throw new Error("page setup failed"); return page; },
+        newCDPSession: async () => ({ send: async () => {} }),
+        close: async () => { const i = contexts.indexOf(ctx); if (i >= 0) contexts.splice(i, 1); },
+        storageState: async () => ({ cookies: [], origins: [] }),
+      };
+      contexts.push(ctx);
+      return ctx;
+    },
+    contexts: () => [...contexts],
+    close: async () => console.log("contexts open at close:", contexts.length),
   };
 } } };`;
 
@@ -102,7 +111,10 @@ function config(fields: string) {
 }
 
 // A complete run as run publishes it: a report and one video per row.
-function recorded(label: string, rows: { name: string; width: string; video: string }[]) {
+function recorded(
+  label: string,
+  rows: { kind: string; name: string; width: string; video: string }[],
+) {
   const files: Record<string, string> = {
     [`out/layout-shift/${label}/report.json`]: JSON.stringify(rows),
   };
@@ -122,7 +134,7 @@ function fakeFfmpeg(dir: string) {
   return `${bin}:${dirname(process.execPath)}`;
 }
 
-const HOME = { name: "/", width: "mobile", video: "home-mobile.webm" };
+const HOME = { kind: "route", name: "/", width: "mobile", video: "home-mobile.webm" };
 const LAST_RUN = { "out/layout-shift/before/report.md": "last good run" };
 const lastRun = (dir: string) =>
   readFileSync(join(dir, "out/layout-shift/before/report.md"), "utf8");
@@ -191,7 +203,12 @@ test("replaces the last comparison instead of mixing old videos in", () => {
 });
 
 test("refuses to compare runs that cover different pages and keeps the last comparison", () => {
-  const pricing = { name: "/pricing", width: "mobile", video: "pricing-mobile.webm" };
+  const pricing = {
+    kind: "route",
+    name: "/pricing",
+    width: "mobile",
+    video: "pricing-mobile.webm",
+  };
   const dir = project({
     ...recorded("before", [HOME, pricing]),
     ...recorded("after", [HOME]),
@@ -199,18 +216,35 @@ test("refuses to compare runs that cover different pages and keeps the last comp
   });
   const result = cli(dir, ["compare", "before", "after"], { PATH: fakeFfmpeg(dir) });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Missing: \/pricing \(mobile\) in after/);
+  assert.match(result.stderr, /Missing: route \/pricing \(mobile\) in after/);
   assert.deepEqual(readdirSync(join(dir, "out/layout-shift/compare")), ["old-mobile.mp4"]);
 });
 
 test("refuses to pair two different pages that share a video name", () => {
   const dir = project({
     ...recorded("before", [HOME]),
-    ...recorded("after", [{ name: "/home", width: "mobile", video: "home-mobile.webm" }]),
+    ...recorded("after", [{ ...HOME, name: "/home" }]),
   });
   const result = cli(dir, ["compare", "before", "after"], { PATH: fakeFfmpeg(dir) });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Missing: \/ \(mobile\) in after, \/home \(mobile\) in before/);
+  assert.match(
+    result.stderr,
+    /Missing: route \/ \(mobile\) in after, route \/home \(mobile\) in before/,
+  );
+});
+
+test("compares a route and a flow that share a name separately", () => {
+  const rows = [
+    { kind: "route", name: "checkout", width: "mobile", video: "checkout-1-mobile.webm" },
+    { kind: "flow", name: "checkout", width: "mobile", video: "checkout-2-mobile.webm" },
+  ];
+  const dir = project({ ...recorded("before", rows), ...recorded("after", rows) });
+  const result = cli(dir, ["compare", "before", "after"], { PATH: fakeFfmpeg(dir) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readdirSync(join(dir, "out/layout-shift/compare")).sort(), [
+    "checkout-1-mobile.mp4",
+    "checkout-2-mobile.mp4",
+  ]);
 });
 
 test("refuses to replace the last comparison with an empty one", () => {
@@ -237,7 +271,21 @@ test("publishes a complete run in place of the last one", () => {
   const result = cli(dir, ["run", "shifts.config.cjs", "before"]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(report(dir), /\| \/ \| mobile \| 0 \| 0 \|/);
+  assert.equal(readFileSync(join(dir, "out/layout-shift/before/home-mobile.webm"), "utf8"), "webm");
   assert.equal(existsSync(join(dir, "out/layout-shift/before.incomplete")), false);
+});
+
+test("keeps a flow's shifts from before and after it loads another page", () => {
+  const flow =
+    'flows: { next: { route: "/", steps: (page) => page.goto("http://localhost:3000/next") } }';
+  const dir = project({ "shifts.config.cjs": config(flow) });
+  const result = cli(dir, ["run", "shifts.config.cjs", "before"], { FAKE: "shifting" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /× next mobile: 2 shifts, CLS 0\.1/);
+  assert.match(
+    report(dir),
+    /- \*\*100ms\*\*, score 0\.1 \(load\)\n[^]*- \*\*100ms\*\*, score 0\.1 \(flow, page 2\)/,
+  );
 });
 
 test("keeps the last complete run when the browser can't start", () => {
@@ -276,13 +324,42 @@ test("fails a flow that lands on an error page", () => {
   assert.equal(lastRun(dir), "last good run");
 });
 
-test("fails a page whose layout-shift observer can't start", () => {
-  const dir = project({ "shifts.config.cjs": config('routes: ["/"]'), ...LAST_RUN });
-  const result = cli(dir, ["run", "shifts.config.cjs", "before"], { FAKE: "no-observer" });
+for (const [scenario, browser] of [
+  ["no-observer", "whose layout-shift observer can't start"],
+  ["unsupported", "in a browser without layout-shift entries"],
+]) {
+  test(`fails a page ${browser}`, () => {
+    const dir = project({ "shifts.config.cjs": config('routes: ["/"]'), ...LAST_RUN });
+    const result = cli(dir, ["run", "shifts.config.cjs", "before"], { FAKE: scenario });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /observer didn't start/);
+    assert.equal(lastRun(dir), "last good run");
+  });
+}
+
+test("fails a flow that ends on a page the observer didn't start on", () => {
+  const flow =
+    'flows: { next: { route: "/", steps: (page) => page.goto("http://localhost:3000/next") } }';
+  const dir = project({ "shifts.config.cjs": config(flow), ...LAST_RUN });
+  const result = cli(dir, ["run", "shifts.config.cjs", "before"], { FAKE: "next-unobserved" });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /observer never started/);
+  assert.match(result.stdout, /observer didn't start/);
   assert.equal(lastRun(dir), "last good run");
 });
+
+for (const [thrown, shown] of [
+  ["new Error()", "Error"],
+  ["undefined", "Failed without a message"],
+]) {
+  test(`fails a flow that throws ${thrown}, which has no message`, () => {
+    const flow = `flows: { next: { route: "/", steps: async () => { throw ${thrown}; } } }`;
+    const dir = project({ "shifts.config.cjs": config(flow), ...LAST_RUN });
+    const result = cli(dir, ["run", "shifts.config.cjs", "before"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, new RegExp(`! next mobile: 0 shifts, CLS 0 \\(${shown}\\)`));
+    assert.equal(lastRun(dir), "last good run");
+  });
+}
 
 test("turns a failure outside the page into a failed row of the report", () => {
   const dir = project({ "shifts.config.cjs": config('routes: ["/"]'), ...LAST_RUN });
@@ -290,6 +367,14 @@ test("turns a failure outside the page into a failed row of the report", () => {
   assert.equal(result.status, 1);
   assert.match(report(dir, "before.incomplete"), /\*\*Error:\*\* storageState file missing/);
   assert.equal(lastRun(dir), "last good run");
+});
+
+test("closes the browser context of each measurement that failed to set up", () => {
+  const dir = project({ "shifts.config.cjs": config('routes: ["/a", "/b"]') });
+  const result = cli(dir, ["run", "shifts.config.cjs", "before"], { FAKE: "page-setup" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /2 of 2 measurements failed/);
+  assert.match(result.stdout, /contexts open at close: 0/);
 });
 
 test("judges the page by its own shifts and load, not its iframes' or images'", () => {

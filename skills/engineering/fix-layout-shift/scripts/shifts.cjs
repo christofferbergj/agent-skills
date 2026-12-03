@@ -92,6 +92,8 @@ function artifactNames(measurements) {
 // script through the exposed binding, so a navigation, which starts a new
 // document and runs this again, can't lose the entries already recorded.
 function observeShifts(outline) {
+  // A browser without layout-shift entries accepts observe() and records nothing.
+  if (!PerformanceObserver.supportedEntryTypes?.includes("layout-shift")) return;
   const doc = Math.random().toString(36).slice(2);
   const send = (message) => Promise.resolve(window.__layoutShiftRecord(message)).catch(() => {});
   const selector = (el) => {
@@ -160,6 +162,8 @@ function observeShifts(outline) {
       });
     }
   }).observe({ type: "layout-shift", buffered: true });
+  // Lets the script check that the page a measurement ends on was observed.
+  window.__layoutShiftDoc = doc;
   send({ doc });
 }
 
@@ -167,6 +171,12 @@ function observeShifts(outline) {
 // before it reaches the report, and element names lose the characters that
 // could break out of their code span.
 const finite = (v) => (Number.isFinite(v) ? v : 0);
+// A failed row's one-line reason. It's never empty, because an empty reason
+// would pass the row, and the run, as clean.
+const reason = (e) =>
+  String((e && e.message) || e || "")
+    .trim()
+    .split("\n")[0] || "Failed without a message";
 const box = (r) =>
   r && typeof r === "object"
     ? { x: finite(r.x), y: finite(r.y), w: finite(r.w), h: finite(r.h) }
@@ -212,7 +222,7 @@ function cls(shifts) {
 async function measure(
   browser,
   config,
-  { name, route, steps, file },
+  { kind, name, route, steps, file },
   [widthName, [width, height]],
   dir,
 ) {
@@ -272,14 +282,19 @@ async function measure(
       await page.waitForTimeout(settle);
     }
     if (failedLoad) throw new Error(failedLoad);
-    if (!docs.size) throw new Error("The layout-shift observer never started");
+    const last = await page.evaluate(() => window.__layoutShiftDoc);
+    if (typeof last !== "string" || !docs.has(last))
+      throw new Error(
+        "The layout-shift observer didn't start on the page this measurement ended on",
+      );
   } catch (e) {
-    error = e.message.split("\n")[0];
+    error = reason(e);
   }
   const video = page.video();
   await ctx.close();
   if (video) await video.saveAs(path.join(dir, file));
   return {
+    kind,
     name,
     route,
     width: widthName,
@@ -370,16 +385,21 @@ async function run(configPath, label) {
     for (const w of widths) {
       const file = files[results.length];
       // A failure outside the page, such as an unreadable storageState or a
-      // video that won't save, still becomes a failed row in the report.
-      const r = await measure(browser, config, { ...target, file }, w, staging).catch((e) => ({
-        name: target.name,
-        route: target.route,
-        width: w[0],
-        video: file,
-        error: e.message.split("\n")[0],
-        cls: 0,
-        shifts: [],
-      }));
+      // video that won't save, still becomes a failed row in the report, and
+      // the browser context it left open is closed.
+      const r = await measure(browser, config, { ...target, file }, w, staging).catch(async (e) => {
+        await Promise.all(browser.contexts().map((c) => c.close().catch(() => {})));
+        return {
+          kind: target.kind,
+          name: target.name,
+          route: target.route,
+          width: w[0],
+          video: file,
+          error: reason(e),
+          cls: 0,
+          shifts: [],
+        };
+      });
       results.push(r);
       console.log(
         `${r.error ? "!" : r.shifts.length ? "×" : "✓"} ${r.name} ${r.width}: ${r.shifts.length} shifts, CLS ${r.cls}${r.error ? ` (${r.error})` : ""}`,
@@ -419,12 +439,17 @@ async function login(configPath) {
   await page.goto(config.baseURL);
   console.log("Sign in in the browser window, then press Enter here.");
   await new Promise((resolve) => process.stdin.once("data", resolve));
-  // The session is a credential, so it goes into a fresh owner-only file that
-  // replaces any older one, whose permissions may be wider.
+  // The session is a credential, so it's written to a new owner-only file in a
+  // fresh folder, then moved over any older file, whose permissions may be wider.
   const state = JSON.stringify(await ctx.storageState(), null, 2);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(`${file}.${process.pid}`, state, { mode: 0o600 });
-  fs.renameSync(`${file}.${process.pid}`, file);
+  const temp = fs.mkdtempSync(path.join(path.dirname(file), ".session-"));
+  try {
+    fs.writeFileSync(path.join(temp, "state.json"), state, { mode: 0o600 });
+    fs.renameSync(path.join(temp, "state.json"), file);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
   await browser.close();
   console.log(`Saved the session to ${path.relative(process.cwd(), file)}. Keep it out of git.`);
   process.exit(0);
@@ -436,14 +461,14 @@ function compare(beforeLabel, afterLabel) {
   const before = path.join(ROOT, slug(beforeLabel));
   const after = path.join(ROOT, slug(afterLabel));
   const out = path.join(ROOT, "compare");
-  // Videos pair by the page and width each run's report recorded them for, not
-  // by file name, so a changed config can't pass one page off as another.
+  // Videos pair by the target and width each run's report recorded them for,
+  // not by file name, so a changed config can't pass one page off as another.
   const videos = (dir) => {
     const report = path.join(dir, "report.json");
     if (!fs.existsSync(report))
       throw new Error(`No complete run at ${path.relative(process.cwd(), dir)}`);
     const rows = JSON.parse(fs.readFileSync(report, "utf8"));
-    return new Map(rows.map((r) => [`${r.name} (${r.width})`, path.join(dir, r.video)]));
+    return new Map(rows.map((r) => [`${r.kind} ${r.name} (${r.width})`, path.join(dir, r.video)]));
   };
   const [left, right] = [videos(before), videos(after)];
   const missing = [
