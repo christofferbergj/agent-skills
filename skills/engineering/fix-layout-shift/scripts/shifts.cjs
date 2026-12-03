@@ -71,18 +71,19 @@ const slug = (s) =>
     .replace(/^-|-$/g, "")
     .toLowerCase() || "home";
 
-// One file name per target. "/" and "/home" both slug to "home", and a flow can
-// share a route's name, so colliding names get a suffix from the target's kind
-// and name, which stays the same from one run to the next.
-function artifactNames(targets) {
+// One video name per target and width. "/" and "/home" both slug to "home",
+// and a flow can share a route's name, so colliding names get a suffix from the
+// target and width, which stays the same from one run to the next.
+function artifactNames(measurements) {
+  const base = (m) => `${slug(m.name)}-${slug(m.width)}`;
   const count = new Map();
-  for (const t of targets) count.set(slug(t.name), (count.get(slug(t.name)) || 0) + 1);
-  const names = targets.map((t) =>
-    count.get(slug(t.name)) > 1
-      ? `${slug(t.name)}-${createHash("sha1").update(`${t.kind} ${t.name}`).digest("hex").slice(0, 6)}`
-      : slug(t.name),
+  for (const m of measurements) count.set(base(m), (count.get(base(m)) || 0) + 1);
+  const names = measurements.map((m) =>
+    count.get(base(m)) > 1
+      ? `${slug(m.name)}-${createHash("sha1").update(`${m.kind} ${m.name} ${m.width}`).digest("hex").slice(0, 6)}-${slug(m.width)}.webm`
+      : `${base(m)}.webm`,
   );
-  const repeated = targets.find((t, i) => names.indexOf(names[i]) !== i);
+  const repeated = measurements.find((m, i) => names.indexOf(names[i]) !== i);
   if (repeated) throw new Error(`The ${repeated.kind} ${repeated.name} is listed twice`);
   return names;
 }
@@ -93,7 +94,6 @@ function artifactNames(targets) {
 function observeShifts(outline) {
   const doc = Math.random().toString(36).slice(2);
   const send = (message) => Promise.resolve(window.__layoutShiftRecord(message)).catch(() => {});
-  send({ doc });
   const selector = (el) => {
     let s = el.tagName.toLowerCase();
     if (el.id) s += "#" + el.id;
@@ -160,6 +160,7 @@ function observeShifts(outline) {
       });
     }
   }).observe({ type: "layout-shift", buffered: true });
+  send({ doc });
 }
 
 // The page's own scripts can call the binding too, so every field is coerced
@@ -211,7 +212,7 @@ function cls(shifts) {
 async function measure(
   browser,
   config,
-  { name, route, steps, file: stem },
+  { name, route, steps, file },
   [widthName, [width, height]],
   dir,
 ) {
@@ -226,14 +227,26 @@ async function measure(
   const shifts = [];
   const docs = new Map();
   let phase = "load";
-  await ctx.exposeBinding("__layoutShiftRecord", (_source, m) => {
-    if (!m || typeof m !== "object") return;
+  // The init script also runs in every iframe, whose shifts aren't the page's.
+  await ctx.exposeBinding("__layoutShiftRecord", (source, m) => {
+    if (source.frame !== source.page.mainFrame() || !m || typeof m !== "object") return;
     const doc = String(m.doc);
     if (!docs.has(doc)) docs.set(doc, docs.size + 1);
     if (m.t !== undefined) shifts.push(toShift(m, phase, docs.get(doc)));
   });
   const page = await ctx.newPage();
   await page.addInitScript(observeShifts, process.env.NO_OUTLINES !== "1");
+  // Any page the measurement lands on, in the load or later in a flow, must
+  // load without an HTTP error, or its shifts belong to an error page.
+  let failedLoad = null;
+  page.on("response", (response) => {
+    if (
+      response.status() >= 400 &&
+      response.request().isNavigationRequest() &&
+      response.frame() === page.mainFrame()
+    )
+      failedLoad ??= `HTTP ${response.status()} from ${new URL(response.url()).pathname}`;
+  });
 
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Network.enable");
@@ -246,11 +259,8 @@ async function measure(
   const settle = config.settle ?? 3000;
   let error = null;
   try {
-    const response = await page.goto(new URL(route, config.baseURL).href, {
-      waitUntil: "load",
-      timeout: 120000,
-    });
-    if (response && !response.ok()) throw new Error(`HTTP ${response.status()} from ${route}`);
+    await page.goto(new URL(route, config.baseURL).href, { waitUntil: "load", timeout: 120000 });
+    if (failedLoad) throw new Error(failedLoad);
     await page.waitForLoadState("networkidle", { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(settle);
     if (steps) {
@@ -261,13 +271,13 @@ async function measure(
       await page.waitForLoadState("networkidle", { timeout: 30000 }).catch(() => {});
       await page.waitForTimeout(settle);
     }
+    if (failedLoad) throw new Error(failedLoad);
     if (!docs.size) throw new Error("The layout-shift observer never started");
   } catch (e) {
     error = e.message.split("\n")[0];
   }
   const video = page.video();
   await ctx.close();
-  const file = `${stem}-${slug(widthName)}.webm`;
   if (video) await video.saveAs(path.join(dir, file));
   return {
     name,
@@ -342,8 +352,9 @@ async function run(configPath, label) {
       steps: f.steps,
     })),
   ];
-  artifactNames(targets).forEach((file, i) => (targets[i].file = file));
   const widths = Object.entries(config.widths || DEFAULT_WIDTHS);
+  const files = artifactNames(targets.flatMap((t) => widths.map(([width]) => ({ ...t, width }))));
+  if (!files.length) throw new Error("The config lists no routes, flows, or widths to measure");
   const browser = await chromium.launch({
     channel: process.env.CHROME_PATH ? undefined : "chrome",
     executablePath: process.env.CHROME_PATH || undefined,
@@ -357,7 +368,18 @@ async function run(configPath, label) {
   const results = [];
   for (const target of targets) {
     for (const w of widths) {
-      const r = await measure(browser, config, target, w, staging);
+      const file = files[results.length];
+      // A failure outside the page, such as an unreadable storageState or a
+      // video that won't save, still becomes a failed row in the report.
+      const r = await measure(browser, config, { ...target, file }, w, staging).catch((e) => ({
+        name: target.name,
+        route: target.route,
+        width: w[0],
+        video: file,
+        error: e.message.split("\n")[0],
+        cls: 0,
+        shifts: [],
+      }));
       results.push(r);
       console.log(
         `${r.error ? "!" : r.shifts.length ? "×" : "✓"} ${r.name} ${r.width}: ${r.shifts.length} shifts, CLS ${r.cls}${r.error ? ` (${r.error})` : ""}`,
@@ -397,10 +419,12 @@ async function login(configPath) {
   await page.goto(config.baseURL);
   console.log("Sign in in the browser window, then press Enter here.");
   await new Promise((resolve) => process.stdin.once("data", resolve));
-  // The session is a credential, so only its owner may read it, even when an
-  // older file with wider permissions is already there.
-  fs.writeFileSync(file, JSON.stringify(await ctx.storageState(), null, 2), { mode: 0o600 });
-  fs.chmodSync(file, 0o600);
+  // The session is a credential, so it goes into a fresh owner-only file that
+  // replaces any older one, whose permissions may be wider.
+  const state = JSON.stringify(await ctx.storageState(), null, 2);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(`${file}.${process.pid}`, state, { mode: 0o600 });
+  fs.renameSync(`${file}.${process.pid}`, file);
   await browser.close();
   console.log(`Saved the session to ${path.relative(process.cwd(), file)}. Keep it out of git.`);
   process.exit(0);
@@ -412,27 +436,35 @@ function compare(beforeLabel, afterLabel) {
   const before = path.join(ROOT, slug(beforeLabel));
   const after = path.join(ROOT, slug(afterLabel));
   const out = path.join(ROOT, "compare");
+  // Videos pair by the page and width each run's report recorded them for, not
+  // by file name, so a changed config can't pass one page off as another.
   const videos = (dir) => {
-    if (!fs.existsSync(dir))
+    const report = path.join(dir, "report.json");
+    if (!fs.existsSync(report))
       throw new Error(`No complete run at ${path.relative(process.cwd(), dir)}`);
-    return fs.readdirSync(dir).filter((f) => f.endsWith(".webm"));
+    const rows = JSON.parse(fs.readFileSync(report, "utf8"));
+    return new Map(rows.map((r) => [`${r.name} (${r.width})`, path.join(dir, r.video)]));
   };
   const [left, right] = [videos(before), videos(after)];
   const missing = [
-    ...left.filter((f) => !right.includes(f)).map((f) => `${slug(afterLabel)}/${f}`),
-    ...right.filter((f) => !left.includes(f)).map((f) => `${slug(beforeLabel)}/${f}`),
+    ...[...left.keys()].filter((k) => !right.has(k)).map((k) => `${k} in ${slug(afterLabel)}`),
+    ...[...right.keys()].filter((k) => !left.has(k)).map((k) => `${k} in ${slug(beforeLabel)}`),
+    ...[...left.values(), ...right.values()]
+      .filter((f) => !fs.existsSync(f))
+      .map((f) => path.relative(process.cwd(), f)),
   ];
   if (missing.length)
     throw new Error(
       `The two runs don't cover the same pages. Missing: ${missing.join(", ")}. Rerun with the same config.`,
     );
+  if (!left.size) throw new Error("The runs recorded no pages to compare");
   // The videos are built beside the last comparison and replace it only when
   // every pair encoded, so no stale video is left among the new ones.
   const staging = path.join(ROOT, "compare.incomplete");
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
-  for (const file of left) {
-    const dest = path.join(staging, file.replace(/\.webm$/, ".mp4"));
+  for (const [page, video] of left) {
+    const dest = path.join(staging, path.basename(video).replace(/\.webm$/, ".mp4"));
     // Before on the left, after on the right, a white gap between. The shorter
     // clip holds its last frame until the longer one ends.
     const r = spawnSync(
@@ -442,9 +474,9 @@ function compare(beforeLabel, afterLabel) {
         "-loglevel",
         "error",
         "-i",
-        path.join(before, file),
+        video,
         "-i",
-        path.join(after, file),
+        right.get(page),
         "-filter_complex",
         "[0:v]pad=iw+24:ih:0:0:white[l];[l][1:v]hstack=inputs=2,pad=ceil(iw/2)*2:ceil(ih/2)*2",
         "-c:v",
@@ -463,12 +495,12 @@ function compare(beforeLabel, afterLabel) {
       throw new Error(
         "ffmpeg isn't on the PATH. Install a full build from Homebrew or apt; Playwright's own can't encode H.264.",
       );
-    if (r.status !== 0) throw new Error(`ffmpeg failed on ${file}`);
+    if (r.status !== 0) throw new Error(`ffmpeg failed on ${page}`);
   }
   fs.rmSync(out, { recursive: true, force: true });
   fs.renameSync(staging, out);
-  for (const file of left)
-    console.log(path.relative(process.cwd(), path.join(out, file.replace(/\.webm$/, ".mp4"))));
+  for (const file of fs.readdirSync(out))
+    console.log(path.relative(process.cwd(), path.join(out, file)));
 }
 
 module.exports = { slug, artifactNames, cls };
