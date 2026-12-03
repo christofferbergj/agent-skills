@@ -5,7 +5,8 @@
  * missing when the scan froze none today by half an hour after it is due. An overview frozen but
  * not yet posted shows on the "In flight" line instead, since the run posting it reads this first.
  * The scan gives up on it, failing its unit, only on an idle thread, so while the thread stays busy
- * that line is the only sign.
+ * that line is the only sign. A scoped profile also prints its scope key as `scope: <key>`, which
+ * the run copies to the first line of `radar.md`, so a radar written under another scope is never read.
  */
 import { join } from "node:path";
 
@@ -39,6 +40,7 @@ export function status(org: string, now: Date): string {
   const lines = [
     snapshot === null ? "Health: no scan has run yet" : `Health: ${healthLine(snapshot, zone)}`,
   ];
+  if (key !== undefined) lines.push(`scope: ${key}`);
 
   const stamp = parseTime(readText(join(folder, "scan.stamp")) ?? "");
   const inWindow = addMinutes(opens, FIRST_SCAN) <= at.clock && at.clock <= closes;

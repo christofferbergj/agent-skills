@@ -6,12 +6,12 @@ import { Org, THU, linearTime, slackTs, utc } from "./helpers.ts";
 const project = "00000000-0000-4000-8000-000000000002";
 const team = "ENG";
 
-function scoped(org: Org, action = false) {
+function scoped(org: Org, action = false, linearTools = ["tools.linear.list_issues"]) {
   org.writeProfile((p) => {
     const [linear, slack] = p.sources;
     assert.ok(linear && slack);
     p.sources = [
-      { ...linear, teams: [], scope: { team, project }, tools: ["tools.linear.list_issues"] },
+      { ...linear, teams: [], scope: { team, project }, tools: linearTools },
       { ...slack, scope: { channel: "C0DEV" } },
       { ...slack, name: "second", channels: [], scope: { channel: "C2DEV" } },
     ];
@@ -247,3 +247,15 @@ for (const lookback of [false, true]) {
     assert.equal(org.sent().length, lookback ? 1 : 0);
   });
 }
+
+test("status prints the scope key only for a scoped profile, and a source edit changes it", (t) => {
+  const org = new Org(t);
+  assert.doesNotMatch(org.status("09:00"), /^scope:/m);
+  scoped(org);
+  const key = org.status("09:00").match(/^scope: ([0-9a-f]{64})$/m)?.[1];
+  assert.ok(key);
+  scoped(org, false, ["tools.linear.list_issues", "tools.linear.list_comments"]);
+  const changed = org.status("09:00").match(/^scope: ([0-9a-f]{64})$/m)?.[1];
+  assert.ok(changed);
+  assert.notEqual(changed, key);
+});
