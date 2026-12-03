@@ -216,7 +216,10 @@ test("refuses to replace the last comparison with an empty one", () => {
   const dir = project({ ...recorded("before", []), ...recorded("after", []), ...OLD_COMPARISON });
   const result = compareRuns(dir);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /no pages to compare/);
+  assert.match(
+    result.stderr,
+    /no pages to compare\. Record before again, only from the code before the fixes\. Rerun after\./,
+  );
   assert.deepEqual(comparison(dir), ["old-mobile.mp4"]);
 });
 
@@ -264,7 +267,7 @@ test("says how to get ffmpeg when it isn't on the PATH", () => {
 test("refuses to compare against an after run whose last attempt failed, even on its config", () => {
   const dir = project({
     "shifts.config.cjs": config('routes: ["/"]'),
-    "typo.config.cjs": config('flows: { checkout: { route: "/", step: async () => {} } }'),
+    "typo.config.cjs": 'throw new Error("typo in the config");',
   });
   for (const label of ["before", "after"])
     assert.equal(cli(dir, ["run", "shifts.config.cjs", label]).status, 0);
@@ -281,7 +284,27 @@ test("refuses to compare against an after run whose last attempt failed, even on
 test("prints a refusal as its message, not a stack trace", () => {
   const result = cli(project(), ["compare", "before", "after"]);
   assert.equal(result.status, 1);
-  assert.equal(result.stderr, "No complete run at out/layout-shift/before\n");
+  assert.equal(
+    result.stderr,
+    "No complete run at out/layout-shift/before. Record before again, only from the code before the fixes.\n",
+  );
+});
+
+test("compares against the last complete baseline when a later attempt at it failed", () => {
+  const dir = project({
+    ...recorded("before", [HOME]),
+    ...recorded("after", [HOME]),
+    "out/layout-shift/before.incomplete/report.md": "a failed attempt",
+  });
+  const result = compareRuns(dir);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("refuses to compare a run with itself", () => {
+  const dir = project({ ...recorded("before", [HOME]) });
+  const result = cli(dir, ["compare", "Before", "before"]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Compare two different runs/);
 });
 
 test("publishes a complete run in place of the last one", () => {
@@ -314,12 +337,14 @@ test("keeps a flow's shifts from before and after it loads another page", () => 
   );
 });
 
-test("measures a form a flow submits that comes back with its validation errors", () => {
-  const dir = project({ "shifts.config.cjs": config(flowTo("/invite")) });
-  const spec = { pages: { "/invite": { status: 422, method: "POST" } } };
-  const result = cli(dir, ["run", "shifts.config.cjs", "before"], fake(spec));
-  assert.equal(result.status, 0, result.stdout);
-});
+for (const status of [400, 422]) {
+  test(`measures a form a flow submits that comes back with its validation errors (${status})`, () => {
+    const dir = project({ "shifts.config.cjs": config(flowTo("/invite")) });
+    const spec = { pages: { "/invite": { status, method: "POST" } } };
+    const result = cli(dir, ["run", "shifts.config.cjs", "before"], fake(spec));
+    assert.equal(result.status, 0, result.stdout);
+  });
+}
 
 test("fails a flow whose form post lands on a server error", () => {
   const { result } = failedRun(flowTo("/invite"), {

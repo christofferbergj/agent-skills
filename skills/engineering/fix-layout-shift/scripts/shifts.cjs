@@ -67,12 +67,15 @@ const slug = (s) =>
     .replace(/^-|-$/g, "")
     .toLowerCase() || "home";
 
+// What identifies a measurement, in a run's plan and in its report.
+const measurementKey = (m) => JSON.stringify([m.kind, m.name, m.width]);
+
 // One video name per target and width. "/" and "/home" both slug to "home",
 // and a flow can share a route's name, so names that collide get a number after
 // an underscore. slug() never writes one, so a numbered name can't match
 // another target's. Names that don't collide stay as upstream names them.
 function artifactNames(measurements) {
-  const ids = measurements.map((m) => JSON.stringify([m.kind, m.name, m.width]));
+  const ids = measurements.map(measurementKey);
   const repeated = measurements.find((m, i) => ids.indexOf(ids[i]) !== i);
   if (repeated) throw new Error(`The ${repeated.kind} ${repeated.name} is listed twice`);
   const base = (m) => `${slug(m.name)}-${slug(m.width)}`;
@@ -385,7 +388,7 @@ async function run(configPath, label) {
   // The new run is built beside the last complete one and replaces it only
   // once every page was measured, so a failed retry never loses the baseline.
   // Until then the staging folder marks the label's last attempt as failed,
-  // which stops compare from using the older videos.
+  // which stops compare from using an after run's older videos.
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
   const config = require(path.resolve(configPath));
@@ -487,6 +490,7 @@ function compare(beforeLabel, afterLabel) {
     throw new Error("usage: node shifts.cjs compare <before> <after>");
   const before = path.join(ROOT, slug(beforeLabel));
   const after = path.join(ROOT, slug(afterLabel));
+  if (before === after) throw new Error("Compare two different runs, such as before and after");
   const out = path.join(ROOT, "compare");
   // Videos pair by the target and width each run's report recorded them for,
   // not by file name, so a changed config can't pass one page off as another.
@@ -506,11 +510,11 @@ function compare(beforeLabel, afterLabel) {
     );
   const videos = (dir) => {
     const report = path.join(dir, "report.json");
-    if (!fs.existsSync(report)) throw new Error(`No complete run at ${rel(dir)}`);
+    if (!fs.existsSync(report)) throw new Error(`No complete run at ${rel(dir)}. ${repair([dir])}`);
     const rows = JSON.parse(fs.readFileSync(report, "utf8"));
     return new Map(
       rows.map((r) => [
-        JSON.stringify([r.kind, r.name, r.width]),
+        measurementKey(r),
         { page: `${r.kind} ${r.name} (${r.width})`, dir, video: path.join(dir, r.video) },
       ]),
     );
@@ -526,7 +530,8 @@ function compare(beforeLabel, afterLabel) {
     throw new Error(
       `The two runs don't cover the same pages, and both need one config that lists every page. Missing: ${missing.map((m) => m.page).join(", ")}. ${repair(missing.map((m) => m.dir))}`,
     );
-  if (!left.size) throw new Error("The runs recorded no pages to compare");
+  if (!left.size)
+    throw new Error(`The runs recorded no pages to compare. ${repair([before, after])}`);
   const lost = [...left.values(), ...right.values()].filter((v) => !fs.existsSync(v.video));
   if (lost.length)
     throw new Error(
