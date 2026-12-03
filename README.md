@@ -114,6 +114,7 @@ For a feature or a bug, start with `pstack-mode` and give it the goal and how yo
 - [diagnosing-bugs](skills/engineering/diagnosing-bugs/SKILL.md)
 - [emil-design-eng](skills/engineering/emil-design-eng/SKILL.md)
 - [everystate](skills/engineering/everystate/SKILL.md)
+- [fix-layout-shift](skills/engineering/fix-layout-shift/SKILL.md)
 - [gestures](skills/engineering/gestures/SKILL.md)
 - [implement](skills/engineering/implement/SKILL.md)
 - [implement-spec](skills/engineering/implement-spec/SKILL.md)

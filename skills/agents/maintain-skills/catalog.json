@@ -319,6 +319,11 @@
           "directory": "skills/reviews/find-animation-opportunities"
         },
         {
+          "upstream": "skills/fix-layout-shift",
+          "local": "fix-layout-shift",
+          "directory": "skills/engineering/fix-layout-shift"
+        },
+        {
           "upstream": "skills/gestures",
           "local": "gestures",
           "directory": "skills/engineering/gestures"
@@ -362,7 +367,7 @@
         "write-swift": "Wrong stack: Swift, which none of the owner's projects use"
       },
       "sharedRoot": ".",
-      "sharedReviewedThrough": "cdc447ac47ade70daa931b5134a56f9ba0b26e95"
+      "sharedReviewedThrough": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf"
     }
   },
   "owners": {
