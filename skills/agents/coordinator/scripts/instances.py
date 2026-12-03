@@ -59,40 +59,44 @@ def _time(stamp: object) -> datetime | None:
 
 
 def _limits(window: str, model: str) -> bool:
-    """T3's windowLimitsModel: a scoped window limits a model whose token holds the scope."""
+    """windowLimitsModel in t3code's apps/server/src/provider/claudeUsageLimits.ts: a scoped
+    window limits a model whose token holds the scope."""
     return not window.startswith(SCOPED) or window[len(SCOPED):] in re.sub(r"[^a-z0-9]+", "_", model.lower())
 
 
-def _reading(caches: Path, instance: str) -> tuple[datetime | None, list[dict]]:
+Window = tuple[str, float, "datetime | None"]  # id, percent used, reset
+
+
+def _reading(caches: Path, instance: str) -> tuple[datetime | None, list[Window]]:
     """The time and usable windows of T3's usage reading of the instance, or (None, []) without one."""
     try:
         usage = json.loads((caches / f"{instance}.json").read_text()).get("usageLimits")
         checked, windows = _time(usage.get("checkedAt")), usage.get("windows")
     except (OSError, ValueError, AttributeError):
         return None, []
-    usable = [w for w in windows if isinstance(w, dict) and isinstance(w.get("usedPercent"), (int, float))] \
-        if isinstance(windows, list) else []
-    # T3 gives an account it couldn't read, or can't read at all, no windows and an `unavailable` reason.
-    return (checked, usable) if checked and usable else (None, [])
+    # T3 marks a reading it couldn't take `unavailable`, keeping any windows from before as they were.
+    if checked is None or "unavailable" in usage or not isinstance(windows, list):
+        return None, []
+    usable = [(str(w.get("id", "")), w["usedPercent"], _time(w.get("resetsAt"))) for w in windows
+              if isinstance(w, dict) and isinstance(w.get("usedPercent"), (int, float))]
+    return (checked, usable) if usable else (None, [])
 
 
-def state(reading: tuple[datetime | None, list[dict]], model: str, held: datetime | None,
+def state(reading: tuple[datetime | None, list[Window]], model: str, held: datetime | None,
           now: datetime) -> tuple[str, datetime | None]:
     """The instance's state and `until`, from T3's reading of it and its newest limit notice."""
     checked, windows = reading
     fresh = checked is not None and now - checked <= STALE
-    limiting = [(w["usedPercent"], _time(w.get("resetsAt"))) for w in windows
-                if _limits(str(w.get("id", "")), model)]
     # An old reading still proves exhaustion until its dated reset, and nothing else.
-    spent = [resets for used, resets in limiting if used >= 100 and (resets > now if resets else fresh)]
+    spent = [resets for window, used, resets in windows
+             if _limits(window, model) and used >= 100 and (resets > now if resets else fresh)]
     if spent:
         return "out", None if None in spent else max(spent)
     if held is not None and (checked is None or checked <= held):
         # T3 reads an idle account only while a T3 window is open, so the hold, which no model
         # names, ends at the soonest reset after the notice; a launch that still hits the limit
         # brings a new reading.
-        resets = (_time(w.get("resetsAt")) for w in windows)
-        lifts = min((moment for moment in resets if moment and moment > held), default=None)
+        lifts = min((resets for _, _, resets in windows if resets and resets > held), default=None)
         if lifts is None or lifts > now:
             return "held", lifts
     return ("free" if fresh else "unknown"), None
@@ -121,7 +125,7 @@ def preferred_order(config: Path) -> list[str]:
 
 
 def pick(sequence: list[str], drivers: dict[str, str], models: dict[str, str], held: dict[str, datetime],
-         caches: Path, now: datetime, unread: bool = False) -> dict:
+         caches: Path, now: datetime, unread: bool) -> dict:
     rows = []
     for instance in sequence:
         reading = (None, []) if unread else _reading(caches, instance)

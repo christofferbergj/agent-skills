@@ -17,7 +17,7 @@ Reads PSTACK_CONFIG or ~/.config/pstack/config.json. Every key is optional:
 A review or computerUse "model" may instead be a table keyed like its "effort", one model per
 kind; a kind the table leaves out runs as if no model were set.
 
-"instanceOrder", such as ["claudeAgent", "claude_fysioscout", "claude_adapt"], lists the
+"instanceOrder", such as ["claudeAgent", "claude_work", "claude_team"], lists the
 accounts /coordinator's scripts/instances.py falls back through after a project's home; this
 script doesn't read it.
 

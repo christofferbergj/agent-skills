@@ -39,7 +39,7 @@ Every real model written must be in the detected set, or, for a panel seat or se
 
 ### 5. Write the file
 
-Write the file atomically, outside installed instructions, with a schema version, one section per host (`claude-code`, `codex`) holding its `budget`, `roles`, `review`, and `computerUse` entries, the `codexUsage` thresholds, and the source location, in the keys `target.py --help` shows. Write only the user's choices, so a role without an entry takes /swarm's default and deleting an entry returns it there. Keep credentials in the providers' existing stores, not this file. Overwrite the whole file so re-runs stay idempotent, then read it back and compare it with the original. Preserve supported choices on both hosts outside the requested change. Run `target.py` for each changed route and check its model, effort, and speed against the choice and current quota.
+Write the file atomically, outside installed instructions, with a schema version, one section per host (`claude-code`, `codex`) holding its `budget`, `roles`, `review`, and `computerUse` entries, the `codexUsage` thresholds, the source location, and `instanceOrder`, in the keys `target.py --help` shows. Write only the user's choices, so a role without an entry takes /swarm's default and deleting an entry returns it there. Keep credentials in the providers' existing stores, not this file. Overwrite the whole file so re-runs stay idempotent, then read it back and compare it with the original. Preserve supported choices on both hosts outside the requested change. Run `target.py` for each changed route and check its model, effort, and speed against the choice and current quota.
 
 ### 6. Confirm
 

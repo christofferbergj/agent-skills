@@ -114,7 +114,7 @@ class Picker(unittest.TestCase):
         self.assertIsNone(result["pick"])
         self.assert_rechecks_within_the_hour(result)
 
-    def test_a_family_window_limits_only_that_familys_model(self):
+    def test_a_scoped_window_limits_only_its_model(self):
         self.reading("work", [window("seven_day", 50), window("seven_day_fable", 100), window("seven_day_opus_5_5", 90)])
         self.assertEqual(self.run_picker(model=("claudeAgent=claude-fable-5-2", "codex=x"))[1]["pick"], "own")
         self.assertEqual(self.run_picker()[1]["pick"], "work")
@@ -122,10 +122,10 @@ class Picker(unittest.TestCase):
         self.assertEqual(self.run_picker()[1]["pick"], "own")
 
     def test_each_vendor_is_read_against_its_own_model(self):
-        self.out("work", "own", "team")
-        self.reading("codex", [window("seven_day_fable", 100)])
-        _, result = self.run_picker(model=("codex=gpt-6.2-astra", "claudeAgent=claude-fable-5-2"))
-        self.assertEqual(result["pick"], "codex")
+        self.out("codex")
+        self.reading("work", [window("seven_day", 50), window("seven_day_fable", 100)])
+        _, result = self.run_picker(home="codex", model=("codex=gpt-6.2-astra", "claudeAgent=claude-fable-5-2"))
+        self.assertEqual(result["pick"], "own")
 
     def test_an_undated_full_window_leaves_the_reset_unknown(self):
         self.reading("work", [window("five_hour", 100, None), window("seven_day", 100, timedelta(hours=20))])
@@ -234,10 +234,12 @@ class Picker(unittest.TestCase):
 
     def test_an_unavailable_reading_is_unknown(self):
         self.out("work")
-        (self.caches / "own.json").write_text(json.dumps({"usageLimits": {
-            "checkedAt": stamp(timedelta(0)), "windows": [], "unavailable": {"reason": "probeFailed"}}}))
-        _, result = self.run_picker("--held", f"own={stamp(-timedelta(minutes=1))}")
-        self.assertEqual((result["pick"], self.states(result)["own"]), ("team", "held"))
+        for windows in ([], [window("seven_day", 20, timedelta(minutes=-30))]):  # T3 keeps old windows
+            with self.subTest(windows=windows):
+                (self.caches / "own.json").write_text(json.dumps({"usageLimits": {
+                    "checkedAt": stamp(timedelta(0)), "windows": windows, "unavailable": {"reason": "probeFailed"}}}))
+                _, result = self.run_picker("--held", f"own={stamp(-timedelta(hours=1))}")
+                self.assertEqual((result["pick"], self.states(result)["own"]), ("team", "held"))
 
     def test_a_broken_configuration_is_a_usage_error(self):
         for configuration in ({"instanceOrder": "own"}, ORDER):
