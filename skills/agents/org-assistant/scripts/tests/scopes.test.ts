@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { test } from "node:test";
 import { Org, THU, linearTime, slackTs, utc } from "./helpers.ts";
 
@@ -248,14 +249,31 @@ for (const lookback of [false, true]) {
   });
 }
 
-test("status prints the scope key only for a scoped profile, and a source edit changes it", (t) => {
+test("status flags a radar written under another scope, and a scoped profile's line stays put", (t) => {
   const org = new Org(t);
-  assert.doesNotMatch(org.status("09:00"), /^scope:/m);
+  const scopeLine = () => org.status("09:00").match(/^scope: .+$/m)?.[0];
+  const otherScope = () => /^Radar: from another scope/m.test(org.status("09:00"));
+  const radar = (first: string) => {
+    mkdirSync(dirname(org.statePath("radar.md")), { recursive: true });
+    writeFileSync(org.statePath("radar.md"), `${first}\nENG-1 open\n`);
+  };
+
+  radar("# Radar");
+  assert.equal(scopeLine(), undefined);
+  assert.equal(otherScope(), false, "an unscoped profile keeps its radar");
+
   scoped(org);
-  const key = org.status("09:00").match(/^scope: ([0-9a-f]{64})$/m)?.[1];
-  assert.ok(key);
+  const line = scopeLine();
+  assert.ok(line);
+  assert.equal(scopeLine(), line, "the line is the same on every run");
+  assert.equal(otherScope(), true, "a radar from before the scope is not this scope's");
+  radar(line);
+  assert.equal(otherScope(), false);
+
   scoped(org, false, ["tools.linear.list_issues", "tools.linear.list_comments"]);
-  const changed = org.status("09:00").match(/^scope: ([0-9a-f]{64})$/m)?.[1];
-  assert.ok(changed);
-  assert.notEqual(changed, key);
+  assert.notEqual(scopeLine(), line, "a source edit starts a new scope");
+  assert.equal(otherScope(), true);
+
+  org.writeProfile();
+  assert.equal(otherScope(), true, "leaving scoped operation drops the scoped radar");
 });
