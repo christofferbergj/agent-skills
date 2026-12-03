@@ -18,7 +18,7 @@ Read configured tracker and project artifacts when the spec requires them; a loc
 
 Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). Reuse a fixed point already supplied by the invoking workflow. If none is established, propose the repository's actual merge-base; ask only when the intended scope is ambiguous.
 
-Resolve the base and reviewed head to immutable SHAs. The diff is `git diff <merge-base-sha> <head-sha>`, against the merge-base of the fixed point and head, plus the working changes: staged, unstaged, and untracked files (`git ls-files --others --exclude-standard`), captured in a snapshot whose hashes and read command you record. List the commits with `git log <merge-base-sha>..<head-sha> --oneline`. When the invoking workflow pins the reviewed revisions, such as /review-loop's packet, review those alone. Both axes review the same artifact.
+Resolve the base and reviewed head to immutable SHAs. The diff is `git diff <merge-base-sha> <head-sha>`, against the merge-base of the fixed point and head, plus the working changes: staged, unstaged, and untracked files (`git ls-files --others --exclude-standard`), captured in a snapshot whose hashes and read command you record. List the commits with `git log <merge-base-sha>..<head-sha> --oneline`. When the invoking workflow pins the reviewed revisions, such as /review-loop's packet, review those alone, through its saved diff and file list when it supplies them. Both axes review the same artifact.
 
 Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
 
@@ -59,7 +59,7 @@ Each smell reads _what it is_ → _how to fix_; match it against the diff:
 
 ### 4. Spawn both sub-agents in parallel
 
-Use /swarm to issue the two independent briefs within host capacity and collect terminal results. Include resolved rubrics and artifact paths in each brief. Each brief tells the reviewer to read the pinned revisions with `git show <sha>:<path>` and `git diff <base> <head>`, and the captured snapshot of working changes, so the shared checkout stays on its branch while the caller commits fixes. If the caller supplies a Pstack adversarial lens, assign it explicitly without replacing either axis; reuse a completed equivalent pass only for the same artifact and scope. Disclose native or sequential fallback.
+Use /swarm to issue the two independent briefs within host capacity and collect terminal results. Include resolved rubrics and artifact paths in each brief. Each brief tells the reviewer to read the pinned revisions with `git show <sha>:<path>` and `git diff <base> <head>`, and the captured snapshot of working changes, or the caller's saved diff and file list when step 1 took them, so the shared checkout stays on its branch while the caller commits fixes. If the caller supplies a Pstack adversarial lens, assign it explicitly without replacing either axis; reuse a completed equivalent pass only for the same artifact and scope. Disclose native or sequential fallback.
 
 **Standards sub-agent prompt** should include:
 
