@@ -21,7 +21,7 @@ Then orient:
 2. Run `node scripts/assistant.ts status <org>`. Except on a private timer wake, open the reply with each ⚠️ line it prints as a Risk row for an old scan stamp, a missing overview, a failing source, or an expired sign-in. When `status` fails, report its error and leave `radar.md` unread and unwritten this run. Otherwise read `radar.md` in the state folder, unless `status` printed `Radar: from another scope`: then start from an empty radar without opening the file.
 3. Run `node scripts/assistant.ts ledger <org> call show` for the current scope’s open call, its id, and its age.
 
-**Complete when** you know the user's rules, the current radar or that none applies to this scope, the open call, and the health of every source, or `status` failed and the reply reports its error.
+**Complete when** you know the user's rules and the open call, and either `status` succeeded and you know the health of every source and the current radar or that none applies to this scope, or `status` failed and the reply reports its error.
 
 ## 2. Handle the trigger
 
