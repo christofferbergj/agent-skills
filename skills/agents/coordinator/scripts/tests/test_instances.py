@@ -12,6 +12,12 @@ DRIVERS = {"codex": "codex", "team": "claudeAgent", "work": "claudeAgent", "own"
 ORDER = ["work", "own", "team"]  # the user's order: work and own fall back to each other, then team
 
 
+def models(claude: str = "claude-opus-5-5", **chosen: str) -> tuple:
+    """--model values: every Claude instance on `claude` and Codex on gpt-6.2-astra, unless chosen."""
+    picked = {i: claude for i, d in DRIVERS.items() if d == "claudeAgent"} | {"codex": "gpt-6.2-astra"} | chosen
+    return tuple(f"{i}={m}" for i, m in picked.items())
+
+
 def stamp(delta: timedelta) -> str:
     return (NOW + delta).isoformat().replace("+00:00", "Z")
 
@@ -45,7 +51,7 @@ class Picker(unittest.TestCase):
         for instance in instances:
             self.reading(instance, [window("seven_day", 100, resets)])
 
-    def run_picker(self, *args, home="work", listed=DRIVERS, model=("claudeAgent=claude-opus-5-5", "codex=gpt-6.2-astra")):
+    def run_picker(self, *args, home="work", listed=DRIVERS, model=models()):
         env = {**os.environ, "T3CODE_HOME": str(self.caches.parent), "PSTACK_CONFIG": str(self.config)}
         command = [sys.executable, str(SCRIPT), "--home", home, "--listed", *(f"{i}={d}" for i, d in listed.items())]
         for value in model:
@@ -116,7 +122,7 @@ class Picker(unittest.TestCase):
 
     def test_a_scoped_window_limits_only_its_model(self):
         self.reading("work", [window("seven_day", 50), window("seven_day_fable", 100), window("seven_day_opus_5_5", 90)])
-        self.assertEqual(self.run_picker(model=("claudeAgent=claude-fable-5-2", "codex=x"))[1]["pick"], "own")
+        self.assertEqual(self.run_picker(model=models("claude-fable-5-2"))[1]["pick"], "own")
         self.assertEqual(self.run_picker()[1]["pick"], "work")
         self.reading("work", [window("seven_day", 50), window("seven_day_opus_5_5", 100)])
         self.assertEqual(self.run_picker()[1]["pick"], "own")
@@ -124,7 +130,7 @@ class Picker(unittest.TestCase):
     def test_each_vendor_is_read_against_its_own_model(self):
         self.out("codex")
         self.reading("work", [window("seven_day", 50), window("seven_day_fable", 100)])
-        _, result = self.run_picker(home="codex", model=("codex=gpt-6.2-astra", "claudeAgent=claude-fable-5-2"))
+        _, result = self.run_picker(home="codex", model=models("claude-fable-5-2"))
         self.assertEqual(result["pick"], "own")
 
     def test_an_undated_full_window_leaves_the_reset_unknown(self):
@@ -241,6 +247,13 @@ class Picker(unittest.TestCase):
                 _, result = self.run_picker("--held", f"own={stamp(-timedelta(hours=1))}")
                 self.assertEqual((result["pick"], self.states(result)["own"]), ("team", "held"))
 
+    def test_an_unavailable_reading_still_proves_a_dated_exhaustion(self):
+        (self.caches / "work.json").write_text(json.dumps({"usageLimits": {
+            "checkedAt": stamp(-timedelta(hours=3)), "unavailable": {"reason": "probeFailed"},
+            "windows": [window("seven_day", 100, timedelta(hours=5)), window("five_hour", 20)]}}))
+        _, result = self.run_picker()
+        self.assertEqual((result["pick"], self.states(result)["work"]), ("own", "out"))
+
     def test_a_broken_configuration_is_a_usage_error(self):
         for configuration in ({"instanceOrder": "own"}, ORDER):
             with self.subTest(configuration=configuration):
@@ -254,13 +267,19 @@ class Picker(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("--held", error)
 
-    def test_a_model_without_its_vendor_is_a_usage_error(self):
+    def test_each_instance_is_read_against_its_own_model(self):
+        self.out("work")
+        self.reading("own", [window("seven_day", 50), window("seven_day_fable", 100)])
+        self.assertEqual(self.run_picker(model=models(own="claude-fable-5-2"))[1]["pick"], "team")
+        self.assertEqual(self.run_picker()[1]["pick"], "own")
+
+    def test_a_model_without_its_instance_is_a_usage_error(self):
         code, error = self.run_picker(model=("claude-opus-5-5",))
         self.assertEqual(code, 2)
         self.assertIn("ID=VALUE", error)
 
-    def test_a_vendor_in_the_order_without_a_model_is_a_usage_error(self):
-        code, error = self.run_picker(model=("claudeAgent=claude-opus-5-5",))
+    def test_an_instance_in_the_order_without_a_model_is_a_usage_error(self):
+        code, error = self.run_picker(model=tuple(m for m in models() if not m.startswith("codex=")))
         self.assertEqual(code, 2)
         self.assertIn("codex", error)
 

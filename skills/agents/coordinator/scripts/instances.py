@@ -3,7 +3,7 @@
 account's usage, so no launch or send starts on an account that is out of usage.
 references/usage-limits.md says when to run it.
 
-  instances.py --home ID --listed ID=DRIVER [ID=DRIVER...] --model DRIVER=MODEL [...]
+  instances.py --home ID --listed ID=DRIVER [ID=DRIVER...] --model ID=MODEL [...]
                [--order ID [ID...]] [--held ID=TIME ...] [--unread]
 
 --listed names each instance a task may run on, with its driverKind, such as
@@ -13,8 +13,8 @@ configuration (PSTACK_CONFIG or ~/.config/pstack/config.json), then the other li
 of the home's driver, then the listed instances of the counterpart vendor: Codex for a Claude
 home, Claude for a Codex home.
 
---model names the model a task would run on each driver in the order, as
-claudeAgent=claude-opus-5-5. A window T3 scopes to one model, such as seven_day_fable, limits
+--model names the model a task would run on each instance in the order, as
+claude_work=claude-opus-5-5. A window T3 scopes to one model, such as seven_day_fable, limits
 only that model, by T3's own rule; every other window limits every model. --held names an
 instance whose usage-limit notice arrived at TIME (ISO 8601); the newest per instance counts.
 --unread sets T3's readings aside, for a task on another machine whose accounts T3 here
@@ -74,12 +74,16 @@ def _reading(caches: Path, instance: str) -> tuple[datetime | None, list[Window]
         checked, windows = _time(usage.get("checkedAt")), usage.get("windows")
     except (OSError, ValueError, AttributeError):
         return None, []
-    # T3 marks a reading it couldn't take `unavailable`, keeping any windows from before as they were.
-    if checked is None or "unavailable" in usage or not isinstance(windows, list):
-        return None, []
     usable = [(str(w.get("id", "")), w["usedPercent"], _time(w.get("resetsAt"))) for w in windows
-              if isinstance(w, dict) and isinstance(w.get("usedPercent"), (int, float))]
-    return (checked, usable) if usable else (None, [])
+              if isinstance(w, dict) and isinstance(w.get("usedPercent"), (int, float))] \
+        if isinstance(windows, list) else []
+    if checked is None or not usable:
+        return None, []
+    # T3 marks a reading it couldn't complete `unavailable`, beside old windows or ones a limit event
+    # just sent, so of those only a full window still proves anything, until its dated reset.
+    if "unavailable" in usage:
+        return None, [w for w in usable if w[1] >= 100]
+    return checked, usable
 
 
 def state(reading: tuple[datetime | None, list[Window]], model: str, held: datetime | None,
@@ -124,12 +128,12 @@ def preferred_order(config: Path) -> list[str]:
     return found
 
 
-def pick(sequence: list[str], drivers: dict[str, str], models: dict[str, str], held: dict[str, datetime],
-         caches: Path, now: datetime, unread: bool) -> dict:
+def pick(sequence: list[str], models: dict[str, str], held: dict[str, datetime], caches: Path,
+         now: datetime, unread: bool) -> dict:
     rows = []
     for instance in sequence:
         reading = (None, []) if unread else _reading(caches, instance)
-        rows.append((instance, *state(reading, models[drivers[instance]], held.get(instance), now)))
+        rows.append((instance, *state(reading, models[instance], held.get(instance), now)))
     chosen = next((instance for instance, name, _ in rows if name in ("free", "unknown")), None)
     result = {"pick": chosen, "order": [{"instance": instance, "state": name,
                                          "until": until.isoformat() if until else None}
@@ -162,7 +166,7 @@ def main() -> None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--home", required=True, help="the project's home instance")
     parser.add_argument("--listed", required=True, nargs="+", type=_pair, metavar="ID=DRIVER")
-    parser.add_argument("--model", required=True, action="append", type=_pair, metavar="DRIVER=MODEL")
+    parser.add_argument("--model", required=True, action="append", type=_pair, metavar="ID=MODEL")
     parser.add_argument("--order", nargs="+", metavar="ID", help="a standing rule's order, in place of instanceOrder")
     parser.add_argument("--held", action="append", default=[], type=_notice, metavar="ID=TIME")
     parser.add_argument("--unread", action="store_true", help="set T3's readings aside, for another machine")
@@ -176,14 +180,14 @@ def main() -> None:
     except ValueError as error:
         parser.error(str(error))
     sequence = order(args.home, preferred, drivers)
-    missing = sorted({drivers[i] for i in sequence} - models.keys())
+    missing = [i for i in sequence if i not in models]
     if missing:
         parser.error(f"--model names no model for {', '.join(missing)}")
     held: dict[str, datetime] = {}
     for instance, moment in args.held:
         held[instance] = max(moment, held.get(instance, moment))
     caches = Path(os.environ.get("T3CODE_HOME") or "~/.t3").expanduser() / "caches"
-    print(json.dumps(pick(sequence, drivers, models, held, caches, datetime.now(timezone.utc), args.unread),
+    print(json.dumps(pick(sequence, models, held, caches, datetime.now(timezone.utc), args.unread),
                      indent=1))
 
 
