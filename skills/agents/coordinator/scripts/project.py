@@ -59,6 +59,7 @@ import time
 from dataclasses import asdict
 from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 from project_queue import (PR_RANGE, PR_REF, PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells, _end, _line,
                            _pr_refs, _ranges, _row, _section, _unlabel, _write, priority, priority_note, queue_add, queue_batch,
@@ -134,7 +135,8 @@ def learn(lines: list[str], text: str) -> None:
     _insert(lines, "Learnings", _dated(text))
 
 
-def worker(lines: list[str], slug: str, **columns: str | None) -> None:
+def worker(lines: list[str], slug: str, **columns: str | None) -> dict[str, str]:
+    """Writes the row for slug, or a new one, and returns it as {column: cell}."""
     state = columns.get("state")
     if state is not None and not STATE.match(state):
         raise ProjectError(f"state {state!r} doesn't start with one of: {', '.join(STATES)}")
@@ -169,6 +171,7 @@ def worker(lines: list[str], slug: str, **columns: str | None) -> None:
         lines[rows[0]] = _row(cells)
     else:
         lines.insert(table[-1] + 1, _row(cells))
+    return dict(zip(header, cells))
 
 
 def listen(lines: list[str], key: str, value: str) -> None:
@@ -370,9 +373,16 @@ THREAD_ROW = re.compile(r"(running|overdue|unknown)\b")  # a row whose thread sh
 PR_ROW = re.compile(r"(running|overdue|unknown|waiting|stuck)\b")  # a row whose PR is still open work
 LINK = re.compile(r"t3-thread://v2/([^/>\s)]+)/([^>\s)]+)")  # bare, in <…>, or a Markdown link's (…)
 REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
-STALL = 3600  # seconds with no new thread item before a running worker counts as stalled
+# Seconds with no new thread item before a worker counts as stalled, by its thread's status. A
+# waiting worker's background work wakes it when it ends: of 938 such waits upstream measured
+# (2026-11-03 to 12-03), 9 ran 30 min or more, and three stalls ran 40 to 60.
+STALL = {"running": 3600, "waiting": 1800}
 REPEAT = 3600  # a finding still true this long after it was sent is sent again
 TIMER_STAMP = ".tick"  # touched in the coordinator folder by scripts/tick.sh on each run
+IDLE_DRAFT = 1800  # seconds a draft may sit at one head before it needs a named wait
+TIME = r"(?:\d{4}-\d\d-\d\d(?:[ T]\d{1,2}:\d\d(?::\d\d)?)?|\d{1,2}:\d\d(?::\d\d)?)Z?(?:\s*UTC)?"
+TIME_NOTE = re.compile(rf"(?:[·—–,]\s*)?(?:\(\s*since\b[^()]*\)|\(\s*{TIME}\s*\)|(?:since\s+)?{TIME})", re.I)  # when a wait started
+PR_PAGE = re.compile(r"(github\.com/[\w.-]+/[\w.-]+/pull/\d+)[/?#][^\s;]*")  # a PR URL's subpage, such as /files
 
 
 def _run(args: list[str], cwd: Path | None = None, stdin: str | None = None) -> tuple[int, str]:
@@ -410,17 +420,35 @@ def show_thread(thread: str) -> dict | None:
     return None
 
 
-def view_pr(ref: str) -> list | None:
-    """[state, isDraft] of `owner/repo#N`; None when unread."""
+class Pull(NamedTuple):
+    state: str  # "OPEN", "MERGED", or "CLOSED"
+    draft: bool
+    head: str  # the head commit's SHA
+    author: str  # the login that opened it
+    reviewers: tuple[str, ...] = ()  # the logins and teams asked to review it
+
+
+def view_pr(ref: str) -> Pull | None:
+    """The state, draft flag, head, author, and requested reviewers of `owner/repo#N`; None
+    when unread."""
     repo, number = ref.split("#")
-    code, out = _run(["gh", "pr", "view", number, "-R", repo, "--json", "state,isDraft"])
+    code, out = _run(["gh", "pr", "view", number, "-R", repo, "--json", "state,isDraft,headRefOid,author,reviewRequests"])
     if code:
         _warn(f"tick: `gh pr view {number} -R {repo}` exited {code}: {_reason(out)}")
     try:
         pr = json.loads(out) if code == 0 else None
-        return [pr["state"], pr["isDraft"]] if pr else None
+        return Pull(pr["state"], pr["isDraft"], pr["headRefOid"], pr["author"]["login"],
+                    tuple(who.get("login") or who.get("name") or "" for who in pr["reviewRequests"])) if pr else None
     except (ValueError, KeyError, TypeError):
         return None
+
+
+def gh_user() -> str:
+    """The login gh runs as, or "" when unread."""
+    code, out = _run(["gh", "api", "user", "-q", ".login"])
+    if code:
+        _warn(f"tick: `gh api user` exited {code}: {_reason(out)}")
+    return out.strip() if code == 0 else ""
 
 
 def this_environment() -> str:
@@ -433,8 +461,8 @@ def this_environment() -> str:
 
 
 def _pr(ref: str) -> dict | None:
-    """{title, state, isDraft} of `owner/repo#N` for status; None when unread. view_pr stays
-    [state, isDraft], since the tick compares that value whole."""
+    """{title, state, isDraft} of `owner/repo#N` for status; None when unread. view_pr reads
+    the head, author, and reviewers too, which status doesn't show."""
     repo, number = ref.split("#")
     code, out = _run(["gh", "pr", "view", number, "-R", repo, "--json", "title,state,isDraft"])
     if code:
@@ -504,6 +532,83 @@ def _checkout(lines: list[str]) -> Path | None:
     return path if path.is_dir() else Path(re.sub(r" \([^()]*\)$", "", value)).expanduser()
 
 
+class Wait(NamedTuple):
+    pull: str  # the PR that waits, "owner/repo#N"
+    blocker_pull: str | None  # "owner/repo#N" when the blocker is one PR written alone
+
+
+def _waits(cell: str, origin: str) -> list[Wait]:
+    """The Waits on entries, split at `;`, that name their PR as `<PR> ← <blocker>`, such as
+    `#21 ← acme/tools#138` or `#20 ← sandbox tests`, each PR read as _pr_refs reads it. A
+    side that holds more than PRs, such as `web #20`, names no PR; any other entry, such as a
+    call, a slot, or a worker, is free text and isn't returned. A PR the origin can't
+    resolve keeps the `?` form _pr_refs gives it."""
+    def alone(text: str) -> set[str] | None:  # its PRs, when it holds nothing else
+        refs: set[str] = set()
+        _pr_refs(text, origin, refs)
+        rest = PR_REF.sub("", _ranges(text)).replace("https://", "").replace("http://", "")
+        return refs if refs and not rest.strip(" ·,") else None
+
+    found = []
+    for entry in PR_PAGE.sub(r"\1", _unlabel(cell)).split(";"):  # a link's label may hold a `;` or a `←`
+        # An autolink or a code span names the PR inside it, on either side.
+        pull, arrow, blocker = (re.sub(r"[<>`]", "", part).strip() for part in entry.partition("←"))
+        blocker = TIME_NOTE.sub("", blocker).strip(" ·—–-")
+        if arrow and blocker.lower() not in ("", "none"):
+            named = alone(blocker)
+            found += [Wait(ref, next(iter(named)) if named and len(named) == 1 else None)
+                      for ref in sorted(alone(pull) or ())]
+    return found
+
+
+# A wait on a review or approval, matched broadly, since the PR's requested reviewers already say
+# whether one was asked for. Not one: a word joined into a name (review-list, bot-review-label.yml),
+# a self-check such as /review-loop and the reviews it runs, an okay to mark it ready, a push that
+# would dismiss an approval, the user's own call, or an approved reply. Upstream checked it
+# against 139 real waits: it finds every review wait, and on a draft with no reviewer requested it
+# also refuses 17 that aren't one, such as a user's call written with their name, which `the user: …`
+# rewrites.
+REVIEW_WAIT = re.compile(r"(?<![\w.-])(?:re-?)?(?:review(?:ers?|s|ed|ing)?|approv(?:al|als|e|ed|es|ing)?)(?![\w.-])",
+                         re.I)
+SELF_CHECKS = re.compile(r"(?:review[- ]loop|codex(?:'s)? review|verify[- ]work|code[- ]review|thermo-?nuclear[- ]review"
+                         r"|counterpart(?:'s)? review)(?:'s)?(?: review(?:er)?s?| \w+)?"
+                         r"|\b(?:okay|ok|go|approv\w*) to (?:mark|make) (?:it|\S+) ready\b|\bdismiss\w*[^;]*?approvals?\b"
+                         r"|\bthe user\b[^;]*|\buser call\b[^;]*|\bapproved (?!by\b)\w+", re.I)
+
+
+def open_work(lines: list[str], slug: str, row: dict[str, str]) -> None:
+    """Refuses a `worker` write whose row hides an open PR: `done` while the row's PR is open,
+    since the tick reads a PR only on an open row and a phase end drops done rows, and a
+    Waits on naming a review of a draft no reviewer is requested on, which nobody is asked
+    to give. A wait written `<PR> ← <blocker>` holds for its PR, free text for each of the
+    row's PRs. A PR gh can't read passes, and so does one gh's user didn't open, such as a
+    teammate's a review row lists. On Dec 1, 2026 an upstream coordinator wrote a row done
+    with a wait on a maintainer's review of its draft, and the draft sat 2.5 hours with no
+    reviewer asked, until the user asked why it was still a draft."""
+    origin, refs = _origin(_checkout(lines)), set()
+    _pr_refs(row.get(COLUMNS["pr"], ""), origin, refs)
+    reviewed: set[str] = set()
+    for entry in _unlabel(row.get(COLUMNS["waits"], "")).split(";"):
+        named = {wait.pull for wait in _waits(entry, origin)}  # an entry that names no PR is free text
+        text = entry.partition("←")[2] if named else entry
+        if REVIEW_WAIT.search(PR_REF.sub("", SELF_CHECKS.sub("", text))):  # a PR names no review
+            reviewed |= named or refs
+    done, me = row.get(COLUMNS["state"], "").startswith("done"), None
+    for ref in sorted(ref for ref in (refs if done else set()) | reviewed if not ref.startswith("?")):
+        pull = view_pr(ref)
+        me = gh_user() if pull and me is None else me  # read once, as the tick does
+        if pull and pull.author.lower() != (me or "").lower():  # a review row's teammate PR isn't the coordinator's
+            continue
+        if done and ref in refs and pull and pull.state == "OPEN":
+            raise ProjectError(f"{ref} is still open, so {slug!r} isn't done: the tick reads a PR only on an open "
+                               "row, and a phase end drops done rows. Set --state waiting, with --waits naming who "
+                               "acts next, such as the user's merge go or a requested reviewer")
+        if ref in reviewed and pull and pull.state == "OPEN" and pull.draft and not pull.reviewers:
+            raise ProjectError(f"{ref} is a draft with no reviewer requested, so nobody is asked for that review: "
+                               "queue the call to request a reviewer or to mark it ready, and write the wait once "
+                               "it's made; or write what comes first, such as /review-loop or the user's go")
+
+
 def _origin(checkout: Path | None) -> str:
     """`owner/repo` of the checkout's GitHub origin, or ""."""
     code, out = _run(["git", "-C", str(checkout), "remote", "get-url", "origin"]) if checkout else (1, "")
@@ -519,32 +624,49 @@ def _when(stamp: str | None) -> float | None:
         return None
 
 
+def _task(tasks: list[dict]) -> str:
+    """The first pending background task that holds its thread `waiting`, as T3 decides: an
+    awaited one, a subagent, or a background task. Named by its description's first line, or
+    its kind."""
+    task = next((task for task in tasks if task.get("awaited") or task.get("kind") in ("subagent", "background_task")),
+                tasks[0])
+    return ((task.get("description") or "").strip().splitlines() or [task.get("kind", "?")])[0][:80]
+
+
 def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_pr,
-         hold: bool = True) -> tuple[list[tuple[str, str]], dict] | None:
+         hold: bool = True, user=gh_user) -> tuple[list[tuple[str, str]], dict] | None:
     """What changed since the last tick that T3 doesn't tell the coordinator, as (key, line)
     pairs due to send, and the state to save once they're sent; None when the coordinator's
-    thread can't be read or is archived. While it runs, threads are still read, so a stop or
-    a stall is timed from when it happened, but nothing is due and PRs wait, so its own turn
-    settles first; hold=False, for a dry run, checks as if it were idle. A read that fails
-    is named on stderr, which the timer logs. A row's thread is news when
-    it stopped, or has a question, through two ticks while its row says running, since a
-    completion T3 delivers gets its row fixed by then; when it runs with no new item for
-    STALL since its `updatedAt`; or when it's on another machine, which `t3 thread show` can't read. Each of
+    thread can't be read or is archived. While its turn is under way, threads are still read,
+    so a stop or a stall is timed from when it happened, but nothing is due and PRs wait, so
+    its own turn settles first; a finished turn that only waits on its workers holds nothing.
+    hold=False, for a dry run, checks as if it were idle. A read that fails is named on
+    stderr, which the timer logs. A row's thread is news when it stopped, or has a question,
+    through two ticks while its row says running, since a completion T3 delivers gets its row
+    fixed by then; when it runs or waits with no new item for its status's STALL since its
+    `updatedAt`; or when it's on another machine, which `t3 thread show` can't read. Each of
     these repeats every REPEAT until its row changes. A PR on an open row or under Watches
     is news once when it merges, closes, reopens, or turns ready or draft against what the
     tick last saw, and a merged or closed PR still under Watches repeats like a row: T3's watch sends
-    checks, comments, reviews, and conflicts, not those."""
+    checks, comments, reviews, and conflicts, not those. So does an open draft the gh user
+    opened, on an open row, at one head for IDLE_DRAFT that no `<PR> ← <blocker>` entry on
+    any row names, nor the free-text Waits on of a row with one PR, and an open PR whose named
+    blocker PR merged or closed, judged on fresh reads only; and, each tick until a row or
+    Watches names it, an open PR a worker's thread lists, in a repo project.md names."""
     coordinator = LINK.search(_header(lines, "Coordinator"))
     lead = coordinator and show(coordinator.group(2))
     if not lead or lead.get("archived"):
         _warn(f"tick: can't read the coordinator's thread, or it's archived: {_header(lines, 'Coordinator')}")
         return None
-    busy = hold and lead.get("status") in ACTIVE
+    # `waiting` is a finished turn whose background work, such as its workers, holds the thread.
+    busy = hold and lead.get("status") in ACTIVE - {"waiting"}
     origin = _origin(_checkout(lines))
     seen, threads, prs, found = state.get("threads", {}), {}, {}, []
     watched: set[str] = set()
     _pr_refs(_listened(lines, "Watches"), origin, watched)
-    refs = set(watched)
+    refs, unwaited, waits, named = set(watched), set(), [], set()
+    listed: dict[str, str] = {}  # each PR a worker's thread lists, as owner/repo#N, and the worker
+    on_rows: list[str] = []  # each row's PR cell, read for the unwatched-PR finding
     rows, odd = _workers(lines)
     for line in odd:
         if any(PR_ROW.match(cell) for cell in _cells(line)):  # a cell that opens with a state
@@ -553,9 +675,19 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
                                           "can't read it"))
     for row in rows:
         slug, row_state = row.get("Worker", "?"), row.get(COLUMNS["state"], "")
+        on_rows.append(row.get(COLUMNS["pr"], ""))
         if PR_ROW.match(row_state):
-            _pr_refs(row.get(COLUMNS["pr"], ""), origin, refs)
+            mine: set[str] = set()
+            _pr_refs(row.get(COLUMNS["pr"], ""), origin, mine)
+            row_waits = _waits(row.get(COLUMNS["waits"], ""), origin)
+            unresolved = {ref for wait in row_waits for ref in wait if ref and ref.startswith("?")}  # flagged as the row's are
+            refs, waits, unwaited = refs | mine | unresolved, waits + row_waits, unwaited | mine
+            named |= {wait.pull.lower() for wait in row_waits}  # GitHub reads owner/repo in any case
+            if len(mine) == 1 and row.get(COLUMNS["waits"], "").strip(" —–-").lower() not in ("", "none"):
+                named |= {ref.lower() for ref in mine}  # a row with one PR: its free-text wait is that PR's
         link = LINK.search(row.get(COLUMNS["thread"], ""))
+        if PR_ROW.match(row_state) and not THREAD_ROW.match(row_state) and link and link.group(1) == coordinator.group(1):
+            listed.update(dict.fromkeys(_linked_refs(show(link.group(2))), slug))  # a waiting or stuck row's thread
         if not THREAD_ROW.match(row_state):
             continue
         if not link:
@@ -573,9 +705,11 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
                 threads[thread] = seen[thread]  # keep its last look, so a stall stays timed
             found.append((f"unread:{thread}", f"{slug}: `t3 thread show` can't read its thread"))
             continue
+        listed.update(dict.fromkeys(_linked_refs(now_seen), slug))
         before = seen.get(thread, {})
         status, runs, items = now_seen.get("status"), now_seen.get("runCount"), now_seen.get("itemCount")
         asked = now_seen.get("pendingRequestCount") or 0
+        tasks = now_seen.get("pendingBackgroundTasks") or []
         # The item count dates activity; updatedAt, which metadata such as a title also moves,
         # dates only a new count or the first look.
         since = before["since"] if before.get("items") == items and "since" in before else (
@@ -586,31 +720,74 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             found.append((f"ended:{thread}:{runs}", f"{slug}: its thread stopped ({status}) while its row says {row_state}"))
         elif asked and held and before.get("asked") == asked:
             found.append((f"asked:{thread}:{asked}", f"{slug}: its thread waits on {asked} question(s) its row doesn't show"))
-        elif status == "running" and now - since >= STALL:
-            found.append((f"stalled:{thread}:{items}", f"{slug}: no new thread item in {int((now - since) // 60)} min"))
+        elif status in STALL and now - since >= STALL[status]:
+            found.append((f"stalled:{thread}:{items}", f"{slug}: no new thread item in {int((now - since) // 60)} min"
+                          + (f" while it waits on `{_task(tasks)}`: if that can't end, send it what to stop and "
+                             "its next step" if status == "waiting" and tasks else "")))
+    unwaited = {ref for ref in unwaited if ref.lower() not in named}  # a wait on any row names its PR
     for ref in sorted(ref for ref in refs if ref.startswith("?")):
         refs.discard(ref)
         found.append((f"owner:{ref}", f"{ref.lstrip('?/')}: the tick can't tell its repo from the checkout's origin, so "
                                       "write it as owner/repo#N"))
     if busy:
         return [], {**state, "threads": threads}
-    events = []
+    events, drafts, clocks, fresh, unread = [], {}, state.get("drafts", {}), {}, set()
+    me = None
     for ref in sorted(refs):
         known = state.get("prs", {}).get(ref)
-        prs[ref] = view(ref) or known
-        if prs[ref] is known:
+        pull = view(ref)
+        prs[ref] = [pull.state, pull.draft] if pull else known  # tick.json keeps [state, draft], so a push isn't news
+        fresh[ref] = pull.state if pull else None
+        if not pull:
             _warn(f"tick: can't read PR {ref}")
+            unread |= {key for key in state.get("sent", {}) if key.startswith(f"idle:{ref}:")}
+            if ref in clocks:
+                drafts[ref] = clocks[ref]  # keep its clock, but judge nothing on a stale look
+        elif pull.state == "OPEN" and pull.draft:
+            clock = clocks.get(ref)
+            drafts[ref] = clock if clock and clock["head"] == pull.head else {"head": pull.head, "since": now}
+            idle = now - drafts[ref]["since"]
+            if ref in unwaited and idle >= IDLE_DRAFT:
+                me = user() if me is None else me  # read once a run, and only when a draft is due
+                if pull.author.lower() == me.lower():  # a review row's teammate draft isn't the coordinator's
+                    found.append((f"idle:{ref}:{pull.head}", f"{ref}: a draft at {pull.head[:7]} for {int(idle // 60)} "
+                                  f"min that no Waits on entry names: write `{ref} ← <what it waits on>` in its row, "
+                                  "such as the user's merge go, or queue the call that moves it"))
         if ref in watched and prs[ref] and prs[ref][0] != "OPEN":  # a watch left on a finished PR
             found.append((f"watch:{ref}", f"{ref}: {prs[ref][0].lower()}, and still under Watches"))
         elif known and prs[ref] != known:
             change = ({"OPEN": "reopened"}.get(prs[ref][0], prs[ref][0].lower()) if prs[ref][0] != known[0]
                       else "turned draft" if prs[ref][1] else "marked ready")
             events.append((f"pr:{ref}", f"{ref}: {change}"))
-    sent = {key: at for key, at in state.get("sent", {}).items() if key in {k for k, _ in found}}
+
+    def state_of(ref: str) -> str | None:  # a PR only a wait or a thread names is read for it, not saved
+        if ref not in fresh:
+            pull = view(ref)
+            fresh[ref] = pull.state if pull else None
+        return fresh[ref]
+
+    for wait in dict.fromkeys(waits):  # two rows may name one wait
+        if not wait.blocker_pull or "?" in wait.pull + wait.blocker_pull:
+            continue
+        key, waiting, blocker = f"blocker:{wait.pull}:{wait.blocker_pull}", state_of(wait.pull), state_of(wait.blocker_pull)
+        if waiting in (None, "OPEN") and None in (waiting, blocker):  # unknown, so it keeps its repeat clock
+            unread.add(key)
+        elif waiting == "OPEN" and blocker in ("MERGED", "CLOSED"):
+            found.append((key, f"{wait.pull} waits on {wait.blocker_pull}, which {blocker.lower()}"))
+    # A worker's PR that no row or Watches names: nobody watches it, so its reviews wake no one.
+    # Sent each tick, not hourly, until a row or Watches names it; T3's own state can be stale.
+    repos = _repos(lines, origin)
+    shown = {ref for text in [_listened(lines, "Watches"), *on_rows] for ref in _shown(text, repos, origin)}
+    for ref, slug in sorted(listed.items()):
+        if ref.split("#")[0] in repos and ref not in shown and state_of(ref) == "OPEN":
+            events.append((f"unwatched:{ref}", f"{slug}: its thread lists {ref}, which is open and on no row or "
+                                               "Watches: add it to the row's Branch or PR, and watch it once its "
+                                               "owner reports it code-ready"))
+    sent = {key: at for key, at in state.get("sent", {}).items() if key in {k for k, _ in found} | unread}
     due = [(key, line) for key, line in found if now - sent.get(key, 0) >= REPEAT] + events
-    sent.update({key: now for key, _ in due if not key.startswith("pr:")})
+    sent.update({key: now for key, _ in due if not key.startswith(("pr:", "unwatched:"))})
     kept = {**state.get("prs", {}), **{k: v for k, v in prs.items() if v}}  # a PR that leaves and returns isn't new
-    return due, {"threads": threads, "prs": kept, "sent": sent}
+    return due, {"threads": threads, "prs": kept, "drafts": drafts, "sent": sent}
 
 
 # status's state groups, in the order the user reads them: what needs a look, then work under
@@ -784,9 +961,10 @@ def _repos(lines: list[str], origin: str) -> set[str]:
     return {repo.lower() for repo in named | {origin} if "/" in repo}
 
 
-def _status_refs(text: str, repos: set[str], origin: str, linked: set[str]) -> set[str]:
+def _status_refs(text: str, repos: set[str], origin: str, linked: set[str], bare: bool = False) -> set[str]:
     """Extract qualified PRs before resolving bare numbers. Only a known repo can be
-    separated from its number by a space. Keep the same repo on every member of a range."""
+    separated from its number by a space. Keep the same repo on every member of a range.
+    A bare number left over has an unknown repo, or with bare=True the checkout's."""
     owner = origin.split("/")[0] if origin else "?"
     by_name: dict[str, set[str]] = {}
     for repo in repos:
@@ -815,7 +993,7 @@ def _status_refs(text: str, repos: set[str], origin: str, linked: set[str]) -> s
 
     remaining = re.sub(marker, place, _unlabel(text), flags=re.I)
     other: set[str] = set()
-    _pr_refs(remaining, origin, other, bare=False)
+    _pr_refs(remaining, origin, other, bare=bare)
     refs.update(ref.lower() for ref in other if not ref.startswith("?#") or ref.split("#")[1] not in linked_numbers)
     return refs
 
@@ -861,6 +1039,24 @@ def _linked_refs(thread: dict | None) -> set[str]:
     return refs
 
 
+RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+((?:\s*·\s*#\d+(?:\s*[–-]\s*#?\d+)?)+)")  # owner/repo#186 · #189–#191
+
+
+def _shown(text: str, repos: set[str], origin: str) -> set[str]:
+    """Each PR a Watches value or a row's PR cell names, lowercase, for the unwatched-PR
+    finding: as status reads a row's PRs, a bare `#N` as the checkout's own repo, each `#N` in
+    a run written `acme/kit#186 · #189–#191` as that run's repo's, and a short name two named
+    repos share as the checkout owner's, as the tick reads `repo#N`. `none` names none."""
+    if text.startswith("none"):
+        return set()
+    text = RUN.sub(lambda match: match[0][:len(match[0]) - len(match[2])] + re.sub(
+        r"(?<![\w/])#(\d+)", lambda n: f" {match[1]}#{n[1]}", _ranges(match[2])), text)
+    origin = origin.lower()
+    owner = origin.split("/")[0] if origin else "?"
+    return {f"{owner}/{ref[2:]}" if ref.startswith("?/") else ref
+            for ref in _status_refs(text, repos, origin, set(), bare=True)}
+
+
 def _read_prs(units: list[dict]) -> None:
     """Read each resolved PR once. Only unfinished workers need check counts."""
     prs = {pr["ref"] for unit in units for pr in unit["prs"] if pr["url"]}
@@ -885,7 +1081,7 @@ def tick_message(lines: list[str], due: list[tuple[str, str]], path: Path) -> st
     return "\n".join([f'<coordinator-tick project="{project}">', *(f"- {line}" for _, line in due),
                       "</coordinator-tick>",
                       f"Read {path} and handle each line with step 4 of the coordinator skill, loading it only "
-                      "if it isn't in your context. Fix the line's row in project.md, or the tick repeats it hourly."])
+                      "if it isn't in your context. Fix the line's row in project.md, or the tick repeats it."])
 
 
 def _tick(folder: Path, lines: list[str], send: bool) -> int:
@@ -1028,7 +1224,7 @@ def main(argv: list[str]) -> int:
                 print(json.dumps(data, ensure_ascii=False, indent=2))
             return 0
         if args.command == "queue":
-            head = []
+            head, answered = [], None
             if args.action == "add":
                 item = queue_add(lines, args.kind, args.name, args.source, batch=args.batch)
                 head = [f"queued {item.id}: {item.kind} · {item.name}"]
@@ -1037,11 +1233,11 @@ def main(argv: list[str]) -> int:
                         for item in queue_batch(lines, args.key, args.idents)]
             elif args.action == "done":
                 item = resolve(lines, args.ident, sys.stdin.read() if args.answer == "-" else args.answer)
-                head = [f"done {item.id}: {item.kind} · {item.name}"]
+                head, answered = [f"done {item.id}: {item.kind} · {item.name}"], item
             held = _held(args.dir)
             items = queued(lines, held)
             note = held and priority_note(items or [], held, _queued_units(lines), lambda: _listened(lines, "Priority"))
-            shown = queue_show(items)
+            shown = queue_show(items, answered)
             if head:  # after the response is built, so a failure to build it leaves the file as it was
                 _write(path, "\n".join(lines))
             print("\n".join([*head, shown, *([note] if note else [])]))
@@ -1052,7 +1248,10 @@ def main(argv: list[str]) -> int:
         elif args.command == "start":
             start(lines, args.goal, args.proof)
         elif args.command == "worker":
-            worker(lines, args.slug, **{key: getattr(args, key) for key in COLUMNS})
+            columns = {key: getattr(args, key) for key in COLUMNS}
+            row = worker(lines, args.slug, **columns)
+            if any(columns[key] is not None for key in ("pr", "state", "waits")):  # a row stands until these change
+                open_work(lines, args.slug, row)
         else:
             listen(lines, args.key, sys.stdin.read() if args.value == "-" else args.value)
         _write(path, "\n".join(lines))

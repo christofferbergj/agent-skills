@@ -10,14 +10,17 @@ T3 already wakes the coordinator when a `delegate_task` child completes, when a 
 
 - **Stopped**: a row says `running`, `overdue`, or `unknown`, and its thread stopped and stayed stopped through a whole tick: a failed or interrupted run T3 didn't deliver, or a completion whose row nobody updated.
 - **Asked**: the same, for a thread holding a pending question.
-- **Stuck**: a running thread with no new item for an hour.
+- **Stuck**: a thread with no new item for an hour while it runs, or for half an hour while it waits on a background task, which the line names: one that can't end, such as a loop that matches its own shell or a command a restart killed, never wakes it.
 - **Elsewhere**: a live row whose link names another machine's environment, which `t3 thread show` can't read: an hourly reminder to read it.
 - **PR**: a PR on an open row (`running`, `waiting`, `overdue`, `unknown`, or `stuck`) or under Watches merged, closed, reopened, or turned ready or draft since the tick last saw it. The first look at a PR only records it.
 - **Watch left on**: a PR under Watches that's merged or closed, even at the first look, since its watch should go.
+- **Unwatched worker PR**: an open PR a worker's thread lists, in a repo `project.md` names, that no row or Watches names, so its reviews wake no one. Add it to its worker's Branch or PR, and watch it once its owner reports it code-ready, as SKILL.md step 4 says. Sent each tick until a row or Watches names it.
+- **Idle draft**: an open draft `gh`'s user opened, on an open row, at one head for 30 minutes, that no Waits on entry on any row names as `<PR> ← <blocker>`; the free-text Waits on of a row with one PR names that PR, unless it's empty or `none`. Name what it waits on, or queue the call that moves it. A push, or leaving draft, restarts its clock.
+- **Blocker done**: an open PR whose `<PR> ← <blocker PR>` entry names a PR that merged or closed. Clear the entry, then send the PR's owner its next step, such as a rebase.
 - **Owner**: a `#N` or `repo#N` the tick can't resolve, because the checkout is gone or has no GitHub origin. With an origin, `#N`, `repo#N`, a range `#20–#22`, and a URL each resolve to `owner/repo#N`, which needs no checkout.
 - **Unreadable**: a row with a cell that starts with a live state but whose cells don't match the Workers header, or a live row with no thread link.
 
-Each finding except a PR change repeats hourly while it holds, so fixing the row or Watches stops it. While the coordinator's own thread runs, the tick still times its workers but sends nothing and leaves PRs for later, so the running turn settles first. `tick.json` beside `project.md` holds what the tick last saw; a failed send leaves it unchanged, so the next tick sends again. A thread or PR it can't read is named on stderr, in the timer's log, with the time and the CLI's reason. A copy of a project whose coordinator thread is on another machine's environment is skipped: T3 here can't read that thread, and that machine's timer ticks it.
+Each finding except a PR change repeats while it holds, hourly, or each tick for an unwatched worker PR, so fixing the row or Watches stops it. While the coordinator's own turn is under way, the tick still times its workers but sends nothing and leaves PRs for later, so that turn settles first; a finished turn that only waits on its workers gets the news. `tick.json` beside `project.md` holds what the tick last saw; a failed send leaves it unchanged, so the next tick sends again. A thread or PR it can't read is named on stderr, in the timer's log, with the time and the CLI's reason. A copy of a project whose coordinator thread is on another machine's environment is skipped: T3 here can't read that thread, and that machine's timer ticks it.
 
 ## Install
 
