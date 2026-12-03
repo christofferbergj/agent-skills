@@ -109,7 +109,7 @@ class Picker(unittest.TestCase):
 
     def test_a_held_account_rechecks_within_the_hour_before_a_later_reset(self):
         self.out("work", "own", "team", "codex", resets=timedelta(hours=5))
-        self.reading("own", [window("seven_day", 99, None)], age=timedelta(minutes=3))
+        self.reading("own", [window("seven_day", 99, timedelta(hours=10))], age=timedelta(minutes=3))
         _, result = self.run_picker("--held", f"own={stamp(-timedelta(minutes=1))}")
         self.assertIsNone(result["pick"])
         self.assert_rechecks_within_the_hour(result)
@@ -170,9 +170,9 @@ class Picker(unittest.TestCase):
 
     def test_a_dated_hold_wakes_the_timer_at_that_reset(self):
         self.out("own", "team", "codex", resets=timedelta(hours=20))
-        self.reading("work", [window("seven_day", 99, timedelta(hours=10))], age=timedelta(minutes=3))
+        self.reading("work", [window("five_hour", 99, timedelta(minutes=30))], age=timedelta(minutes=3))
         _, result = self.run_picker("--held", f"work={stamp(-timedelta(minutes=1))}")
-        self.assertEqual((result["pick"], result["nextReset"]), (None, stamp(timedelta(hours=10)).replace("Z", "+00:00")))
+        self.assertEqual((result["pick"], result["nextReset"]), (None, stamp(timedelta(minutes=30)).replace("Z", "+00:00")))
 
     def test_a_reset_before_the_notice_never_lifts_it(self):
         self.reading("work", [window("five_hour", 100, -timedelta(hours=2))], age=timedelta(hours=3))

@@ -33,8 +33,8 @@ Each instance's state comes from T3's cache of it, $T3CODE_HOME/caches/<id>.json
 
 Prints JSON: `pick`, the first instance in the order that is free or unknown, or null; `order`,
 each instance with its state and `until`; and, when `pick` is null, `nextReset`, the earliest
-`until`, or an hour from now when that comes sooner and some instance has none, so a timer
-rechecks. Exits 2 on a usage error."""
+`until`, or an hour from now when that comes sooner and some instance is held or has no `until`,
+so a timer rechecks. Exits 2 on a usage error."""
 from __future__ import annotations
 
 import argparse
@@ -135,7 +135,10 @@ def pick(sequence: list[str], drivers: dict[str, str], models: dict[str, str], h
                                          "until": until.isoformat() if until else None}
                                         for instance, name, until in rows]}
     if chosen is None:
-        result["nextReset"] = min(until or now + RECHECK for _, _, until in rows).isoformat()
+        recheck = now + RECHECK
+        # A held account frees up as soon as T3 reads it again, so it waits no longer than a recheck.
+        wakes = [until or recheck for _, _, until in rows] + [recheck for _, name, _ in rows if name == "held"]
+        result["nextReset"] = min(wakes).isoformat()
     return result
 
 
