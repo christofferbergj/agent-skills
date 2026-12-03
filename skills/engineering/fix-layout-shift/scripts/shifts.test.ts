@@ -402,6 +402,24 @@ test("reports a page that answers 404 as failed", () => {
   assert.match(report(dir, "before.incomplete"), /\| \/404 \| mobile \| failed \|/);
 });
 
+test("keeps a failed page's reason when its recording has no frames", () => {
+  const { result } = failedRun('routes: ["/404"]', {
+    pages: { "/404": { status: 404, video: false } },
+  });
+  assert.match(result.stdout, /! \/404 mobile: 0 shifts, CLS 0 \(HTTP 404 from \/404\)/);
+  assert.doesNotMatch(result.stdout, /video frames/);
+});
+
+test("fails a page whose recording can't be saved", () => {
+  const { result } = failedRun('routes: ["/"]', {
+    pages: { "/": { shifts: [{ t: 0, value: 0.1 }], video: false } },
+  });
+  assert.match(
+    result.stdout,
+    /! \/ mobile: 1 shifts, CLS 0\.1 \(Page did not produce any video frames\)/,
+  );
+});
+
 test("fails a flow whose route answers 404 without driving the error page", () => {
   const steps = 'steps: async () => { throw new Error("drove the error page"); }';
   const { result } = failedRun(`flows: { next: { route: "/404", ${steps} } }`, {

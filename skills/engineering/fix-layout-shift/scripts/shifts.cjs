@@ -339,7 +339,12 @@ async function measure(browser, config, target, [widthName, [width, height]], di
   const shifts = recorder.shifts;
   const video = page.video();
   await ctx.close();
-  if (video) await video.saveAs(path.join(dir, file));
+  // A page that failed early may have recorded no frames, so saving fails
+  // too; the row keeps the first failure, which says what to fix.
+  if (video)
+    await video.saveAs(path.join(dir, file)).catch((e) => {
+      error ??= reason(e);
+    });
   return row(target, widthName, error, shifts);
 }
 

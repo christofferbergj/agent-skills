@@ -9,6 +9,7 @@
 //   supported: false                  no layout-shift entries
 //   pages: { "<path>" or "*": {
 //     status, method                  the navigation's response (200, GET)
+//     video: false                    the recording has no frames to save
 //     observer: false                 the page's observe() throws
 //     shifts: [{ t, value }]          entries the page's observer reports
 //     iframeShifts: [{ t, value }]    an iframe that runs the init script and shifts
@@ -49,6 +50,7 @@ function load(page, frame, { observer = true, shifts = [] }) {
 
 const newPage = () => {
   let onResponse;
+  let frameless = false;
   const respond = ({ url, status, frame, navigation, method = "GET" }) =>
     onResponse?.({
       status: () => status,
@@ -71,6 +73,7 @@ const newPage = () => {
     goto: async (url) => {
       const pages = spec.pages || {};
       const p = { ...pages["*"], ...pages[new URL(url).pathname] };
+      frameless = p.video === false;
       if (p.iframeShifts) load(page, frames.iframe, { shifts: p.iframeShifts });
       load(page, frames.main, p);
       for (const m of p.calls || [])
@@ -88,7 +91,12 @@ const newPage = () => {
     evaluate: async (fn) => fn(),
     waitForLoadState: async () => {},
     waitForTimeout: async () => {},
-    video: () => ({ saveAs: async (file) => fs.writeFileSync(file, "webm") }),
+    video: () => ({
+      saveAs: async (file) => {
+        if (frameless) throw new Error("Page did not produce any video frames");
+        fs.writeFileSync(file, "webm");
+      },
+    }),
   };
   return page;
 };
