@@ -1,0 +1,3 @@
+interface:
+  display_name: "Fix Layout Shift"
+  short_description: "Find and fix every layout shift in a web app"

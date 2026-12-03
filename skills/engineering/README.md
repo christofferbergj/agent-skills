@@ -16,6 +16,7 @@ Build and debug software, configure development tools, and verify behavior.
 | [diagnosing-bugs](diagnosing-bugs/SKILL.md)                                       | Reproduce and diagnose difficult bugs.                         |
 | [emil-design-eng](emil-design-eng/SKILL.md)                                       | Apply Emil Kowalski's UI polish and interaction details.       |
 | [everystate](everystate/SKILL.md)                                                 | Check a TLA+ model without Java, or a recorded run against it. |
+| [fix-layout-shift](fix-layout-shift/SKILL.md)                                     | Find and fix every layout shift in a web app.                  |
 | [gestures](gestures/SKILL.md)                                                     | Build drag, swipe, and sheet interactions.                     |
 | [implement](implement/SKILL.md)                                                   | Implement an agreed piece of work.                             |
 | [implement-spec](implement-spec/SKILL.md)                                         | Execute a complete spec and its ticket graph.                  |
