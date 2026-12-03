@@ -18,10 +18,10 @@ On every turn, and after any compaction, read the current profile first: each [s
 Then orient:
 
 1. Read `rules.md` in its state folder. It holds the user's rules for you, quoted verbatim. When they give or change one in this thread, write their words as one numbered line, replacing the line it overrides, before you act on it.
-2. Run `node scripts/assistant.ts status <org>`. Except on a private timer wake, open the reply with each ⚠️ line it prints as a Risk row for an old scan stamp, a missing overview, a failing source, or an expired sign-in. When `status` fails, report its error and leave `radar.md` unread and unwritten this run. Otherwise read `radar.md` in the state folder, and treat it as empty when `status` printed `Radar: from another scope`.
+2. Run `node scripts/assistant.ts status <org>`. Except on a private timer wake, open the reply with each ⚠️ line it prints as a Risk row for an old scan stamp, a missing overview, a failing source, or an expired sign-in. When `status` fails, report its error and leave `radar.md` unread and unwritten this run. Otherwise read `radar.md` in the state folder, unless `status` printed `Radar: from another scope`: then start from an empty radar without opening the file.
 3. Run `node scripts/assistant.ts ledger <org> call show` for the current scope’s open call, its id, and its age.
 
-**Complete when** you know the user's rules, the current radar or that none applies to this scope, the open call, and the health of every source.
+**Complete when** you know the user's rules, the current radar or that none applies to this scope, the open call, and the health of every source, or `status` failed and the reply reports its error.
 
 ## 2. Handle the trigger
 
@@ -53,4 +53,4 @@ Before the run ends:
 3. Log what changed the picture: `ledger <org> log told|asked|answered|offered|declined "<ids and a few words>"`, plus `depends`, `lead`, `waits`, `mute`, or `started` when the user settled one. Clear the wait for each PR a `release.awaited` item you posted names, `ledger <org> waits <pr> off`, since its release shipped; a wait left in place wakes the thread at every later release. A ledger command that names a ticket or PR, such as `waits`, takes its ref, such as `example/web#11`, never its URL; `started` and `finished` take the bare thread id, without the `t3:` of its ref. `node scripts/assistant.ts ledger <org> -h` lists the commands.
 4. Rewrite `radar.md`, unless step 1's `status` failed. When `status` printed a `scope:` line, which it does for a [scoped profile](references/rules.md#scoped-sources), copy it as the first line. Below it go open loops, live dependencies, pending offers, and started threads, in under 150 lines. It holds ids, states, and links, never message or ticket text.
 
-**Complete when** the ledger names every batch you posted or closed and any call you settled, and `radar.md` opens on the `scope:` line `status` printed, if it printed one, and reflects the remaining work.
+**Complete when** the ledger names every batch you posted or closed and any call you settled, and, unless `status` failed, `radar.md` opens on the `scope:` line `status` printed, if it printed one, and reflects the remaining work.
