@@ -26,7 +26,7 @@ const { artifactNames, cls } = createRequire(import.meta.url)(SCRIPT);
 const FAKE_BROWSER = `
 const fs = require("fs");
 const scenario = process.env.FAKE;
-let record, onResponse, init;
+let record, onResponse, init, observed;
 const main = {}, iframe = {}, contexts = [];
 const respond = (url, status, frame, navigation) => onResponse && onResponse({ status: () => status,
   url: () => url, frame: () => frame, request: () => ({ isNavigationRequest: () => navigation }) });
@@ -37,8 +37,10 @@ const page = {
   goto: async (url) => {
     const from = (frame, message) => record && record({ frame, page }, message);
     global.window = { __layoutShiftRecord: (m) => from(main, m) };
+    observed = undefined;
     global.PerformanceObserver = class {
       static supportedEntryTypes = scenario === "unsupported" ? [] : ["layout-shift"];
+      constructor(callback) { observed = callback; }
       observe() {
         if (scenario === "no-observer" || (scenario === "next-unobserved" && url.endsWith("/next")))
           throw new Error("unsupported");
@@ -46,7 +48,8 @@ const page = {
     };
     try { if (init) init(false); } catch {}
     const doc = window.__layoutShiftDoc;
-    if (scenario === "shifting") from(main, { doc, t: 100, value: 0.1 });
+    if (scenario === "shifting" && observed)
+      observed({ getEntries: () => [{ startTime: 100, value: 0.1, hadRecentInput: false, sources: [] }] });
     if (scenario === "hostile") {
       from(main, null);
       from(main, { doc, t: "soon", value: 0.1, sources: [{ node: "x\`\\n## Injected", from: "nowhere" }] });
@@ -76,7 +79,7 @@ module.exports = { chromium: { launch: async () => {
         newPage: async () => { if (scenario === "page-setup") throw new Error("page setup failed"); return page; },
         newCDPSession: async () => ({ send: async () => {} }),
         close: async () => { const i = contexts.indexOf(ctx); if (i >= 0) contexts.splice(i, 1); },
-        storageState: async () => ({ cookies: [], origins: [] }),
+        storageState: async () => ({ cookies: [{ name: "session", value: "signed-in" }], origins: [] }),
       };
       contexts.push(ctx);
       return ctx;
@@ -233,18 +236,25 @@ test("refuses to pair two different pages that share a video name", () => {
   );
 });
 
-test("compares a route and a flow that share a name separately", () => {
+test("records and compares a route and a flow that share a name separately", () => {
+  const steps = 'flows: { checkout: { route: "/", steps: async () => {} } }';
+  const dir = project({ "shifts.config.cjs": config(`routes: ["checkout"], ${steps}`) });
+  for (const label of ["before", "after"])
+    assert.equal(cli(dir, ["run", "shifts.config.cjs", label]).status, 0);
+  const result = cli(dir, ["compare", "before", "after"], { PATH: fakeFfmpeg(dir) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readdirSync(join(dir, "out/layout-shift/compare")).length, 2);
+});
+
+test("compares pages whose names and widths only join up alike", () => {
   const rows = [
-    { kind: "route", name: "checkout", width: "mobile", video: "checkout-1-mobile.webm" },
-    { kind: "flow", name: "checkout", width: "mobile", video: "checkout-2-mobile.webm" },
-  ];
+    ["checkout", "small (phone", "a"],
+    ["checkout (small", "phone", "b"],
+  ].map(([name, width, video]) => ({ kind: "flow", name, width, video: `${video}.webm` }));
   const dir = project({ ...recorded("before", rows), ...recorded("after", rows) });
   const result = cli(dir, ["compare", "before", "after"], { PATH: fakeFfmpeg(dir) });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(readdirSync(join(dir, "out/layout-shift/compare")).sort(), [
-    "checkout-1-mobile.mp4",
-    "checkout-2-mobile.mp4",
-  ]);
+  assert.deepEqual(readdirSync(join(dir, "out/layout-shift/compare")).sort(), ["a.mp4", "b.mp4"]);
 });
 
 test("refuses to replace the last comparison with an empty one", () => {
@@ -293,6 +303,15 @@ test("keeps the last complete run when the browser can't start", () => {
   const result = cli(dir, ["run", "shifts.config.cjs", "before"], { FAKE: "no-chrome" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Chrome unavailable/);
+  assert.equal(lastRun(dir), "last good run");
+});
+
+test("refuses a flow without steps before it measures anything", () => {
+  const flow = 'flows: { checkout: { route: "/cart", step: async () => {} } }';
+  const dir = project({ "shifts.config.cjs": config(flow), ...LAST_RUN });
+  const result = cli(dir, ["run", "shifts.config.cjs", "before"]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /The flow checkout needs steps/);
   assert.equal(lastRun(dir), "last good run");
 });
 
@@ -415,6 +434,8 @@ test("login replaces an older session with one only its owner can read", () => {
   const result = cli(dir, ["login", "shifts.config.cjs"], {}, "\n");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(statSync(join(dir, "auth.json")).mode & 0o777, 0o600);
+  const saved = JSON.parse(readFileSync(join(dir, "auth.json"), "utf8"));
+  assert.deepEqual(saved.cookies, [{ name: "session", value: "signed-in" }]);
   assert.deepEqual(readdirSync(dir).sort(), ["auth.json", "node_modules", "shifts.config.cjs"]);
 });
 

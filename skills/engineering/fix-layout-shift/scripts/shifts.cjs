@@ -360,12 +360,17 @@ async function run(configPath, label) {
 
   const targets = [
     ...(config.routes || []).map((route) => ({ kind: "route", name: route, route })),
-    ...Object.entries(config.flows || {}).map(([name, f]) => ({
-      kind: "flow",
-      name,
-      route: f.route,
-      steps: f.steps,
-    })),
+    ...Object.entries(config.flows || {}).map(([name, f]) => {
+      // A flow without steps would measure its route alone and pass as the flow.
+      if (typeof f?.steps !== "function")
+        throw new Error(`The flow ${name} needs steps: a function that drives the page`);
+      return {
+        kind: "flow",
+        name,
+        route: f.route,
+        steps: f.steps,
+      };
+    }),
   ];
   const widths = Object.entries(config.widths || DEFAULT_WIDTHS);
   const files = artifactNames(targets.flatMap((t) => widths.map(([width]) => ({ ...t, width }))));
@@ -468,15 +473,22 @@ function compare(beforeLabel, afterLabel) {
     if (!fs.existsSync(report))
       throw new Error(`No complete run at ${path.relative(process.cwd(), dir)}`);
     const rows = JSON.parse(fs.readFileSync(report, "utf8"));
-    return new Map(rows.map((r) => [`${r.kind} ${r.name} (${r.width})`, path.join(dir, r.video)]));
+    return new Map(
+      rows.map((r) => [
+        JSON.stringify([r.kind, r.name, r.width]),
+        { page: `${r.kind} ${r.name} (${r.width})`, video: path.join(dir, r.video) },
+      ]),
+    );
   };
   const [left, right] = [videos(before), videos(after)];
+  const unmatched = (from, to, label) =>
+    [...from].filter(([key]) => !to.has(key)).map(([, v]) => `${v.page} in ${slug(label)}`);
   const missing = [
-    ...[...left.keys()].filter((k) => !right.has(k)).map((k) => `${k} in ${slug(afterLabel)}`),
-    ...[...right.keys()].filter((k) => !left.has(k)).map((k) => `${k} in ${slug(beforeLabel)}`),
+    ...unmatched(left, right, afterLabel),
+    ...unmatched(right, left, beforeLabel),
     ...[...left.values(), ...right.values()]
-      .filter((f) => !fs.existsSync(f))
-      .map((f) => path.relative(process.cwd(), f)),
+      .filter((v) => !fs.existsSync(v.video))
+      .map((v) => path.relative(process.cwd(), v.video)),
   ];
   if (missing.length)
     throw new Error(
@@ -488,7 +500,7 @@ function compare(beforeLabel, afterLabel) {
   const staging = path.join(ROOT, "compare.incomplete");
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
-  for (const [page, video] of left) {
+  for (const [key, { page, video }] of left) {
     const dest = path.join(staging, path.basename(video).replace(/\.webm$/, ".mp4"));
     // Before on the left, after on the right, a white gap between. The shorter
     // clip holds its last frame until the longer one ends.
@@ -501,7 +513,7 @@ function compare(beforeLabel, afterLabel) {
         "-i",
         video,
         "-i",
-        right.get(page),
+        right.get(key).video,
         "-filter_complex",
         "[0:v]pad=iw+24:ih:0:0:white[l];[l][1:v]hstack=inputs=2,pad=ceil(iw/2)*2:ceil(ih/2)*2",
         "-c:v",
@@ -528,7 +540,7 @@ function compare(beforeLabel, afterLabel) {
     console.log(path.relative(process.cwd(), path.join(out, file)));
 }
 
-module.exports = { slug, artifactNames, cls };
+module.exports = { artifactNames, cls };
 
 if (require.main === module) {
   const [cmd, a, b] = process.argv.slice(2);

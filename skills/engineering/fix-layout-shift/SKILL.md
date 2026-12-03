@@ -91,7 +91,7 @@ node shifts.cjs run shifts.config.cjs after
 node shifts.cjs compare before after
 ```
 
-`compare` writes one `out/layout-shift/compare/<route>-<width>.mp4` per page, before on the left and after on the right. Watch each one. If a red outline still flashes on the right where the fixed shift was, or around movement nothing the user did explains, the fix didn't land: go back to Phase 4 for that shift. An outline on movement the user asked for is expected (Hard Rule 3).
+`compare` writes one `out/layout-shift/compare/<route>-<width>.mp4` per page, before on the left and after on the right. Watch each one. If a red outline still flashes on the right where a shift you fixed was, the fix didn't land: go back to Phase 4 for that shift. An outline the before video didn't have is a new shift: diagnose it the same way. Outlines on movement the user asked for (Hard Rule 3), on causes left for Part 3, and on shifts the user didn't pick for fixing are expected.
 
 Without the script, record both states with the same throttling in DevTools and say so.
 
@@ -109,7 +109,7 @@ One row per cause, worst first. Severity: **Mis-tap** (an interactive element mo
 | 2   | Jump     | every page         | Whole page, 3px at 1.4s                 | Inter swaps in over a fallback with different metrics | Fallback `@font-face` with `size-adjust` + overrides (`layout.tsx:8`) | `compare/home-desktop.mp4`    |
 | 3   | Jitter   | `/billing`         | Plan total and the button next to it    | Proportional digits as the price updates              | `tabular-nums` on the price (`Price.tsx:14`)                          | —                             |
 
-Every row has a `file:line` for the fix, or, in `audit only`, for where the fix goes.
+Every row has a `file:line` for the fix, or, in `audit only`, for where the fix goes. A row whose cause sits outside the code points to Part 3 instead.
 
 ### Part 2 — What changed and why
 
