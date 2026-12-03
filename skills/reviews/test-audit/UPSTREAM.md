@@ -6,9 +6,9 @@
 - Tracking policy: manually review the listed files on upstream `main`; preserve the local adaptations below.
 - Local import: [c60c10a54bda0a547d029b9696ef31f2a7611383](https://github.com/christofferbergj/agent-skills/commit/c60c10a54bda0a547d029b9696ef31f2a7611383), 2026-09-25. The commit records a port from a ChatGPT skill and attributes OpenClaw.
 - Original upstream import revision: unrecorded. Neither local history nor the installed copy identifies it. [80930af448ebabc84174146b56bc106d37fab3b4](https://github.com/openclaw/openclaw/commit/80930af448ebabc84174146b56bc106d37fab3b4) predates the local import and contains both source files, but is not a proven import revision. Preserve this gap until evidence resolves it.
-- Reviewed through: [3586700dbad140c9a49b166c86992e1b0e5cc34d](https://github.com/openclaw/openclaw/commit/3586700dbad140c9a49b166c86992e1b0e5cc34d). This comparison baseline does not replace the unknown historical import.
-- Fidelity checked through: `3586700dbad140c9a49b166c86992e1b0e5cc34d`.
-- Last upstream review: 2026-11-29.
+- Reviewed through: [3df6ef98ac24bd1bce171d039253394c2cc11f1e](https://github.com/openclaw/openclaw/commit/3df6ef98ac24bd1bce171d039253394c2cc11f1e). This comparison baseline does not replace the unknown historical import.
+- Fidelity checked through: `3df6ef98ac24bd1bce171d039253394c2cc11f1e`.
+- Last upstream review: 2026-12-03.
 
 Source inputs, initially reviewed at `71b5563397e95d67ad902f79a717559519010ac8`:
 
@@ -62,3 +62,4 @@ Compare future upstream changes against the reviewed-through revision for all li
 Validation for the 2026-10-14 update passed: `pnpm fmt:check`, `npx skills@latest add . --list`, `git diff --check`, and local Markdown link checks.
 
 On 2026-10-15, added three-role discovery, reuse of subagents for batch audits, and independent preservation review, with scope and capacity fallbacks. This is a local workflow change; the upstream review baseline is unchanged. Formatting, skill discovery, and `git diff --check` passed.
+| 2026-12-03 | `3df6ef98ac24bd1bce171d039253394c2cc11f1e` | Delta `3586700..3df6ef9`, in which only five commits after `ec55670` touch the listed inputs, trims them (caf6a400633, 2ff32dbd6c1, 36d004b96bd, 1d823ecb640, ef913135f25). The authoring gate now covers adding or changing a test, its third question becomes whether the existing suite can catch the defect, testing through the caller when a helper passes with the caller broken, and the separate one-owner regression line goes; already local in Step 4's value questions for new or rewritten tests, Step 3's one primary owner per contract, which upstream keeps in `writing-tests.md`'s owning-boundary section, and the helper-without-wiring candidate pattern. The proof policy's reworded reuse-and-report rule is already local in Step 5. Excluded: the removed line-cap baseline, net-negative production LOC, and 400-line test budget, which the recorded exclusion of line-count targets already left out, and the Docker scenario catalog's `.mts` paths `pnpm changed:lanes` wording, and the dropped "PR CI runs the broad checks" as OpenClaw tooling; the trimmed "never optimize for deletion counts" in the audit edit list stays in upstream's opening line and in Step 6's closing sentence here. The skill text is unchanged. Fidelity passes in both directions: upstream still prefers few high-confidence candidates and reports production versus test LOC, so both recorded divergences stay. |

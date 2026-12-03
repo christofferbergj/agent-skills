@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { test } from "node:test";
 import { Org, THU, linearTime, slackTs, utc } from "./helpers.ts";
 
 const project = "00000000-0000-4000-8000-000000000002";
 const team = "ENG";
 
-function scoped(org: Org, action = false) {
+function scoped(org: Org, action = false, linearTools = ["tools.linear.list_issues"]) {
   org.writeProfile((p) => {
     const [linear, slack] = p.sources;
     assert.ok(linear && slack);
     p.sources = [
-      { ...linear, teams: [], scope: { team, project }, tools: ["tools.linear.list_issues"] },
+      { ...linear, teams: [], scope: { team, project }, tools: linearTools },
       { ...slack, scope: { channel: "C0DEV" } },
       { ...slack, name: "second", channels: [], scope: { channel: "C2DEV" } },
     ];
@@ -247,3 +248,32 @@ for (const lookback of [false, true]) {
     assert.equal(org.sent().length, lookback ? 1 : 0);
   });
 }
+
+test("status flags a radar written under another scope, and a scoped profile's line stays put", (t) => {
+  const org = new Org(t);
+  const scopeLine = () => org.status("09:00").match(/^scope: .+$/m)?.[0];
+  const otherScope = () => /^Radar: from another scope/m.test(org.status("09:00"));
+  const radar = (first: string) => {
+    mkdirSync(dirname(org.statePath("radar.md")), { recursive: true });
+    writeFileSync(org.statePath("radar.md"), `${first}\nENG-1 open\n`);
+  };
+
+  radar("# Radar");
+  assert.equal(scopeLine(), undefined);
+  assert.equal(otherScope(), false, "an unscoped profile keeps its radar");
+
+  scoped(org);
+  const line = scopeLine();
+  assert.ok(line);
+  assert.equal(scopeLine(), line, "the line is the same on every run");
+  assert.equal(otherScope(), true, "a radar from before the scope is not this scope's");
+  radar(line);
+  assert.equal(otherScope(), false);
+
+  scoped(org, false, ["tools.linear.list_issues", "tools.linear.list_comments"]);
+  assert.notEqual(scopeLine(), line, "a source edit starts a new scope");
+  assert.equal(otherScope(), true);
+
+  org.writeProfile();
+  assert.equal(otherScope(), true, "leaving scoped operation drops the scoped radar");
+});
