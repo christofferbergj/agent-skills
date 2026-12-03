@@ -3,7 +3,7 @@ name: code-review
 description: 'Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo''s documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to "review since X".'
 ---
 
-Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
+Two-axis review of the changes since a fixed point the user supplies:
 
 - **Standards**: does the code conform to this repo's documented coding standards?
 - **Spec**: does the code faithfully implement the originating issue / spec?
@@ -18,7 +18,7 @@ Read configured tracker and project artifacts when the spec requires them; a loc
 
 Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). Reuse a fixed point already supplied by the invoking workflow. If none is established, propose the repository's actual merge-base; ask only when the intended scope is ambiguous.
 
-Resolve the base and reviewed head to immutable SHAs. For a committed branch, capture the diff command once: `git diff <merge-base-sha> <head-sha>`, against the merge-base of the fixed point and head. Also note the list of commits via `git log <merge-base-sha>..<head-sha> --oneline`. For requested working changes, include staged, unstaged, and relevant untracked files in a captured snapshot, and record their hashes and the command that reads the snapshot. Both axes review the same artifact.
+Resolve the base and reviewed head to immutable SHAs. The diff is `git diff <merge-base-sha> <head-sha>`, against the merge-base of the fixed point and head, plus the working changes: staged, unstaged, and untracked files (`git ls-files --others --exclude-standard`), captured in a snapshot whose hashes and read command you record. List the commits with `git log <merge-base-sha>..<head-sha> --oneline`. When the invoking workflow pins the reviewed revisions, such as /review-loop's packet, review those alone. Both axes review the same artifact.
 
 Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
 
@@ -59,18 +59,18 @@ Each smell reads _what it is_ → _how to fix_; match it against the diff:
 
 ### 4. Spawn both sub-agents in parallel
 
-Use /swarm to issue the two independent briefs within host capacity and collect terminal results. Include resolved rubrics and artifact paths in each brief. Each brief tells the reviewer to read the pinned revisions with `git show <sha>:<path>` and `git diff <base> <head>`, or the captured snapshot of working changes, so the shared checkout stays on its branch while the caller commits fixes. If the caller supplies a Pstack adversarial lens, assign it explicitly without replacing either axis; reuse a completed equivalent pass only for the same artifact and scope. Disclose native or sequential fallback.
+Use /swarm to issue the two independent briefs within host capacity and collect terminal results. Include resolved rubrics and artifact paths in each brief. Each brief tells the reviewer to read the pinned revisions with `git show <sha>:<path>` and `git diff <base> <head>`, and the captured snapshot of working changes, so the shared checkout stays on its branch while the caller commits fixes. If the caller supplies a Pstack adversarial lens, assign it explicitly without replacing either axis; reuse a completed equivalent pass only for the same artifact and scope. Disclose native or sequential fallback.
 
 **Standards sub-agent prompt** should include:
 
-- The full diff command and commit list.
+- Both diff commands and the commit list.
 - The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
 - The selected principle owners' resolved instructions and applicable constraints. Apply documented repository exceptions and distinguish an actionable rule violation from an optional design preference.
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); (b) any baseline smell you spot: name it and quote the hunk; and (c) each new helper or flow that code outside the diff already provides: name that code. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
 
 **Spec sub-agent prompt** should include:
 
-- The diff command and commit list.
+- Both diff commands and the commit list.
 - The path or fetched contents of the spec.
 - Accepted principle-driven design decisions and their required proof, supplied by the caller or the current canonical artifacts.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) claims the change makes in its PR description, docs, or comments that the code doesn't back. Quote the spec line or the claim for each finding. Under 400 words."
