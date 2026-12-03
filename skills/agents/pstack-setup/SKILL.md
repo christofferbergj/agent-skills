@@ -15,7 +15,7 @@ Enumerate the models and efforts you can pass to a subagent in this session: in 
 
 ### 2. Load current state
 
-The default role-to-model mapping is what /swarm's `scripts/target.py` prints for each role. If the file already exists, read it and treat each host section's `budget` and role values as the current choices. Otherwise start from those defaults. Read repository overrides only when explicitly configured. An entry that `target.py --help` doesn't list, other than the schema version and source location, is retired, such as the roles `hardest-tasks`, `reflect-tooling`, or `how-explorer`, or the keys `codexUsage.fastWhileLeft` or a review timeout. Drop it. A `budget` of `unlimited` becomes `large`, because no role runs above `xhigh`.
+The default role-to-model mapping is what /swarm's `scripts/target.py` prints for each role. If the file already exists, read it and treat each host section's `budget` and role values as the current choices. Otherwise start from those defaults. Read repository overrides only when explicitly configured. An entry that `target.py --help` doesn't list, other than the schema version, the source location, and the `instanceOrder` account list, is retired, such as the roles `hardest-tasks`, `reflect-tooling`, or `how-explorer`, or the keys `codexUsage.fastWhileLeft` or a review timeout. Drop it. A `budget` of `unlimited` becomes `large`, because no role runs above `xhigh`.
 
 Every other value is the user's choice and stays, including every `inherit-parent` or `auto` value. Tell the user which values you dropped or replaced.
 
@@ -39,7 +39,7 @@ Every real model written must be in the detected set, or, for a panel seat or se
 
 ### 5. Write the file
 
-Write the file atomically, outside installed instructions, with a schema version, one section per host (`claude-code`, `codex`) holding its `budget`, `roles`, `review`, and `computerUse` entries, the `codexUsage` thresholds, and the source location, in the keys `target.py --help` shows. Write only the user's choices, so a role without an entry takes /swarm's default and deleting an entry returns it there. Keep credentials in the providers' existing stores, not this file. Overwrite the whole file so re-runs stay idempotent, then read it back and compare it with the original. Preserve supported choices on both hosts outside the requested change. Run `target.py` for each changed route and check its model, effort, and speed against the choice and current quota.
+Write the file atomically, outside installed instructions, with a schema version, one section per host (`claude-code`, `codex`) holding its `budget`, `roles`, `review`, and `computerUse` entries, the `codexUsage` thresholds and the source location in the keys `target.py --help` shows, and any `instanceOrder` as it stands. Write only the user's choices, so a role without an entry takes /swarm's default and deleting an entry returns it there. Keep credentials in the providers' existing stores, not this file. Overwrite the whole file so re-runs stay idempotent, then read it back and compare it with the original. Preserve supported choices on both hosts outside the requested change. Run `target.py` for each changed route and check its model, effort, and speed against the choice and current quota.
 
 ### 6. Confirm
 
