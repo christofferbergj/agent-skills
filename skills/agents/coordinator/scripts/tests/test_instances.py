@@ -162,6 +162,12 @@ class Picker(unittest.TestCase):
         _, result = self.run_picker("--held", f"work={stamp(-timedelta(hours=1, minutes=30))}")
         self.assertEqual((result["pick"], self.states(result)["work"]), ("work", "unknown"))
 
+    def test_a_hold_lifts_at_the_soonest_reset_of_any_model(self):
+        self.reading("work", [window("seven_day_fable", 100, -timedelta(hours=1)), window("seven_day", 20, timedelta(hours=10))],
+                     age=timedelta(hours=4))
+        _, result = self.run_picker("--held", f"work={stamp(-timedelta(hours=3))}")
+        self.assertEqual((result["pick"], self.states(result)["work"]), ("work", "unknown"))
+
     def test_a_dated_hold_wakes_the_timer_at_that_reset(self):
         self.out("own", "team", "codex", resets=timedelta(hours=20))
         self.reading("work", [window("seven_day", 99, timedelta(hours=10))], age=timedelta(minutes=3))

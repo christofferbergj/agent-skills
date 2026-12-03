@@ -88,9 +88,11 @@ def state(reading: tuple[datetime | None, list[dict]], model: str, held: datetim
     if spent:
         return "out", None if None in spent else max(spent)
     if held is not None and (checked is None or checked <= held):
-        # T3 reads an idle account only while a T3 window is open, so the hold ends at the soonest
-        # reset after the notice; a launch that still hits the limit brings a new reading.
-        lifts = min((resets for _, resets in limiting if resets and resets > held), default=None)
+        # T3 reads an idle account only while a T3 window is open, so the hold, which no model
+        # names, ends at the soonest reset after the notice; a launch that still hits the limit
+        # brings a new reading.
+        resets = (_time(w.get("resetsAt")) for w in windows)
+        lifts = min((moment for moment in resets if moment and moment > held), default=None)
         if lifts is None or lifts > now:
             return "held", lifts
     return ("free" if fresh else "unknown"), None
