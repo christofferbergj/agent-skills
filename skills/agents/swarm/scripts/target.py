@@ -17,6 +17,10 @@ Reads PSTACK_CONFIG or ~/.config/pstack/config.json. Every key is optional:
 A review or computerUse "model" may instead be a table keyed like its "effort", one model per
 kind; a kind the table leaves out runs as if no model were set.
 
+"instanceOrder", such as ["claudeAgent", "claude_work", "claude_team"], lists the
+accounts /coordinator's scripts/instances.py falls back through after a project's home; this
+script doesn't read it.
+
 A Codex target runs at serviceTier "priority" unless configured otherwise while every usage
 window keeps its lines. Even pace: its percent left is at least the share of the window still
 to run less paceSlackHours, so a day's lead, made up by the idle night, is allowed. The floor:
