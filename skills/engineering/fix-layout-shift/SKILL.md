@@ -46,7 +46,7 @@ Measure every route at both widths on the throttled connection. With a browser a
 node shifts.cjs run shifts.config.cjs before
 ```
 
-It loads each route on Slow 4G with the cache disabled, 4× CPU throttling on mobile, records every shift with its time, size, and the elements that moved (from where to where), outlines each moving element in red on the video, and writes `out/layout-shift/before/report.md` plus one video per route and width. When a page can't be measured, such as a route that answers 404, it keeps the last complete run, writes this run's report to `out/layout-shift/<label>.incomplete/`, and exits 1: fix the config or the app and run it again.
+It loads each route on Slow 4G with the cache disabled, 4× CPU throttling on mobile, records every shift with its time, size, and the elements that moved (from where to where), outlines each moving element in red on the video, and writes `out/layout-shift/before/report.md` plus one video per route and width. If it exits 1, a page couldn't be measured: read the report it names, fix the config or the app, and run it again.
 
 Without a browser, use the DevTools Performance panel (Layout Shifts track) and the "Layout Shift Regions" rendering option, or reason from the code using [CATALOG.md](CATALOG.md), and say which findings you measured and which you inferred. When you can't run the app in any browser, every step that runs, records, or watches it (the videos, Phase 3's flows, Phase 6's after run, and the before/after CLS) can't be done: report each one as not done, naming what it would have checked, and that report meets the step's completion criterion.
 
@@ -54,7 +54,7 @@ Without a browser, use the DevTools Performance panel (Layout Shifts track) and 
 
 ### Phase 3 — Record the shifts after interaction
 
-Run every main flow from Phase 1 as a `flow` in the config. Shifts during a flow are flagged `afterInput` when they land within 500ms of an input; those are often expected (Hard Rule 3), so judge each one: did the user ask for this movement, right now?
+Run every main flow from Phase 1 as a `flow` in the config, and rerun `before` with them before any fix, so Phase 6 can compare them too. Shifts during a flow are flagged `afterInput` when they land within 500ms of an input; those are often expected (Hard Rule 3), so judge each one: did the user ask for this movement, right now?
 
 Then check the cases the script can't drive for you. Each one is a shift users hit after the page has loaded:
 
@@ -95,7 +95,7 @@ node shifts.cjs compare before after
 
 Without the script, record both states with the same throttling in DevTools and say so.
 
-**Completion criterion:** every fixed shift is gone in the after video, and no new shift appeared anywhere else.
+**Completion criterion:** every fixed shift is gone in the after video, and every new shift is fixed, or written up for Part 3 when its cause sits outside the code.
 
 ## Required Output Format
 

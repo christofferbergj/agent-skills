@@ -8,17 +8,14 @@
 //   node shifts.cjs compare before after           -> out/layout-shift/compare/*.mp4
 //   node shifts.cjs login shifts.config.cjs        -> saves config.storageState
 //
-// A run that can't measure every page, such as a route that answers 404, keeps
-// the last complete run under its label, writes its own report to
-// out/layout-shift/<label>.incomplete/, and exits 1.
-//
 // `login` opens a browser at baseURL for the user to sign in themselves, then
 // saves the session to the storageState file. The password stays in the
 // browser and never passes through this script or the agent running it.
 //
-// Needs `npm i -D playwright-core`, Google Chrome (CHROME_PATH= for another
-// build), and a full ffmpeg on the PATH for `compare`: Homebrew's or apt's,
-// since Playwright's own build can't encode H.264.
+// Needs `npm i -D playwright-core`, `npx playwright-core install ffmpeg` for
+// the videos, Google Chrome (CHROME_PATH= for another build), and a full ffmpeg
+// on the PATH for `compare`: Homebrew's or apt's, since Playwright's own build
+// can't encode H.264.
 //
 // Config (shifts.config.cjs):
 //
@@ -72,8 +69,10 @@ const slug = (s) =>
     .toLowerCase() || "home";
 
 // One video name per target and width. "/" and "/home" both slug to "home",
-// and a flow can share a route's name, so colliding names get a suffix from the
-// target and width, which stays the same from one run to the next.
+// and a flow can share a route's name, so colliding names get a suffix hashed
+// from the target and width. A counter could produce another target's plain
+// name, such as "home-2"; a hash can't. Names that don't collide stay as
+// upstream names them.
 function artifactNames(measurements) {
   const base = (m) => `${slug(m.name)}-${slug(m.width)}`;
   const count = new Map();
@@ -171,12 +170,6 @@ function observeShifts(outline) {
 // before it reaches the report, and element names lose the characters that
 // could break out of their code span.
 const finite = (v) => (Number.isFinite(v) ? v : 0);
-// A failed row's one-line reason. It's never empty, because an empty reason
-// would pass the row, and the run, as clean.
-const reason = (e) =>
-  String((e && e.message) || e || "")
-    .trim()
-    .split("\n")[0] || "Failed without a message";
 const box = (r) =>
   r && typeof r === "object"
     ? { x: finite(r.x), y: finite(r.y), w: finite(r.w), h: finite(r.h) }
@@ -219,13 +212,80 @@ function cls(shifts) {
   return Number(best.toFixed(4));
 }
 
-async function measure(
-  browser,
-  config,
-  { kind, name, route, steps, file },
-  [widthName, [width, height]],
-  dir,
-) {
+// Collects the page's shifts in this script rather than in the page, so a flow
+// step that loads a new document can't lose the ones already recorded. Each
+// document gets a number, and each shift the phase it happened in.
+async function recordShifts(page) {
+  const shifts = [];
+  const docs = new Map();
+  let phase = "load";
+  // The init script also runs in every iframe, whose shifts aren't the page's.
+  await page.exposeBinding("__layoutShiftRecord", (source, m) => {
+    if (source.frame !== page.mainFrame() || !m || typeof m !== "object") return;
+    const doc = String(m.doc);
+    if (!docs.has(doc)) docs.set(doc, docs.size + 1);
+    if (m.t !== undefined) shifts.push(toShift(m, phase, docs.get(doc)));
+  });
+  return {
+    shifts,
+    async startFlow() {
+      // Let the load's last entries arrive before the flow's begin.
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      phase = "flow";
+    },
+    // A browser without layout-shift entries, or a page whose observer didn't
+    // start, records nothing and would pass as a page without shifts.
+    async assertObserved() {
+      const last = await page.evaluate(() => window.__layoutShiftDoc);
+      if (typeof last !== "string" || !docs.has(last))
+        throw new Error(
+          "The layout-shift observer didn't start on the page this measurement ended on",
+        );
+    },
+  };
+}
+
+// Any page the measurement lands on, at load or later in a flow, must load
+// without an HTTP error, or its shifts belong to an error page. A form a flow
+// submits can answer with an error status and still render the page to measure.
+function watchLoads(page) {
+  let failed = null;
+  page.on("response", (response) => {
+    const request = response.request();
+    if (
+      response.status() >= 400 &&
+      request.isNavigationRequest() &&
+      request.method() === "GET" &&
+      response.frame() === page.mainFrame()
+    )
+      failed ??= `HTTP ${response.status()} from ${new URL(response.url()).pathname}`;
+  });
+  return () => {
+    if (failed) throw new Error(failed);
+  };
+}
+
+// A failed row's one-line reason. It's never empty, because an empty reason
+// would pass the row, and the run, as clean.
+const reason = (e) =>
+  String((e && e.message) || e || "")
+    .trim()
+    .split("\n")[0] || "Failed without a message";
+
+// One row of the report, for a measurement that finished or one that failed.
+const row = ({ kind, name, route, file }, widthName, error, shifts) => ({
+  kind,
+  name,
+  route,
+  width: widthName,
+  video: file,
+  error,
+  cls: cls(shifts.filter((s) => s.phase === "load")),
+  shifts,
+});
+
+async function measure(browser, config, target, [widthName, [width, height]], dir) {
+  const { route, steps, file } = target;
   const mobile = widthName === "mobile";
   const ctx = await browser.newContext({
     viewport: { width, height },
@@ -234,29 +294,11 @@ async function measure(
     storageState: config.storageState || undefined,
     recordVideo: { dir: path.join(dir, ".tmp"), size: { width, height } },
   });
-  const shifts = [];
-  const docs = new Map();
-  let phase = "load";
-  // The init script also runs in every iframe, whose shifts aren't the page's.
-  await ctx.exposeBinding("__layoutShiftRecord", (source, m) => {
-    if (source.frame !== source.page.mainFrame() || !m || typeof m !== "object") return;
-    const doc = String(m.doc);
-    if (!docs.has(doc)) docs.set(doc, docs.size + 1);
-    if (m.t !== undefined) shifts.push(toShift(m, phase, docs.get(doc)));
-  });
   const page = await ctx.newPage();
+  // Init scripts run in the order they're added, so the binding comes first.
+  const recorder = await recordShifts(page);
   await page.addInitScript(observeShifts, process.env.NO_OUTLINES !== "1");
-  // Any page the measurement lands on, in the load or later in a flow, must
-  // load without an HTTP error, or its shifts belong to an error page.
-  let failedLoad = null;
-  page.on("response", (response) => {
-    if (
-      response.status() >= 400 &&
-      response.request().isNavigationRequest() &&
-      response.frame() === page.mainFrame()
-    )
-      failedLoad ??= `HTTP ${response.status()} from ${new URL(response.url()).pathname}`;
-  });
+  const checkLoads = watchLoads(page);
 
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Network.enable");
@@ -270,39 +312,25 @@ async function measure(
   let error = null;
   try {
     await page.goto(new URL(route, config.baseURL).href, { waitUntil: "load", timeout: 120000 });
-    if (failedLoad) throw new Error(failedLoad);
+    checkLoads();
     await page.waitForLoadState("networkidle", { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(settle);
     if (steps) {
-      // Let the load's last entries arrive before the flow's begin.
-      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
-      phase = "flow";
+      await recorder.startFlow();
       await steps(page);
       await page.waitForLoadState("networkidle", { timeout: 30000 }).catch(() => {});
       await page.waitForTimeout(settle);
     }
-    if (failedLoad) throw new Error(failedLoad);
-    const last = await page.evaluate(() => window.__layoutShiftDoc);
-    if (typeof last !== "string" || !docs.has(last))
-      throw new Error(
-        "The layout-shift observer didn't start on the page this measurement ended on",
-      );
+    checkLoads();
+    await recorder.assertObserved();
   } catch (e) {
     error = reason(e);
   }
+  const shifts = recorder.shifts;
   const video = page.video();
   await ctx.close();
   if (video) await video.saveAs(path.join(dir, file));
-  return {
-    kind,
-    name,
-    route,
-    width: widthName,
-    video: file,
-    error,
-    cls: cls(shifts.filter((s) => s.phase === "load")),
-    shifts,
-  };
+  return row(target, widthName, error, shifts);
 }
 
 function writeReport(dir, label, results) {
@@ -350,20 +378,28 @@ function writeReport(dir, label, results) {
 
 async function run(configPath, label) {
   if (!configPath || !label) throw new Error("usage: node shifts.cjs run <config> <label>");
-  const config = require(path.resolve(configPath));
-  if (!config.baseURL) throw new Error("config.baseURL is required");
   if (slug(label) === "compare")
     throw new Error("compare writes its videos there; pick another label");
-  const { chromium } = require("playwright-core");
   const dir = path.join(ROOT, slug(label));
   const staging = path.join(ROOT, `${slug(label)}.incomplete`);
+  // The new run is built beside the last complete one and replaces it only
+  // once every page was measured, so a failed retry never loses the baseline.
+  // Until then the staging folder marks the label's last attempt as failed,
+  // which stops compare from using the older videos.
+  fs.rmSync(staging, { recursive: true, force: true });
+  fs.mkdirSync(staging, { recursive: true });
+  const config = require(path.resolve(configPath));
+  if (!config.baseURL) throw new Error("config.baseURL is required");
+  const { chromium } = require("playwright-core");
 
   const targets = [
     ...(config.routes || []).map((route) => ({ kind: "route", name: route, route })),
     ...Object.entries(config.flows || {}).map(([name, f]) => {
-      // A flow without steps would measure its route alone and pass as the flow.
-      if (typeof f?.steps !== "function")
-        throw new Error(`The flow ${name} needs steps: a function that drives the page`);
+      // A flow missing either would measure the wrong page and pass as the flow.
+      if (typeof f?.route !== "string" || typeof f.steps !== "function")
+        throw new Error(
+          `The flow ${name} needs a route and steps: a function that drives the page`,
+        );
       return {
         kind: "flow",
         name,
@@ -373,43 +409,29 @@ async function run(configPath, label) {
     }),
   ];
   const widths = Object.entries(config.widths || DEFAULT_WIDTHS);
-  const files = artifactNames(targets.flatMap((t) => widths.map(([width]) => ({ ...t, width }))));
+  const plan = targets.flatMap((target) => widths.map((w) => [target, w]));
+  const files = artifactNames(plan.map(([target, [width]]) => ({ ...target, width })));
   if (!files.length) throw new Error("The config lists no routes, flows, or widths to measure");
   const browser = await chromium.launch({
     channel: process.env.CHROME_PATH ? undefined : "chrome",
     executablePath: process.env.CHROME_PATH || undefined,
     headless: process.env.HEADED !== "1",
   });
-  // The new run is built beside the last complete one and replaces it only
-  // once every page was measured, so a failed retry never loses the baseline.
-  fs.rmSync(staging, { recursive: true, force: true });
-  fs.mkdirSync(staging, { recursive: true });
 
   const results = [];
-  for (const target of targets) {
-    for (const w of widths) {
-      const file = files[results.length];
-      // A failure outside the page, such as an unreadable storageState or a
-      // video that won't save, still becomes a failed row in the report, and
-      // the browser context it left open is closed.
-      const r = await measure(browser, config, { ...target, file }, w, staging).catch(async (e) => {
-        await Promise.all(browser.contexts().map((c) => c.close().catch(() => {})));
-        return {
-          kind: target.kind,
-          name: target.name,
-          route: target.route,
-          width: w[0],
-          video: file,
-          error: reason(e),
-          cls: 0,
-          shifts: [],
-        };
-      });
-      results.push(r);
-      console.log(
-        `${r.error ? "!" : r.shifts.length ? "×" : "✓"} ${r.name} ${r.width}: ${r.shifts.length} shifts, CLS ${r.cls}${r.error ? ` (${r.error})` : ""}`,
-      );
-    }
+  for (const [i, [target, w]] of plan.entries()) {
+    const measurement = { ...target, file: files[i] };
+    // A failure outside the page, such as an unreadable storageState or a video
+    // that won't save, still becomes a failed row in the report. Measurements
+    // run one at a time, so every context still open is the failed one's.
+    const r = await measure(browser, config, measurement, w, staging).catch(async (e) => {
+      await Promise.all(browser.contexts().map((c) => c.close().catch(() => {})));
+      return row(measurement, w[0], reason(e), []);
+    });
+    results.push(r);
+    console.log(
+      `${r.error ? "!" : r.shifts.length ? "×" : "✓"} ${r.name} ${r.width}: ${r.shifts.length} shifts, CLS ${r.cls}${r.error ? ` (${r.error})` : ""}`,
+    );
   }
   await browser.close();
   fs.rmSync(path.join(staging, ".tmp"), { recursive: true, force: true });
@@ -468,10 +490,16 @@ function compare(beforeLabel, afterLabel) {
   const out = path.join(ROOT, "compare");
   // Videos pair by the target and width each run's report recorded them for,
   // not by file name, so a changed config can't pass one page off as another.
+  const rel = (file) => path.relative(process.cwd(), file);
   const videos = (dir) => {
+    // A failed rerun leaves the older complete run in place, filmed before the
+    // latest changes.
+    if (fs.existsSync(`${dir}.incomplete`))
+      throw new Error(
+        `The last run of ${rel(dir)} didn't finish, so its videos may predate the latest changes. Rerun it until it completes; its attempt is in ${rel(dir)}.incomplete.`,
+      );
     const report = path.join(dir, "report.json");
-    if (!fs.existsSync(report))
-      throw new Error(`No complete run at ${path.relative(process.cwd(), dir)}`);
+    if (!fs.existsSync(report)) throw new Error(`No complete run at ${rel(dir)}`);
     const rows = JSON.parse(fs.readFileSync(report, "utf8"));
     return new Map(
       rows.map((r) => [
@@ -483,18 +511,17 @@ function compare(beforeLabel, afterLabel) {
   const [left, right] = [videos(before), videos(after)];
   const unmatched = (from, to, label) =>
     [...from].filter(([key]) => !to.has(key)).map(([, v]) => `${v.page} in ${slug(label)}`);
-  const missing = [
-    ...unmatched(left, right, afterLabel),
-    ...unmatched(right, left, beforeLabel),
-    ...[...left.values(), ...right.values()]
-      .filter((v) => !fs.existsSync(v.video))
-      .map((v) => path.relative(process.cwd(), v.video)),
-  ];
+  const missing = [...unmatched(left, right, afterLabel), ...unmatched(right, left, beforeLabel)];
   if (missing.length)
     throw new Error(
-      `The two runs don't cover the same pages. Missing: ${missing.join(", ")}. Rerun with the same config.`,
+      `The two runs don't cover the same pages. Missing: ${missing.join(", ")}. Rerun ${slug(afterLabel)} with the config ${slug(beforeLabel)} used; record ${slug(beforeLabel)} again only from the code before the fixes.`,
     );
   if (!left.size) throw new Error("The runs recorded no pages to compare");
+  const lost = [...left.values(), ...right.values()].filter((v) => !fs.existsSync(v.video));
+  if (lost.length)
+    throw new Error(
+      `A run's report lists videos that aren't there: ${lost.map((v) => rel(v.video)).join(", ")}. Rerun the run that lost them.`,
+    );
   // The videos are built beside the last comparison and replace it only when
   // every pair encoded, so no stale video is left among the new ones.
   const staging = path.join(ROOT, "compare.incomplete");
@@ -536,8 +563,7 @@ function compare(beforeLabel, afterLabel) {
   }
   fs.rmSync(out, { recursive: true, force: true });
   fs.renameSync(staging, out);
-  for (const file of fs.readdirSync(out))
-    console.log(path.relative(process.cwd(), path.join(out, file)));
+  for (const file of fs.readdirSync(out)) console.log(rel(path.join(out, file)));
 }
 
 module.exports = { artifactNames, cls };
