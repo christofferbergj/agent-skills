@@ -8,19 +8,24 @@
 //   node shifts.cjs compare before after           -> out/layout-shift/compare/*.mp4
 //   node shifts.cjs login shifts.config.cjs        -> saves config.storageState
 //
+// A run that can't measure every page, such as a route that answers 404, keeps
+// the last complete run under its label, writes its own report to
+// out/layout-shift/<label>.incomplete/, and exits 1.
+//
 // `login` opens a browser at baseURL for the user to sign in themselves, then
 // saves the session to the storageState file. The password stays in the
 // browser and never passes through this script or the agent running it.
 //
 // Needs `npm i -D playwright-core`, Google Chrome (CHROME_PATH= for another
-// build), and ffmpeg on the PATH for `compare`.
+// build), and a full ffmpeg on the PATH for `compare`: Homebrew's or apt's,
+// since Playwright's own build can't encode H.264.
 //
 // Config (shifts.config.cjs):
 //
 //   module.exports = {
 //     baseURL: "http://localhost:3000",
 //     routes: ["/", "/pricing", "/projects"],
-//     storageState: "auth.json",          // optional: a signed-in session
+//     storageState: "auth.json",          // optional: a signed-in session; login needs it
 //     network: "slow4g",                  // "slow4g" | "3g" | false
 //     settle: 3000,                       // ms to keep watching after the load settles
 //     widths: { mobile: [390, 844], desktop: [1440, 900] },  // optional
@@ -39,6 +44,7 @@
 // Env: CHROME_PATH, HEADED=1, NO_OUTLINES=1
 const fs = require("fs");
 const path = require("path");
+const { createHash } = require("crypto");
 const { spawnSync } = require("child_process");
 
 const ROOT = path.join(process.cwd(), "out", "layout-shift");
@@ -65,10 +71,29 @@ const slug = (s) =>
     .replace(/^-|-$/g, "")
     .toLowerCase() || "home";
 
-// Runs in the page before any of its scripts.
+// One file name per target. "/" and "/home" both slug to "home", and a flow can
+// share a route's name, so colliding names get a suffix from the target's kind
+// and name, which stays the same from one run to the next.
+function artifactNames(targets) {
+  const count = new Map();
+  for (const t of targets) count.set(slug(t.name), (count.get(slug(t.name)) || 0) + 1);
+  const names = targets.map((t) =>
+    count.get(slug(t.name)) > 1
+      ? `${slug(t.name)}-${createHash("sha1").update(`${t.kind} ${t.name}`).digest("hex").slice(0, 6)}`
+      : slug(t.name),
+  );
+  const repeated = targets.find((t, i) => names.indexOf(names[i]) !== i);
+  if (repeated) throw new Error(`The ${repeated.kind} ${repeated.name} is listed twice`);
+  return names;
+}
+
+// Runs in the page before any of its scripts. Each entry goes straight to the
+// script through the exposed binding, so a navigation, which starts a new
+// document and runs this again, can't lose the entries already recorded.
 function observeShifts(outline) {
-  window.__shifts = [];
-  window.__phase = "load";
+  const doc = Math.random().toString(36).slice(2);
+  const send = (message) => Promise.resolve(window.__layoutShiftRecord(message)).catch(() => {});
+  send({ doc });
   const selector = (el) => {
     let s = el.tagName.toLowerCase();
     if (el.id) s += "#" + el.id;
@@ -114,10 +139,10 @@ function observeShifts(outline) {
   };
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) {
-      window.__shifts.push({
-        t: Math.round(e.startTime),
-        phase: window.__phase,
-        value: Number(e.value.toFixed(4)),
+      send({
+        doc,
+        t: e.startTime,
+        value: e.value,
         afterInput: e.hadRecentInput,
         sources: (e.sources || []).map((src) => {
           const el = src.node && (src.node.nodeType === 1 ? src.node : src.node.parentElement);
@@ -137,17 +162,44 @@ function observeShifts(outline) {
   }).observe({ type: "layout-shift", buffered: true });
 }
 
+// The page's own scripts can call the binding too, so every field is coerced
+// before it reaches the report, and element names lose the characters that
+// could break out of their code span.
+const finite = (v) => (Number.isFinite(v) ? v : 0);
+const box = (r) =>
+  r && typeof r === "object"
+    ? { x: finite(r.x), y: finite(r.y), w: finite(r.w), h: finite(r.h) }
+    : undefined;
+const toShift = (m, phase, doc) => ({
+  t: finite(m.t),
+  doc,
+  phase,
+  value: finite(m.value),
+  afterInput: m.afterInput === true,
+  sources: (Array.isArray(m.sources) ? m.sources : []).map((x) => ({
+    node: String(x && x.node)
+      .replace(/[\u0000-\u001f\u007f`]/g, "")
+      .slice(0, 200),
+    interactive: !!(x && x.interactive === true),
+    from: box(x && x.from),
+    to: box(x && x.to),
+  })),
+});
+
 // CLS as Chrome scores it: the largest session window of shifts without recent
-// input, where shifts are under 1s apart and the window is at most 5s long.
+// input, where shifts are under 1s apart and the window is under 5s long. A
+// window never spans two documents, whose times start from different origins.
 function cls(shifts) {
   let best = 0,
     sum = 0,
     start = -Infinity,
-    last = -Infinity;
+    last = -Infinity,
+    doc;
   for (const s of shifts.filter((s) => !s.afterInput)) {
-    if (s.t - last > 1000 || s.t - start > 5000) {
+    if (s.doc !== doc || s.t - last >= 1000 || s.t - start >= 5000) {
       sum = 0;
       start = s.t;
+      doc = s.doc;
     }
     sum += s.value;
     last = s.t;
@@ -156,7 +208,13 @@ function cls(shifts) {
   return Number(best.toFixed(4));
 }
 
-async function measure(browser, config, { name, route, steps }, [widthName, [width, height]], dir) {
+async function measure(
+  browser,
+  config,
+  { name, route, steps, file: stem },
+  [widthName, [width, height]],
+  dir,
+) {
   const mobile = widthName === "mobile";
   const ctx = await browser.newContext({
     viewport: { width, height },
@@ -164,6 +222,15 @@ async function measure(browser, config, { name, route, steps }, [widthName, [wid
     hasTouch: mobile,
     storageState: config.storageState || undefined,
     recordVideo: { dir: path.join(dir, ".tmp"), size: { width, height } },
+  });
+  const shifts = [];
+  const docs = new Map();
+  let phase = "load";
+  await ctx.exposeBinding("__layoutShiftRecord", (_source, m) => {
+    if (!m || typeof m !== "object") return;
+    const doc = String(m.doc);
+    if (!docs.has(doc)) docs.set(doc, docs.size + 1);
+    if (m.t !== undefined) shifts.push(toShift(m, phase, docs.get(doc)));
   });
   const page = await ctx.newPage();
   await page.addInitScript(observeShifts, process.env.NO_OUTLINES !== "1");
@@ -179,22 +246,28 @@ async function measure(browser, config, { name, route, steps }, [widthName, [wid
   const settle = config.settle ?? 3000;
   let error = null;
   try {
-    await page.goto(new URL(route, config.baseURL).href, { waitUntil: "load", timeout: 120000 });
+    const response = await page.goto(new URL(route, config.baseURL).href, {
+      waitUntil: "load",
+      timeout: 120000,
+    });
+    if (response && !response.ok()) throw new Error(`HTTP ${response.status()} from ${route}`);
     await page.waitForLoadState("networkidle", { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(settle);
     if (steps) {
-      await page.evaluate(() => (window.__phase = "flow"));
+      // Let the load's last entries arrive before the flow's begin.
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      phase = "flow";
       await steps(page);
       await page.waitForLoadState("networkidle", { timeout: 30000 }).catch(() => {});
       await page.waitForTimeout(settle);
     }
+    if (!docs.size) throw new Error("The layout-shift observer never started");
   } catch (e) {
     error = e.message.split("\n")[0];
   }
-  const shifts = await page.evaluate(() => window.__shifts || []).catch(() => []);
   const video = page.video();
   await ctx.close();
-  const file = `${slug(name)}-${widthName}.webm`;
+  const file = `${stem}-${slug(widthName)}.webm`;
   if (video) await video.saveAs(path.join(dir, file));
   return {
     name,
@@ -218,7 +291,7 @@ function writeReport(dir, label, results) {
     const interactive = r.shifts.filter((s) => s.sources.some((x) => x.interactive)).length;
     const afterInput = r.shifts.filter((s) => s.afterInput).length;
     lines.push(
-      `| ${r.name} | ${r.width} | ${r.cls} | ${r.shifts.length} | ${interactive} | ${afterInput} |`,
+      `| ${r.name} | ${r.width} | ${r.error ? "failed" : r.cls} | ${r.shifts.length} | ${interactive} | ${afterInput} |`,
     );
   }
   for (const r of results) {
@@ -231,12 +304,13 @@ function writeReport(dir, label, results) {
     for (const s of r.shifts) {
       const tags = [
         s.phase,
+        s.doc > 1 && `page ${s.doc}`,
         s.afterInput && "after input",
         s.sources.some((x) => x.interactive) && "moved an interactive element",
       ]
         .filter(Boolean)
         .join(", ");
-      lines.push("", `- **${s.t}ms**, score ${s.value} (${tags})`);
+      lines.push("", `- **${Math.round(s.t)}ms**, score ${Number(s.value.toFixed(4))} (${tags})`);
       for (const x of s.sources) {
         const move =
           x.from && x.to
@@ -253,30 +327,37 @@ async function run(configPath, label) {
   if (!configPath || !label) throw new Error("usage: node shifts.cjs run <config> <label>");
   const config = require(path.resolve(configPath));
   if (!config.baseURL) throw new Error("config.baseURL is required");
+  if (slug(label) === "compare")
+    throw new Error("compare writes its videos there; pick another label");
   const { chromium } = require("playwright-core");
   const dir = path.join(ROOT, slug(label));
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
+  const staging = path.join(ROOT, `${slug(label)}.incomplete`);
 
   const targets = [
-    ...(config.routes || []).map((route) => ({ name: route, route })),
+    ...(config.routes || []).map((route) => ({ kind: "route", name: route, route })),
     ...Object.entries(config.flows || {}).map(([name, f]) => ({
+      kind: "flow",
       name,
       route: f.route,
       steps: f.steps,
     })),
   ];
+  artifactNames(targets).forEach((file, i) => (targets[i].file = file));
   const widths = Object.entries(config.widths || DEFAULT_WIDTHS);
   const browser = await chromium.launch({
     channel: process.env.CHROME_PATH ? undefined : "chrome",
     executablePath: process.env.CHROME_PATH || undefined,
     headless: process.env.HEADED !== "1",
   });
+  // The new run is built beside the last complete one and replaces it only
+  // once every page was measured, so a failed retry never loses the baseline.
+  fs.rmSync(staging, { recursive: true, force: true });
+  fs.mkdirSync(staging, { recursive: true });
 
   const results = [];
   for (const target of targets) {
     for (const w of widths) {
-      const r = await measure(browser, config, target, w, dir);
+      const r = await measure(browser, config, target, w, staging);
       results.push(r);
       console.log(
         `${r.error ? "!" : r.shifts.length ? "×" : "✓"} ${r.name} ${r.width}: ${r.shifts.length} shifts, CLS ${r.cls}${r.error ? ` (${r.error})` : ""}`,
@@ -284,8 +365,15 @@ async function run(configPath, label) {
     }
   }
   await browser.close();
-  fs.rmSync(path.join(dir, ".tmp"), { recursive: true, force: true });
-  writeReport(dir, label, results);
+  fs.rmSync(path.join(staging, ".tmp"), { recursive: true, force: true });
+  writeReport(staging, label, results);
+  const failed = results.filter((r) => r.error).length;
+  if (failed)
+    throw new Error(
+      `\n${failed} of ${results.length} measurements failed, so the last complete run stays in place. This run's report: ${path.relative(process.cwd(), path.join(staging, "report.md"))}`,
+    );
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.renameSync(staging, dir);
   console.log(`\n${path.relative(process.cwd(), path.join(dir, "report.md"))}`);
 }
 
@@ -293,7 +381,11 @@ async function login(configPath) {
   if (!configPath) throw new Error("usage: node shifts.cjs login <config>");
   const config = require(path.resolve(configPath));
   if (!config.baseURL) throw new Error("config.baseURL is required");
-  const file = path.resolve(config.storageState || "auth.json");
+  if (!config.storageState)
+    throw new Error(
+      'Set storageState in the config, such as "auth.json", so run loads the session login saves',
+    );
+  const file = path.resolve(config.storageState);
   const { chromium } = require("playwright-core");
   const browser = await chromium.launch({
     channel: process.env.CHROME_PATH ? undefined : "chrome",
@@ -305,7 +397,10 @@ async function login(configPath) {
   await page.goto(config.baseURL);
   console.log("Sign in in the browser window, then press Enter here.");
   await new Promise((resolve) => process.stdin.once("data", resolve));
-  await ctx.storageState({ path: file });
+  // The session is a credential, so only its owner may read it, even when an
+  // older file with wider permissions is already there.
+  fs.writeFileSync(file, JSON.stringify(await ctx.storageState(), null, 2), { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
   await browser.close();
   console.log(`Saved the session to ${path.relative(process.cwd(), file)}. Keep it out of git.`);
   process.exit(0);
@@ -317,10 +412,27 @@ function compare(beforeLabel, afterLabel) {
   const before = path.join(ROOT, slug(beforeLabel));
   const after = path.join(ROOT, slug(afterLabel));
   const out = path.join(ROOT, "compare");
-  fs.mkdirSync(out, { recursive: true });
-  for (const file of fs.readdirSync(before).filter((f) => f.endsWith(".webm"))) {
-    if (!fs.existsSync(path.join(after, file))) continue;
-    const dest = path.join(out, file.replace(/\.webm$/, ".mp4"));
+  const videos = (dir) => {
+    if (!fs.existsSync(dir))
+      throw new Error(`No complete run at ${path.relative(process.cwd(), dir)}`);
+    return fs.readdirSync(dir).filter((f) => f.endsWith(".webm"));
+  };
+  const [left, right] = [videos(before), videos(after)];
+  const missing = [
+    ...left.filter((f) => !right.includes(f)).map((f) => `${slug(afterLabel)}/${f}`),
+    ...right.filter((f) => !left.includes(f)).map((f) => `${slug(beforeLabel)}/${f}`),
+  ];
+  if (missing.length)
+    throw new Error(
+      `The two runs don't cover the same pages. Missing: ${missing.join(", ")}. Rerun with the same config.`,
+    );
+  // The videos are built beside the last comparison and replace it only when
+  // every pair encoded, so no stale video is left among the new ones.
+  const staging = path.join(ROOT, "compare.incomplete");
+  fs.rmSync(staging, { recursive: true, force: true });
+  fs.mkdirSync(staging, { recursive: true });
+  for (const file of left) {
+    const dest = path.join(staging, file.replace(/\.webm$/, ".mp4"));
     // Before on the left, after on the right, a white gap between. The shorter
     // clip holds its last frame until the longer one ends.
     const r = spawnSync(
@@ -347,22 +459,33 @@ function compare(beforeLabel, afterLabel) {
       ],
       { stdio: "inherit" },
     );
+    if (r.error && r.error.code === "ENOENT")
+      throw new Error(
+        "ffmpeg isn't on the PATH. Install a full build from Homebrew or apt; Playwright's own can't encode H.264.",
+      );
     if (r.status !== 0) throw new Error(`ffmpeg failed on ${file}`);
-    console.log(path.relative(process.cwd(), dest));
   }
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.renameSync(staging, out);
+  for (const file of left)
+    console.log(path.relative(process.cwd(), path.join(out, file.replace(/\.webm$/, ".mp4"))));
 }
 
-const [cmd, a, b] = process.argv.slice(2);
-const usage =
-  "usage: node shifts.cjs run <config> <label> | compare <before> <after> | login <config>";
-(cmd === "run"
-  ? run(a, b)
-  : cmd === "compare"
-    ? Promise.resolve(compare(a, b))
-    : cmd === "login"
-      ? login(a)
-      : Promise.reject(new Error(usage))
-).catch((e) => {
-  console.error(e.message);
-  process.exit(1);
-});
+module.exports = { slug, artifactNames, cls };
+
+if (require.main === module) {
+  const [cmd, a, b] = process.argv.slice(2);
+  const usage =
+    "usage: node shifts.cjs run <config> <label> | compare <before> <after> | login <config>";
+  (cmd === "run"
+    ? run(a, b)
+    : cmd === "compare"
+      ? Promise.resolve().then(() => compare(a, b))
+      : cmd === "login"
+        ? login(a)
+        : Promise.reject(new Error(usage))
+  ).catch((e) => {
+    console.error(e.message);
+    process.exit(1);
+  });
+}

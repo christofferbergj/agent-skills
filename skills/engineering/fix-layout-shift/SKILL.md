@@ -40,17 +40,17 @@ Note which pages need auth or seed data, and how to get it: an existing `storage
 
 ### Phase 2 — Record the shifts
 
-Measure every route at both widths on the throttled connection. With a browser available, use [scripts/shifts.cjs](scripts/shifts.cjs): copy it next to the project, run `npm i -D playwright-core` and `npx playwright-core install ffmpeg` (Playwright's own build, for recording video), write the config described at the top of the script, start the app, and run:
+Measure every route at both widths on the throttled connection. With a browser available, use [scripts/shifts.cjs](scripts/shifts.cjs): copy it next to the project, run `npm i -D playwright-core` and `npx playwright-core install ffmpeg` (Playwright's own build, for recording video), make sure a full ffmpeg is on the PATH for Phase 6 (Homebrew's or apt's; Playwright's build can't encode H.264), write the config described at the top of the script, start the app, and run:
 
 ```bash
 node shifts.cjs run shifts.config.cjs before
 ```
 
-It loads each route on Slow 4G with the cache disabled, 4× CPU throttling on mobile, records every shift with its time, size, and the elements that moved (from where to where), outlines each moving element in red on the video, and writes `out/layout-shift/before/report.md` plus one video per route and width.
+It loads each route on Slow 4G with the cache disabled, 4× CPU throttling on mobile, records every shift with its time, size, and the elements that moved (from where to where), outlines each moving element in red on the video, and writes `out/layout-shift/before/report.md` plus one video per route and width. When a page can't be measured, such as a route that answers 404, it keeps the last complete run, writes this run's report to `out/layout-shift/<label>.incomplete/`, and exits 1: fix the config or the app and run it again.
 
 Without a browser, use the DevTools Performance panel (Layout Shifts track) and the "Layout Shift Regions" rendering option, or reason from the code using [CATALOG.md](CATALOG.md), and say which findings you measured and which you inferred.
 
-**Completion criterion:** every route has a report at both widths, and you've watched every video, not just read the numbers (Hard Rule 5).
+**Completion criterion:** every route has a report at both widths, and you've watched every video, not just read the numbers (Hard Rule 5). Without a browser, every route has findings at both widths, each marked measured or inferred, and the report names the pages nobody watched.
 
 ### Phase 3 — Record the shifts after interaction
 
@@ -91,11 +91,11 @@ node shifts.cjs run shifts.config.cjs after
 node shifts.cjs compare before after
 ```
 
-`compare` writes one `out/layout-shift/compare/<route>-<width>.mp4` per page, before on the left and after on the right. Watch each one. If a red outline still flashes on the right, the fix didn't land: go back to Phase 4 for that shift.
+`compare` writes one `out/layout-shift/compare/<route>-<width>.mp4` per page, before on the left and after on the right. Watch each one. If a red outline still flashes on the right where the fixed shift was, or around movement nothing the user did explains, the fix didn't land: go back to Phase 4 for that shift. An outline on movement the user asked for is expected (Hard Rule 3).
 
-Without the script, record both states with the same throttling in DevTools and say so.
+Without the script, record both states with the same throttling in DevTools and say so. Without any browser, mark each fix unverified.
 
-**Completion criterion:** every fixed shift is gone in the after video, and no new shift appeared anywhere else.
+**Completion criterion:** every fixed shift is gone in the after video, and no new shift appeared anywhere else, or each fix is marked unverified because no browser was available.
 
 ## Required Output Format
 
@@ -109,7 +109,7 @@ One row per cause, worst first. Severity: **Mis-tap** (an interactive element mo
 | 2   | Jump     | every page         | Whole page, 3px at 1.4s                 | Inter swaps in over a fallback with different metrics | Fallback `@font-face` with `size-adjust` + overrides (`layout.tsx:8`) | `compare/home-desktop.mp4`    |
 | 3   | Jitter   | `/billing`         | Plan total and the button next to it    | Proportional digits as the price updates              | `tabular-nums` on the price (`Price.tsx:14`)                          | —                             |
 
-Every row has a `file:line` for the fix.
+Every row has a `file:line` for the fix, or, in `audit only`, for where the fix goes.
 
 ### Part 2 — What changed and why
 
@@ -119,7 +119,7 @@ One short paragraph per fix: what you changed, why it removes the cause, and any
 
 Shifts whose cause sits outside the code: a third-party embed, an ad slot, a backend that returns an unpredictable number of items. Say what reduces each one (a reserved slot, a placeholder) and what it would take to fix it properly.
 
-Close with the before/after CLS per page and where the videos are.
+Close with the before/after CLS per page (the before CLS alone in `audit only`) and where the videos are.
 
 ## Invocation Variants
 
