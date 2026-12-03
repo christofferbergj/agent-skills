@@ -45,7 +45,7 @@ class Picker(unittest.TestCase):
         for instance in instances:
             self.reading(instance, [window("seven_day", 100, resets)])
 
-    def run_picker(self, *args, home="work", listed=DRIVERS, model=("claude-opus-5-5",)):
+    def run_picker(self, *args, home="work", listed=DRIVERS, model=("claudeAgent=claude-opus-5-5", "codex=gpt-6.2-astra")):
         env = {**os.environ, "T3CODE_HOME": str(self.caches.parent), "PSTACK_CONFIG": str(self.config)}
         command = [sys.executable, str(SCRIPT), "--home", home, "--listed", *(f"{i}={d}" for i, d in listed.items())]
         for value in model:
@@ -109,21 +109,28 @@ class Picker(unittest.TestCase):
 
     def test_a_held_account_rechecks_within_the_hour_before_a_later_reset(self):
         self.out("work", "own", "team", "codex", resets=timedelta(hours=5))
-        self.reading("own", [window("seven_day", 99)], age=timedelta(minutes=3))
+        self.reading("own", [window("seven_day", 99, None)], age=timedelta(minutes=3))
         _, result = self.run_picker("--held", f"own={stamp(-timedelta(minutes=1))}")
         self.assertIsNone(result["pick"])
         self.assert_rechecks_within_the_hour(result)
 
     def test_a_family_window_limits_only_that_familys_model(self):
-        self.reading("work", [window("seven_day", 50), window("seven_day_fable", 100)])
-        self.assertEqual(self.run_picker(model=("claude-fable-5-2",))[1]["pick"], "own")
-        self.assertEqual(self.run_picker(model=("claude-opus-5-5",))[1]["pick"], "work")
+        self.reading("work", [window("seven_day", 50), window("seven_day_fable", 100), window("seven_day_opus_5_5", 90)])
+        self.assertEqual(self.run_picker(model=("claudeAgent=claude-fable-5-2", "codex=x"))[1]["pick"], "own")
+        self.assertEqual(self.run_picker()[1]["pick"], "work")
+        self.reading("work", [window("seven_day", 50), window("seven_day_opus_5_5", 100)])
+        self.assertEqual(self.run_picker()[1]["pick"], "own")
 
     def test_each_vendor_is_read_against_its_own_model(self):
-        self.out("codex")
-        self.reading("work", [window("seven_day", 50), window("seven_day_fable", 100)])
-        _, result = self.run_picker(home="codex", model=("codex=gpt-6.2-astra", "claudeAgent=claude-fable-5-2"))
-        self.assertEqual(result["pick"], "own")
+        self.out("work", "own", "team")
+        self.reading("codex", [window("seven_day_fable", 100)])
+        _, result = self.run_picker(model=("codex=gpt-6.2-astra", "claudeAgent=claude-fable-5-2"))
+        self.assertEqual(result["pick"], "codex")
+
+    def test_an_undated_full_window_leaves_the_reset_unknown(self):
+        self.reading("work", [window("five_hour", 100, None), window("seven_day", 100, timedelta(hours=20))])
+        _, result = self.run_picker()
+        self.assertEqual((self.states(result)["work"], result["order"][0]["until"]), ("out", None))
 
     def test_a_window_whose_reset_passed_is_free(self):
         self.reading("work", [window("seven_day", 100, -timedelta(minutes=5))])
@@ -148,6 +155,28 @@ class Picker(unittest.TestCase):
         self.reading("work", [window("seven_day", 99)], age=timedelta(minutes=3))
         _, result = self.run_picker("--held", f"work={stamp(-timedelta(minutes=1))}")
         self.assertEqual((result["pick"], self.states(result)["work"]), ("own", "held"))
+
+    def test_a_hold_lifts_at_the_soonest_reset_after_the_notice(self):
+        self.reading("work", [window("five_hour", 100, -timedelta(minutes=30)), window("seven_day", 50, timedelta(days=3))],
+                     age=timedelta(hours=2))
+        _, result = self.run_picker("--held", f"work={stamp(-timedelta(hours=1, minutes=30))}")
+        self.assertEqual((result["pick"], self.states(result)["work"]), ("work", "unknown"))
+
+    def test_a_dated_hold_wakes_the_timer_at_that_reset(self):
+        self.out("own", "team", "codex", resets=timedelta(hours=20))
+        self.reading("work", [window("seven_day", 99, timedelta(hours=10))], age=timedelta(minutes=3))
+        _, result = self.run_picker("--held", f"work={stamp(-timedelta(minutes=1))}")
+        self.assertEqual((result["pick"], result["nextReset"]), (None, stamp(timedelta(hours=10)).replace("Z", "+00:00")))
+
+    def test_a_reset_before_the_notice_never_lifts_it(self):
+        self.reading("work", [window("five_hour", 100, -timedelta(hours=2))], age=timedelta(hours=3))
+        _, result = self.run_picker("--held", f"work={stamp(-timedelta(hours=1))}")
+        self.assertEqual((result["pick"], self.states(result)["work"]), ("own", "held"))
+
+    def test_unread_sets_the_readings_aside_and_keeps_the_notices(self):
+        self.out("work")
+        _, result = self.run_picker("--unread", "--held", f"own={stamp(-timedelta(hours=1))}")
+        self.assertEqual((result["pick"], self.states(result)["own"]), ("work", "held"))
 
     def test_a_reading_newer_than_the_notice_replaces_it(self):
         self.reading("work", [window("seven_day", 20)], age=timedelta(minutes=1))
@@ -216,6 +245,16 @@ class Picker(unittest.TestCase):
         code, error = self.run_picker("--held", "work=3pm")
         self.assertEqual(code, 2)
         self.assertIn("--held", error)
+
+    def test_a_model_without_its_vendor_is_a_usage_error(self):
+        code, error = self.run_picker(model=("claude-opus-5-5",))
+        self.assertEqual(code, 2)
+        self.assertIn("ID=VALUE", error)
+
+    def test_a_vendor_in_the_order_without_a_model_is_a_usage_error(self):
+        code, error = self.run_picker(model=("claudeAgent=claude-opus-5-5",))
+        self.assertEqual(code, 2)
+        self.assertIn("codex", error)
 
     def test_a_home_no_longer_listed_is_a_usage_error(self):
         code, error = self.run_picker(home="retired")
