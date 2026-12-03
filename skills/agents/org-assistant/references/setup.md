@@ -19,7 +19,7 @@ Read when the user asks for an assistant for an organisation that has no profile
 
 ## Choose which thread receives a project's requests
 
-A profile owns its thread, pending deliveries, open calls and radar. For one agency-wide assistant, put the selected project sources in one profile, giving each source a unique name. For separate project assistants, put each project's sources in its own profile folder and bind each profile to its own thread; a separate audience always gets its own profile and thread, since a thread's earlier posts and radar belong to the audience they were written for. The same project source uses the same repository, account and filters in either layout.
+A profile owns its thread, pending deliveries, open calls and radar. For one agency-wide assistant, put the selected project sources in one profile, giving each source a unique name. For separate project assistants, put each project's sources in its own profile folder and bind each profile to its own thread; a separate audience always gets its own profile and thread, since a thread's earlier posts, radar, and other notes you maintain belong to the audience they were written for. The same project source uses the same repository, account and filters in either layout.
 
 When moving a project between profiles, retire its old notification route before enabling the new one. Check the old profile for open calls and in-flight deliveries first. Keep its ledger with the thread that made those calls. Dry-run the destination profile and establish its baseline so current assignments do not all become new requests. Two active profiles covering the same work have independent delivery histories and can notify twice.
 

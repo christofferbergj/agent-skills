@@ -10,7 +10,7 @@
 - Imported from commit: `ea78954e73115d1023e4a0321f6c84de7da81f89`, the tag `v0.4.2`, published to npm as `everystate@0.4.2`.
 - Reviewed through commit: `d3cbb45b5521b27b9863282bbaeccc28c47c57b3`.
 - Fidelity checked through: `d3cbb45b5521b27b9863282bbaeccc28c47c57b3`.
-- Last upstream review: 2026-12-01.
+- Last upstream review: 2026-12-03.
 - License: [MIT, copyright 2026 Matt Carey](LICENSE). Retain this notice with derived material: the exit-code, trace-key, value, and option tables follow upstream's tables closely.
 
 ## Local adaptations to preserve
