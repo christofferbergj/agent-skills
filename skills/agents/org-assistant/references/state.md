@@ -86,7 +86,7 @@ Read when a file's contents surprise you, when writing a profile, or when changi
 - A Linear or Slack source calls Executor through `executor.command`, from its `repo`, with its `account`, and only through the `tools` it lists. `channels` are the Slack channels the user confirmed.
 - A Linear or Slack source's `workspace` is the slug in its URLs, `acme` in `https://linear.app/acme/issue/ENG-1` or `https://acme.slack.com`. `assistant.ts batch` builds ticket and message links from it, and shows the bare ref when it is left out.
 - A thread launched in a T3 project runs on that project's `provider`, `model`, and `options`.
-- Optional `notifications` selects `actions` or `actions_and_important` and gives the private classifier’s Codex executable and model. The older `action_only` field selects `actions`. [Activation](setup.md#activate-private-notifications-for-fysioscout) lists the read tools.
+- Optional `notifications` selects `actions` or `actions_and_important` and gives the private classifier’s Codex executable and model, as in `"notifications": {"mode": "actions", "codex": "<absolute path from mise which codex>", "model": "<model>"}`. The older `action_only` field selects `actions`. The classifier needs an authenticated Codex CLI that supports `exec --ephemeral --ignore-user-config`, and finds Node through the scan's PATH. Private triage also reads more: add `tools.slack.mcp.slack_read_thread` and `tools.slack.mcp.slack_read_channel` to an unscoped Slack source's `tools`, only the thread read to a channel-scoped one, and `tools.linear.list_comments` to an unscoped Linear source's; a scoped Linear source needs none. On a scoped profile a source-list edit starts a new baseline, so check open calls and pending batches first. Dry-run the scan after the change and read `would_send`, `health` and `failed`; removing `notifications` restores ordinary delivery.
 - `privacy.rules` holds the organisation's own privacy rules, one line each, such as who a post never names; the rules apply them everywhere.
 - A path may start with `~`.
 
@@ -98,9 +98,9 @@ An Azure Boards source can stand alone or sit beside an organisation's other sou
 
 ```json
 {
-  "name": "andel-boards",
+  "name": "client-boards",
   "kind": "azure-boards",
-  "repo": "~/code/andel-energi",
+  "repo": "~/code/<client-repo>",
   "command": [
     "~/.local/share/mise/installs/node/lts/bin/node",
     "~/.config/executor/probe.ts",
