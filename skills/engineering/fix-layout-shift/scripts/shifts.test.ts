@@ -300,6 +300,12 @@ test("compares against the last complete baseline when a later attempt at it fai
   assert.equal(result.status, 0, result.stderr);
 });
 
+test("asks for a missing after run to be rerun, keeping the baseline", () => {
+  const result = cli(project(recorded("before", [HOME])), ["compare", "before", "after"]);
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr, "No complete run at out/layout-shift/after. Rerun after.\n");
+});
+
 test("refuses to compare a run with itself", () => {
   const dir = project({ ...recorded("before", [HOME]) });
   const result = cli(dir, ["compare", "Before", "before"]);
@@ -355,9 +361,15 @@ test("fails a flow whose form post lands on a server error", () => {
 
 test("refuses the label compare, where compare writes its videos", () => {
   const dir = project({ "shifts.config.cjs": config('routes: ["/"]') });
-  const refused = cli(dir, ["run", "shifts.config.cjs", "compare"]);
-  assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /pick another label/);
+  for (const args of [
+    ["run", "shifts.config.cjs", "compare"],
+    ["compare", "before", "Compare"],
+    ["compare", "compare", "after"],
+  ]) {
+    const refused = cli(dir, args);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /pick another label/);
+  }
   assert.equal(existsSync(join(dir, "out")), false);
 });
 

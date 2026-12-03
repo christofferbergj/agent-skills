@@ -67,6 +67,13 @@ const slug = (s) =>
     .replace(/^-|-$/g, "")
     .toLowerCase() || "home";
 
+// A run's folder. compare writes its videos to "compare", so no run can use it.
+const runDir = (label) => {
+  if (slug(label) === "compare")
+    throw new Error("compare writes its videos there; pick another label");
+  return path.join(ROOT, slug(label));
+};
+
 // What identifies a measurement, in a run's plan and in its report.
 const measurementKey = (m) => JSON.stringify([m.kind, m.name, m.width]);
 
@@ -381,9 +388,7 @@ function writeReport(dir, label, results) {
 
 async function run(configPath, label) {
   if (!configPath || !label) throw new Error("usage: node shifts.cjs run <config> <label>");
-  if (slug(label) === "compare")
-    throw new Error("compare writes its videos there; pick another label");
-  const dir = path.join(ROOT, slug(label));
+  const dir = runDir(label);
   const staging = path.join(ROOT, `${slug(label)}.incomplete`);
   // The new run is built beside the last complete one and replaces it only
   // once every page was measured, so a failed retry never loses the baseline.
@@ -488,8 +493,9 @@ async function login(configPath) {
 function compare(beforeLabel, afterLabel) {
   if (!beforeLabel || !afterLabel)
     throw new Error("usage: node shifts.cjs compare <before> <after>");
-  const before = path.join(ROOT, slug(beforeLabel));
-  const after = path.join(ROOT, slug(afterLabel));
+  const before = runDir(beforeLabel);
+  const after = runDir(afterLabel);
+  // One folder for both would compare a recording with itself.
   if (before === after) throw new Error("Compare two different runs, such as before and after");
   const out = path.join(ROOT, "compare");
   // Videos pair by the target and width each run's report recorded them for,
