@@ -257,7 +257,8 @@ class OpenWork(unittest.TestCase):
         for waits in ("review-loop's reviewer", "the user's approval to mark it ready", "preview deployment",
                       "Codex review round 2, then verify-work's verdict", "the user's approval to mark acme/kit#183 ready",
                       "waiting for review-loop review round 2", "/review-loop (counterpart review)",
-                      "counterpart review round 2", "thermo-nuclear review round 2", "code-review findings"):
+                      "counterpart review round 2", "thermo-nuclear review round 2", "code-review findings",
+                      "/review-loop's counterpart review", "/review-loop's thermo-nuclear review"):
             with self.subTest(waits):
                 self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits)
 
@@ -265,7 +266,8 @@ class OpenWork(unittest.TestCase):
         for waits in ("ready for the maintainer's review", "waiting to be reviewed by the maintainer",
                       "web acme/kit#183 ← the maintainer's review",  # an arrow with no PR before it is free text
                       "the maintainer review of draft #183", "a reviewer", "a human reviewer", "an approving review",
-                      "the maintainer re-review", "the maintainer’s review", "Frankie re-review at 6cc256b"):
+                      "the maintainer re-review", "the maintainer’s review", "Frankie re-review at 6cc256b",
+                      "review-loop, then the maintainer's review", "review-loop then maintainer review"):
             with self.subTest(waits):
                 said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits, code=1)
                 self.assertIn("acme/kit#183 is a draft", said)
