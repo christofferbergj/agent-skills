@@ -63,14 +63,14 @@ Use /swarm to issue the two independent briefs within host capacity and collect 
 
 **Standards sub-agent prompt** should include:
 
-- Both diff commands and the commit list, or, for revisions the caller pinned, its saved diff and file list in their place.
+- Both diff commands and the commit list, or the caller's saved diff and file list in their place when step 1 took them.
 - The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
 - The selected principle owners' resolved instructions and applicable constraints. Apply documented repository exceptions and distinguish an actionable rule violation from an optional design preference.
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); (b) any baseline smell you spot: name it and quote the hunk; and (c) each new helper or flow that code outside the diff already provides: name that code. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
 
 **Spec sub-agent prompt** should include:
 
-- Both diff commands and the commit list, or, for revisions the caller pinned, its saved diff and file list in their place.
+- Both diff commands and the commit list, or the caller's saved diff and file list in their place when step 1 took them.
 - The path or fetched contents of the spec.
 - Accepted principle-driven design decisions and their required proof, supplied by the caller or the current canonical artifacts.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) claims the change makes in its PR description, docs, or comments that the code doesn't back. Quote the spec line or the claim for each finding. Under 400 words."
