@@ -545,7 +545,7 @@ def _waits(cell: str, origin: str, repos: set[str]) -> list[Wait]:
     resolve keeps the `?` form _shown gives it."""
     def alone(text: str) -> set[str] | None:  # its PRs, when it holds nothing else
         refs = _shown(text, repos, origin)
-        rest = PR_REF.sub("", _ranges(text)).replace("https://", "").replace("http://", "")
+        rest = PR_REF.sub("", PR_RANGE.sub(r"#\1 #\2", text)).replace("https://", "").replace("http://", "")
         return refs if refs and not rest.strip(" ·,") else None
 
     found = []

@@ -823,6 +823,8 @@ class Waits(unittest.TestCase):
         self.assertEqual(self.waits("#21 ← acme/tools#138; #20 ← sandbox tests;box#31 ← review; #40–#41 ← #9"),
                          [Wait("acme/box#21", "acme/tools#138"), Wait("acme/box#20", None), Wait("acme/box#31", None),
                           Wait("acme/box#40", "acme/box#9"), Wait("acme/box#41", "acme/box#9")])
+        self.assertEqual(self.waits("acme/kit#186–#188 ← open"),  # a range in another repo, as a phase end writes it
+                         [Wait("acme/kit#186", None), Wait("acme/kit#187", None), Wait("acme/kit#188", None)])
 
     def test_a_blocker_pull_is_one_pr_written_alone(self):
         cases = [("https://github.com/acme/tools/pull/9", "acme/tools#9"), ("#9", "acme/box#9"),
