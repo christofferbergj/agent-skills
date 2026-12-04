@@ -982,7 +982,7 @@ def _status_refs(text: str, repos: set[str], origin: str, linked: set[str], bare
     names = "|".join(re.escape(name) for name in sorted(by_name, key=len, reverse=True))
     repo = r"[\w.-]*\w(?:/[\w.-]+)?"
     prefix = rf"(?P<repo>{repo})" + (rf"|(?P<spaced>{names}) " if names else "")
-    marker = rf"(?<![\w/.-])(?:{prefix})(?P<numbers>{PR_RANGE.pattern}|#\d+)\b"
+    marker = rf"(?<![\w/.-])(?:{prefix})(?P<numbers>{MEMBER})\b"
     refs = set(linked)
     linked_numbers = {ref.split("#")[1] for ref in linked}
 
