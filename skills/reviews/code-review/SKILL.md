@@ -59,18 +59,18 @@ Each smell reads _what it is_ → _how to fix_; match it against the diff:
 
 ### 4. Spawn both sub-agents in parallel
 
-Use /swarm to issue the two independent briefs within host capacity and collect terminal results. Include resolved rubrics and artifact paths in each brief. Each brief tells the reviewer to read the pinned revisions with `git show <sha>:<path>` and `git diff <base> <head>`, and the captured snapshot of working changes, or the caller's saved diff and file list when step 1 took them, so the shared checkout stays on its branch while the caller commits fixes. If the caller supplies a Pstack adversarial lens, assign it explicitly without replacing either axis; reuse a completed equivalent pass only for the same artifact and scope. Disclose native or sequential fallback.
+Use /swarm to issue the two independent briefs within host capacity and collect terminal results. Include resolved rubrics and artifact paths in each brief. Each brief tells the reviewer to read the pinned revisions with `git show <sha>:<path>`, and the change from the caller's saved diff and file list when step 1 took them, otherwise from `git diff <base> <head>` and the captured snapshot of working changes, so the shared checkout stays on its branch while the caller commits fixes. If the caller supplies a Pstack adversarial lens, assign it explicitly without replacing either axis; reuse a completed equivalent pass only for the same artifact and scope. Disclose native or sequential fallback.
 
 **Standards sub-agent prompt** should include:
 
-- Both diff commands and the commit list.
+- Both diff commands and the commit list, or, for revisions the caller pinned, its saved diff and file list in their place.
 - The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
 - The selected principle owners' resolved instructions and applicable constraints. Apply documented repository exceptions and distinguish an actionable rule violation from an optional design preference.
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); (b) any baseline smell you spot: name it and quote the hunk; and (c) each new helper or flow that code outside the diff already provides: name that code. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
 
 **Spec sub-agent prompt** should include:
 
-- Both diff commands and the commit list.
+- Both diff commands and the commit list, or, for revisions the caller pinned, its saved diff and file list in their place.
 - The path or fetched contents of the spec.
 - Accepted principle-driven design decisions and their required proof, supplied by the caller or the current canonical artifacts.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) claims the change makes in its PR description, docs, or comments that the code doesn't back. Quote the spec line or the claim for each finding. Under 400 words."
