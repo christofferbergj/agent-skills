@@ -221,6 +221,24 @@ class Tick(unittest.TestCase):
         [sent] = self.sent()
         self.assertIn("- build: its thread waits on 1 question(s) its row doesn't show\n", sent["message"])
 
+    def test_a_run_names_each_pr_in_its_own_repo_on_watches_and_rows(self):
+        # Dec 4, 2026 final review: with checkout acme/app, the tick read `acme/kit#186 · #189` as
+        # acme/app#189 while the unwatched-PR finding read acme/kit#189, so the real PR merged unseen.
+        for watches, cell, said in (("acme/kit#186 · #189 (build)", "#12", "- acme/kit#189: merged, and still under Watches"),
+                                    ("none", "acme/kit#186 · #189", "- acme/kit#189: merged")):
+            with self.subTest(watches=watches, cell=cell):
+                for ref in ("acme/kit#186", "acme/kit#189", "acme/app#189"):
+                    self.prs[ref] = {"state": "OPEN", "isDraft": False}
+                self.write_project(rows={"- Watches: #12 (build), acme/app#7 (the user)": f"- Watches: {watches}",
+                                         "| `export` · #12 | running |": f"| {cell} | running |"})
+                self.tick("--send")
+                self.sent()
+                self.prs["acme/kit#189"]["state"] = "MERGED"
+                self.tick("--send")
+                message = "".join(m["message"] for m in self.sent())
+                self.assertIn(said, message)
+                self.assertNotIn("acme/app#189", message)
+
     def test_a_pr_that_merges_or_turns_ready_wakes_it_once(self):
         self.write_project(rows={"- Watches: #12 (build), acme/app#7 (the user)": "- Watches: acme/app#7 (the user)"})
         self.tick("--send")

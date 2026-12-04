@@ -537,15 +537,16 @@ class Wait(NamedTuple):
     blocker_pull: str | None  # "owner/repo#N" when the blocker is one PR written alone
 
 
-def _waits(cell: str, origin: str) -> list[Wait]:
+def _waits(cell: str, origin: str, repos: set[str] | None = None) -> list[Wait]:
     """The Waits on entries, split at `;`, that name their PR as `<PR> ← <blocker>`, such as
-    `#21 ← acme/tools#138` or `#20 ← sandbox tests`, each PR read as _pr_refs reads it. A
+    `#21 ← acme/tools#138` or `#20 ← sandbox tests`, each PR read as _shown reads it. A
     side that holds more than PRs, such as `web #20`, names no PR; any other entry, such as a
     call, a slot, or a worker, is free text and isn't returned. A PR the origin can't
-    resolve keeps the `?` form _pr_refs gives it."""
+    resolve keeps the `?` form _shown gives it. repos defaults to the checkout's own."""
+    repos = {origin.lower()} if repos is None and "/" in origin else repos or set()
+
     def alone(text: str) -> set[str] | None:  # its PRs, when it holds nothing else
-        refs: set[str] = set()
-        _pr_refs(text, origin, refs)
+        refs = _shown(text, repos, origin)
         rest = PR_REF.sub("", _ranges(text)).replace("https://", "").replace("http://", "")
         return refs if refs and not rest.strip(" ·,") else None
 
@@ -585,11 +586,12 @@ def open_work(lines: list[str], slug: str, row: dict[str, str]) -> None:
     teammate's a review row lists. On Dec 1, 2026 an upstream coordinator wrote a row done
     with a wait on a maintainer's review of its draft, and the draft sat 2.5 hours with no
     reviewer asked, until the user asked why it was still a draft."""
-    origin, refs = _origin(_checkout(lines)), set()
-    _pr_refs(row.get(COLUMNS["pr"], ""), origin, refs)
+    origin = _origin(_checkout(lines))
+    repos = _repos(lines, origin)
+    refs = _shown(row.get(COLUMNS["pr"], ""), repos, origin)
     reviewed: set[str] = set()
     for entry in _unlabel(row.get(COLUMNS["waits"], "")).split(";"):
-        named = {wait.pull for wait in _waits(entry, origin)}  # an entry that names no PR is free text
+        named = {wait.pull for wait in _waits(entry, origin, repos)}  # an entry that names no PR is free text
         text = entry.partition("←")[2] if named else entry
         if REVIEW_WAIT.search(PR_REF.sub("", SELF_CHECKS.sub("", text))):  # a PR names no review
             reviewed |= named or refs
@@ -662,8 +664,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     busy = hold and lead.get("status") in ACTIVE - {"waiting"}
     origin = _origin(_checkout(lines))
     seen, threads, prs, found = state.get("threads", {}), {}, {}, []
-    watched: set[str] = set()
-    _pr_refs(_listened(lines, "Watches"), origin, watched)
+    repos = _repos(lines, origin)
+    watched = _shown(_listened(lines, "Watches"), repos, origin)
     refs, unwaited, waits, named = set(watched), set(), [], set()
     listed: dict[str, str] = {}  # each PR a worker's thread lists, as owner/repo#N, and the worker
     on_rows: list[str] = []  # each row's PR cell, read for the unwatched-PR finding
@@ -677,9 +679,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
         slug, row_state = row.get("Worker", "?"), row.get(COLUMNS["state"], "")
         on_rows.append(row.get(COLUMNS["pr"], ""))
         if PR_ROW.match(row_state):
-            mine: set[str] = set()
-            _pr_refs(row.get(COLUMNS["pr"], ""), origin, mine)
-            row_waits = _waits(row.get(COLUMNS["waits"], ""), origin)
+            mine = _shown(row.get(COLUMNS["pr"], ""), repos, origin)
+            row_waits = _waits(row.get(COLUMNS["waits"], ""), origin, repos)
             unresolved = {ref for wait in row_waits for ref in wait if ref and ref.startswith("?")}  # flagged as the row's are
             refs, waits, unwaited = refs | mine | unresolved, waits + row_waits, unwaited | mine
             named |= {wait.pull.lower() for wait in row_waits}  # GitHub reads owner/repo in any case
@@ -734,7 +735,8 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     events, drafts, clocks, fresh, unread = [], {}, state.get("drafts", {}), {}, set()
     me = None
     for ref in sorted(refs):
-        known = state.get("prs", {}).get(ref)
+        known = state.get("prs", {}).get(ref) or next(  # tick.json from before refs were lowercased
+            (look for saved, look in state.get("prs", {}).items() if saved.lower() == ref), None)
         pull = view(ref)
         prs[ref] = [pull.state, pull.draft] if pull else known  # tick.json keeps [state, draft], so a push isn't news
         fresh[ref] = pull.state if pull else None
@@ -776,7 +778,6 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             found.append((key, f"{wait.pull} waits on {wait.blocker_pull}, which {blocker.lower()}"))
     # A worker's PR that no row or Watches names: nobody watches it, so its reviews wake no one.
     # Sent each tick, not hourly, until a row or Watches names it; T3's own state can be stale.
-    repos = _repos(lines, origin)
     shown = {ref for text in [_listened(lines, "Watches"), *on_rows] for ref in _shown(text, repos, origin)}
     for ref, slug in sorted(listed.items()):
         if ref.split("#")[0] in repos and ref not in shown and state_of(ref) == "OPEN":
@@ -1043,8 +1044,9 @@ RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+((?:\s*·\s*#\d+(?:\s*[–-]\s*#?\d+)?
 
 
 def _shown(text: str, repos: set[str], origin: str) -> set[str]:
-    """Each PR a Watches value or a row's PR cell names, lowercase, for the unwatched-PR
-    finding: as status reads a row's PRs, a bare `#N` as the checkout's own repo, each `#N` in
+    """Each PR a Watches value, a row's PR cell, or a side of a wait names, lowercase, which the
+    tick, its unwatched-PR finding, and `worker`'s open-PR refusals all read the same way: as
+    status reads a row's PRs, a bare `#N` as the checkout's own repo, each `#N` in
     a run written `acme/kit#186 · #189–#191` as that run's repo's, and a short name two named
     repos share as the checkout owner's, as the tick reads `repo#N`. `none` names none."""
     if text.startswith("none"):
