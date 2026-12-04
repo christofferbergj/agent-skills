@@ -667,7 +667,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     watched = _shown(_listened(lines, "Watches"), repos, origin)
     refs, unwaited, waits, named = set(watched), set(), [], set()
     listed: dict[str, str] = {}  # each PR a worker's thread lists, as owner/repo#N, and the worker
-    on_rows: list[str] = []  # each row's PR cell, read for the unwatched-PR finding
+    shown = set(watched)  # each PR Watches or any row names, for the unwatched-PR finding
     rows, odd = _workers(lines)
     for line in odd:
         if any(PR_ROW.match(cell) for cell in _cells(line)):  # a cell that opens with a state
@@ -676,9 +676,9 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
                                           "can't read it"))
     for row in rows:
         slug, row_state = row.get("Worker", "?"), row.get(COLUMNS["state"], "")
-        on_rows.append(row.get(COLUMNS["pr"], ""))
+        mine = _shown(row.get(COLUMNS["pr"], ""), repos, origin)
+        shown |= mine
         if PR_ROW.match(row_state):
-            mine = _shown(row.get(COLUMNS["pr"], ""), repos, origin)
             row_waits = _waits(row.get(COLUMNS["waits"], ""), origin, repos)
             unresolved = {ref for wait in row_waits for ref in wait if ref and ref.startswith("?")}  # flagged as the row's are
             refs, waits, unwaited = refs | mine | unresolved, waits + row_waits, unwaited | mine
@@ -776,15 +776,15 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             found.append((key, f"{wait.pull} waits on {wait.blocker_pull}, which {blocker.lower()}"))
     # A worker's PR that no row or Watches names: nobody watches it, so its reviews wake no one.
     # Sent each tick, not hourly, until a row or Watches names it; T3's own state can be stale.
-    shown = {ref for text in [_listened(lines, "Watches"), *on_rows] for ref in _shown(text, repos, origin)}
     for ref, slug in sorted(listed.items()):
         if ref.split("#")[0] in repos and ref not in shown and state_of(ref) == "OPEN":
             events.append((f"unwatched:{ref}", f"{slug}: its thread lists {ref}, which is open and on no row or "
                                                "Watches: add it to the row's Branch or PR, and watch it once its "
                                                "owner reports it code-ready"))
     sent = {key: at for key, at in state.get("sent", {}).items() if key in {k for k, _ in found} | unread}
-    due = [(key, line) for key, line in found if now - sent.get(key, 0) >= REPEAT] + events
-    sent.update({key: now for key, _ in due if not key.startswith(("pr:", "unwatched:"))})
+    repeats = [(key, line) for key, line in found if now - sent.get(key, 0) >= REPEAT]
+    sent.update({key: now for key, _ in repeats})
+    due = repeats + events
     kept = {**state.get("prs", {}), **{k: v for k, v in prs.items() if v}}  # a PR that leaves and returns isn't new
     return due, {"threads": threads, "prs": kept, "drafts": drafts, "sent": sent}
 
