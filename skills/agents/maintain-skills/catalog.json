@@ -20,7 +20,8 @@
       "excludedPaths": {
         "pstack/automations/benny": "Dormant Cursor automation workflows outside this library's hosts",
         "pstack/assets": "Images for upstream's README",
-        "pstack/docs/guide/images": "Images for upstream's guide"
+        "pstack/docs/guide/images": "Images for upstream's guide",
+        "pstack/skills/no-prose": "Same job as audit-agent-documentation, which audits a repository's agent docs on request and prunes or corrects them; no-prose does that job by another method, encoding claims as checks and then a blinded ablation"
       }
     },
     "matt": {
