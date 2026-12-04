@@ -267,7 +267,9 @@ class OpenWork(unittest.TestCase):
                       "web acme/kit#183 ← the maintainer's review",  # an arrow with no PR before it is free text
                       "the maintainer review of draft #183", "a reviewer", "a human reviewer", "an approving review",
                       "the maintainer re-review", "the maintainer’s review", "Frankie re-review at 6cc256b",
-                      "review-loop, then the maintainer's review", "review-loop then maintainer review"):
+                      "review-loop, then the maintainer's review", "review-loop then maintainer review",
+                      "review-loop then review by the maintainer", "review-loop and reviewers", "code-review then reviewers",
+                      "review-loop's maintainer review"):
             with self.subTest(waits):
                 said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits, code=1)
                 self.assertIn("acme/kit#183 is a draft", said)

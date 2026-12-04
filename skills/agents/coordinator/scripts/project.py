@@ -570,7 +570,7 @@ def _waits(cell: str, origin: str, repos: set[str]) -> list[Wait]:
 REVIEW_WAIT = re.compile(r"(?<![\w.-])(?:re-?)?(?:review(?:ers?|s|ed|ing)?|approv(?:al|als|e|ed|es|ing)?)(?![\w.-])",
                          re.I)
 SELF_CHECKS = re.compile(r"(?:review[- ]loop|codex(?:'s)? review|verify[- ]work|code[- ]review|thermo-?nuclear[- ]review"
-                         r"|counterpart(?:'s)? review)(?:'s)?(?: (?:[\w-]+ )?review(?:er)?s?| \w+)?"
+                         r"|counterpart(?:'s)? review)(?:'s)?(?: (?:counterpart |thermo-?nuclear |code[- ])?review(?:er)?s?| \w+)?"
                          r"|\b(?:okay|ok|go|approv\w*) to (?:mark|make) (?:it|\S+) ready\b|\bdismiss\w*[^;]*?approvals?\b"
                          r"|\bthe user\b[^;]*|\buser call\b[^;]*|\bapproved (?!by\b)\w+", re.I)
 
