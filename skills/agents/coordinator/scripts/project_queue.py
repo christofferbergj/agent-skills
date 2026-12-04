@@ -241,21 +241,31 @@ def card(items: list[Item]) -> list[Item]:
                    if top.batch and item.batch == top.batch and (whole or item.band == top.band))]
 
 
-def queue_show(items: list[Item] | None) -> str:
+def queue_show(items: list[Item] | None, answered: Item | None = None) -> str:
     """The strip a reply carries, `1 of <total> need you · <name> · <from>`, or for a card of
-    several `<n> of <total> need you, on one card · <batch> · <id> <name>; ...`, then every item."""
+    several `<n> of <total> need you, on one card · <batch> · <id> <name>; ...`, then every item.
+
+    After `queue done`, answered is the item it took off. The output then opens on the reply's
+    confirmation line, `✅ **<answered>**: `, and the strip leads with what the next card shows,
+    marked 🟡, so the user sees the subject changed. On Dec 3, 2026 a user answered one scope
+    card, got a card on another subject whose headline opened on the first, and asked which one
+    it was about. A `*` in the name is escaped, so a name holding `**` stays inside the bold."""
     if items is None:
         return "No Queue yet: queue every call still open with `queue add`."
     if not items:
         return "Nothing waits on the user."
     shows = card(items)
+    mark = " 🟡" if answered else ""
     if len(shows) > 1:
-        strip = (f"{len(shows)} of {len(items)} need you, on one card · {shows[0].batch} · "
+        strip = (f"{len(shows)} of {len(items)} need you, on one card{mark} · {shows[0].batch} · "
                  + "; ".join(f"{item.id} {item.name}" for item in shows))
+    elif answered:
+        strip = f"{items[0].name}{mark} · 1 of {len(items)} need you · {items[0].source}"
     else:
         strip = f"1 of {len(items)} need you · {items[0].name} · {items[0].source}"
-    return "\n".join([strip, *(f"  {item.id} {item.kind} · {item.name} · {item.source} · since {item.since}"
-                               + (f" · {item.batch}" if item.batch else "") for item in items)])
+    confirm = [f"✅ **{answered.name.replace('*', chr(92) + '*')}**: "] if answered else []
+    return "\n".join([*confirm, strip, *(f"  {item.id} {item.kind} · {item.name} · {item.source} · since {item.since}"
+                                         + (f" · {item.batch}" if item.batch else "") for item in items)])
 
 
 PRIORITY_FILE = "priority.md"  # in the folder that holds every project folder
@@ -363,7 +373,7 @@ def _unlabel(text: str) -> str:
 def _pr_refs(text: str, origin: str, refs: set[str], bare: bool = True) -> None:
     """Adds each PR the text names to refs as `owner/repo#N`: `#N` and `repo#N` resolve
     against the checkout's origin, `owner/repo`, and a range `#20–#22` names each PR in
-    it (`#20–22` too, but `#20 - 22` stays one PR, since 22 may count something else). Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which tick reports. With bare=False, a bare number always has an unknown repo. A `none` Watches value names none."""
+    it (`#20–22` too, but `#20 - 22` stays one PR, since 22 may count something else). Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which the tick reports. With bare=False, a bare number always has an unknown repo. Text that opens with `none` names none."""
     if text.startswith("none"):
         return
     text = _ranges(_unlabel(text))

@@ -176,6 +176,134 @@ class Project(Fixture, unittest.TestCase):
 EXPORT = "export-v2 <t3-thread://v2/e/8f>"
 
 
+class OpenWork(unittest.TestCase):
+    """`worker` writes that hid an open PR from the tick, replayed from an upstream coordinator's
+    Dec 1, 2026 commands with names changed: a draft marked done while it waited on a review no
+    one was asked for, and a ready PR marked done while it waited on approval."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        (self.root / "bin").mkdir()
+        (self.root / "bin" / "gh").write_text(FAKE_GH)
+        (self.root / "bin" / "gh").chmod(0o755)
+        checkout = self.root / "app"
+        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+        subprocess.run(["git", "-C", str(checkout), "remote", "add", "origin", "git@github.com:acme/app.git"], check=True)
+        (self.root / "project.md").write_text(PROJECT.replace("Checkout: ~/skills", f"Checkout: {checkout}").replace(
+            "| review-quality | — | <t3-thread://v2/e/q> · task t2 | — | running (slot 1) | — | launched |",
+            "| fix-picks | — | <t3-thread://v2/e/f> | acme/kit, local branch | running | none | launched |\n"
+            "| narrow-paths | — | <t3-thread://v2/e/n> | #64 narrow-paths | running | none | launched |"))
+        self.prs = {"acme/kit#183": {"state": "OPEN", "isDraft": True}, "acme/app#64": {"state": "OPEN", "isDraft": False}}
+
+    def worker(self, *args, code=0):
+        (self.root / "prs.json").write_text(json.dumps(self.prs))
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.root), "worker", *args], capture_output=True,
+                                text=True, env={**os.environ, "FAKE": str(self.root),
+                                                "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"})
+        self.assertEqual(result.returncode, code, result.stderr)
+        return result.stderr
+
+    def test_refuses_done_on_a_row_whose_pr_is_open(self):
+        before = (self.root / "project.md").read_text()
+        said = self.worker("fix-picks", "--pr", "acme/kit#183 card-check-unpickable-keys", "--state", "done",
+                           "--waits", "the maintainer's review of draft #183", code=1)
+        self.assertIn("acme/kit#183 is still open, so 'fix-picks' isn't done: the tick reads a PR only on an open row", said)
+        said = self.worker("narrow-paths", "--state", "done", "--waits", "a code-owner approval on #64", code=1)
+        self.assertIn("acme/app#64 is still open, so 'narrow-paths' isn't done", said)
+        self.assertEqual((self.root / "project.md").read_text(), before)
+        self.worker("narrow-paths", "--state", "waiting", "--waits", "a code-owner approval on #64")  # a ready PR
+        self.prs["acme/app#64"]["state"] = "MERGED"
+        self.worker("narrow-paths", "--state", "done", "--waits", "none")
+        # Dec 3, 2026, upstream: a review row lists the teammate's PR it reviewed, which stays open after the review.
+        self.prs["acme/kit#183"]["author"] = {"login": "teammate"}
+        self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "done", "--waits", "none")
+        self.worker("fix-picks", "--state", "waiting", "--waits", "the maintainer's review of draft #183")
+
+    def test_reads_a_run_on_the_row_in_its_own_repo(self):
+        # `acme/kit#186 · #189` names acme/kit#189, as the tick reads it, not the checkout's #189.
+        self.prs["acme/kit#186"] = {"state": "MERGED", "isDraft": False}
+        self.prs["acme/kit#189"] = {"state": "OPEN", "isDraft": False}
+        said = self.worker("fix-picks", "--pr", "acme/kit#186 · #189", "--state", "done", code=1)
+        self.assertIn("acme/kit#189 is still open, so 'fix-picks' isn't done", said)
+        self.prs["acme/kit#12"] = self.prs["acme/kit#64"] = {"state": "MERGED", "isDraft": False}
+        said = self.worker("fix-picks", "--pr", "acme/kit#12 - 15 · #64", "--state", "done", code=1)  # `#12 - 15` is no range
+        self.assertIn("acme/app#64 is still open", said)
+
+    def test_refuses_a_review_wait_on_a_draft(self):
+        said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
+                           "--waits", "the maintainer's review of draft #183", code=1)
+        self.assertIn("acme/kit#183 is a draft with no reviewer requested, so nobody is asked for that review: queue "
+                      "the call", said)
+        self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
+                    "--waits", "/review-loop, then the user's go to mark it ready")
+        self.prs["acme/kit#183"]["isDraft"] = False
+        self.worker("fix-picks", "--waits", "the maintainer's review, requested 17:47 CET")
+
+    def test_judges_the_row_it_writes_by_any_name_and_after_any_column(self):
+        self.prs["acme/app#12"] = {"state": "OPEN", "isDraft": True}
+        said = self.worker("review (pilot)", "--pr", "#12", code=1)  # done already, now with an open PR
+        self.assertIn("acme/app#12 is still open, so 'review (pilot)' isn't done", said)
+        self.worker("review", "--state", "waiting", "--waits", "the maintainer's review")  # no PR on the row yet
+        said = self.worker("review", "--pr", "#12", code=1)
+        self.assertIn("acme/app#12 is a draft", said)
+
+    def test_a_review_wait_holds_only_for_the_pr_it_names(self):
+        self.prs["acme/app#13"] = {"state": "OPEN", "isDraft": True}
+        self.worker("narrow-paths", "--pr", "#64 · #13", "--state", "waiting",
+                    "--waits", "#64 ← code-owner review; #13 ← sandbox tests")
+        said = self.worker("narrow-paths", "--waits", "#13 ← the maintainer's review", code=1)
+        self.assertIn("acme/app#13 is a draft", said)
+
+    def test_a_wait_that_names_no_review_of_the_draft_passes(self):
+        for waits in ("review-loop's reviewer", "the user's approval to mark it ready", "preview deployment",
+                      "Codex review round 2, then verify-work's verdict", "the user's approval to mark acme/kit#183 ready",
+                      "waiting for review-loop review round 2", "/review-loop (counterpart review)",
+                      "counterpart review round 2", "thermo-nuclear review round 2", "code-review findings"):
+            with self.subTest(waits):
+                self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits)
+
+    def test_a_review_wait_in_any_form_is_refused_on_a_draft(self):
+        for waits in ("ready for the maintainer's review", "waiting to be reviewed by the maintainer",
+                      "web acme/kit#183 ← the maintainer's review",  # an arrow with no PR before it is free text
+                      "the maintainer review of draft #183", "a reviewer", "a human reviewer", "an approving review",
+                      "the maintainer re-review", "the maintainer’s review", "Frankie re-review at 6cc256b",
+                      "review-loop, then the maintainer's review", "review-loop then maintainer review",
+                      "review-loop then review by the maintainer", "review-loop and reviewers", "code-review then reviewers",
+                      "review-loop's maintainer review", "/review-loop's code review by the maintainer"):
+            with self.subTest(waits):
+                said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits, code=1)
+                self.assertIn("acme/kit#183 is a draft", said)
+
+    def test_a_blocker_pr_is_no_review_whatever_its_repo_is_called(self):
+        self.prs["acme/app#12"] = {"state": "OPEN", "isDraft": True}
+        self.worker("narrow-paths", "--pr", "#12", "--state", "waiting", "--waits", "#12 ← acme/code-review#5")
+
+    def test_a_review_wait_passes_on_a_draft_whose_reviewer_was_requested(self):
+        # Dec 2, 2026, upstream: the user asked for a teammate's review on three drafts, and their rows wait on it.
+        self.prs["acme/kit#183"]["reviewRequests"] = [{"login": "teammate"}]
+        self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
+                    "--waits", "the maintainer's re-review (re-requested 2026-12-01)")
+
+    def test_only_a_review_someone_else_gives_counts_as_a_review_wait(self):
+        # Real waits written on drafts with no reviewer requested, none of them a review of the PR.
+        for waits in ("after review-loop + ready + request: the coordinator sends the approved reply in the thread",
+                      "the user: plan approval (queue 5) since 2026-12-01", "the user: approve 3 replies",
+                      "the user: push #6504 dismissing both approvals (queue 12)",
+                      "build slot; after review-list (DEV-4227) since both edit the inbox",
+                      "restack onto develop: a modify/delete conflict on bot-review-label.yml",
+                      "the user's approval of the close drafts", "user call: approve plan + 14 additions",
+                      "user call: push 2 tests (dismisses the maintainer's approval) or merge a520f47"):
+            with self.subTest(waits):
+                self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting", "--waits", waits)
+
+    def test_passes_what_it_cant_read_and_writes_that_set_neither(self):
+        self.worker("fix-picks", "--pr", "acme/kit#999", "--state", "done")  # gh can't read it
+        self.worker("narrow-paths", "--last", "pushed 1a761bd")  # a row stands until its PR, state, or wait changes
+        self.worker("narrow-paths", "--state", "running", "--waits", "Codex review round 2")
+
+
 class Queue(Fixture, unittest.TestCase):
     def test_add_on_a_project_from_before_the_queue_starts_it_above_decisions(self):
         self.assertEqual(self.project("queue", "show").stdout,
@@ -210,6 +338,26 @@ class Queue(Fixture, unittest.TestCase):
         self.project("queue", "done", "2", "--answer", "pulled · the user: 'done\r## Workers'")
         self.assertIn("the user: 'done\n  ## Workers'", self.text())
         self.assertEqual(self.text().count("\n## Workers"), 1)
+
+    def test_done_opens_on_the_answered_item_and_marks_the_next_cards_strip(self):
+        # Dec 3, 2026: a user answered one scope card, got a card on another subject whose
+        # headline opened on the first, and asked which one it was about.
+        self.project("queue", "add", "call", "invoice journal scope", "--from", EXPORT)
+        self.project("queue", "add", "call", "multi-currency export scope")
+        out = self.project("queue", "done", "1", "--answer", "keep it narrow · the user: 'a'").stdout
+        self.assertTrue(out.startswith("done 1: call · invoice journal scope\n✅ **invoice journal scope**: \n"
+                                       "multi-currency export scope 🟡 · 1 of 1 need you · coordinator\n"), out)
+        self.assertTrue(self.project("queue", "show").stdout.startswith("1 of 1 need you · multi-currency export scope"),
+                        "show, with nothing just answered, keeps the plain strip")
+        out = self.project("queue", "done", "2", "--answer", "drop it · the user: 'b'").stdout
+        self.assertEqual(out, "done 2: call · multi-currency export scope\nNothing waits on the user.\n",
+                         "the queue's last item leaves no confirmation line and no strip")
+
+    def test_the_confirmation_keeps_a_names_stars_inside_the_bold(self):
+        self.project("queue", "add", "call", "**AB** export")
+        self.project("queue", "add", "call", "keep the v1 export")
+        self.assertIn("\n✅ **\\*\\*AB\\*\\* export**: \nkeep the v1 export 🟡 · 1 of 1 need you",
+                      self.project("queue", "done", "1", "--answer", "a · the user: 'a'").stdout)
 
     def test_a_pipe_in_a_name_round_trips(self):
         self.project("queue", "add", "call", "keep a | b", "--from", "x|y")
@@ -257,8 +405,8 @@ class Batch(Fixture, unittest.TestCase):
         self.assertIn("| # | Kind | Name | From | Since | Batch |", self.text())
         self.assertIn("| 1 | call | keep the v1 export | coordinator |", self.text())
         out = self.project("queue", "done", "1", "--answer", "keep · the user: 'a'").stdout
-        self.assertIn("\n2 of 2 need you, on one card · post · 2 post the reply to Ana on #41; 3 re-request Ana on #42\n",
-                      out)
+        self.assertIn("\n✅ **keep the v1 export**: \n2 of 2 need you, on one card 🟡 · post · 2 post the reply to Ana "
+                      "on #41; 3 re-request Ana on #42\n", out)
         self.assertIn("--batch takes one word",
                       self.project("queue", "add", "call", "post it", "--batch", "post it", code=1).stderr)
         self.project("queue", "add", "call", "approve #43", "--from", "rv")
@@ -965,7 +1113,10 @@ class Status(unittest.TestCase):
                 ("| other#6 · #7 |", "CSV first.", ["?#7", "acme/other#6"]),  # a repo#N cell makes it many-repo
                 ("| #4 · https://github.com/ACME/app/pull/4 |", "CSV first.", ["acme/app#4"]),  # one PR, any case
                 ("| app #3 · #4 |", "https://github.com/Acme/App", ["acme/app#3", "acme/app#4"]),  # one repo
-                ("| app #12–#14 |", "CSV first.", ["acme/app#12", "acme/app#13", "acme/app#14"])]:
+                ("| app #12–#14 |", "CSV first.", ["acme/app#12", "acme/app#13", "acme/app#14"]),
+                ("| acme/other#6 · #7 |", "CSV first.", ["acme/other#6", "acme/other#7"]),  # a run keeps its repo
+                ("| acme/other#6–#7 · #9 |", "CSV first.", ["acme/other#6", "acme/other#7", "acme/other#9"]),
+                ("| acme/other#12 - 15 · #64 |", "CSV first.", ["?#64", "acme/other#12"])]:  # `#12 - 15` opens no run
             self.write(**{"| other#5 |": cell, "CSV first.": named})
             refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
             self.assertEqual(refs, expected, (cell, named))
