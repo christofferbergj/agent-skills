@@ -962,8 +962,10 @@ def _repos(lines: list[str], origin: str) -> set[str]:
 
 def _status_refs(text: str, repos: set[str], origin: str, linked: set[str], bare: bool = False) -> set[str]:
     """Extract qualified PRs before resolving bare numbers. Only a known repo can be
-    separated from its number by a space. Keep the same repo on every member of a range.
-    A bare number left over has an unknown repo, or with bare=True the checkout's."""
+    separated from its number by a space. Keep the same repo on every member of a range, and
+    on each `#N` in a run written `acme/kit#186 · #189–#191`. A bare number left over has an
+    unknown repo, and a short name two named repos share is unknown too; with bare=True,
+    as the tick reads them, both are the checkout's or its owner's."""
     owner = origin.split("/")[0] if origin else "?"
     by_name: dict[str, set[str]] = {}
     for repo in repos:
@@ -982,7 +984,7 @@ def _status_refs(text: str, repos: set[str], origin: str, linked: set[str], bare
             resolved = name
         else:
             resolved = f"{owner}/{name}"
-            if name in by_name and by_name[name] != {resolved}:
+            if name in by_name and by_name[name] != {resolved} and not bare:
                 resolved = f"?/{name}"
         numbers = _ranges(match["numbers"])
         for number in re.findall(r"\d+", numbers):
@@ -990,7 +992,9 @@ def _status_refs(text: str, repos: set[str], origin: str, linked: set[str], bare
                 refs.add(f"{resolved}#{number}")
         return " "
 
-    remaining = re.sub(marker, place, _unlabel(text), flags=re.I)
+    text = RUN.sub(lambda match: match[0][:len(match[0]) - len(match[2])] + re.sub(
+        r"(?<![\w/])#(\d+)", lambda n: f" {match[1]}#{n[1]}", _ranges(match[2])), _unlabel(text))
+    remaining = re.sub(marker, place, text, flags=re.I)
     other: set[str] = set()
     _pr_refs(remaining, origin, other, bare=bare)
     refs.update(ref.lower() for ref in other if not ref.startswith("?#") or ref.split("#")[1] not in linked_numbers)
@@ -1056,18 +1060,10 @@ def _lowered(state: dict) -> dict:
 
 
 def _shown(text: str, repos: set[str], origin: str) -> set[str]:
-    """Each PR a Watches value, a row's PR cell, or a side of a wait names, lowercase, which the
-    tick, its unwatched-PR finding, and `worker`'s open-PR refusals all read the same way: a bare `#N` as the checkout's own repo, each `#N` in
-    a run written `acme/kit#186 · #189–#191` as that run's repo's, and a short name two named
-    repos share as the checkout owner's, as the tick reads `repo#N`. `none` names none."""
-    if text.startswith("none"):
-        return set()
-    text = RUN.sub(lambda match: match[0][:len(match[0]) - len(match[2])] + re.sub(
-        r"(?<![\w/])#(\d+)", lambda n: f" {match[1]}#{n[1]}", _ranges(match[2])), text)
-    origin = origin.lower()
-    owner = origin.split("/")[0] if origin else "?"
-    return {f"{owner}/{ref[2:]}" if ref.startswith("?/") else ref
-            for ref in _status_refs(text, repos, origin, set(), bare=True)}
+    """Each PR a Watches value, a row's PR cell, or a side of a wait names, lowercase, as status
+    reads it but with a bare `#N` in the checkout's repo; the tick, its unwatched-PR finding,
+    and `worker`'s open-PR refusals all read PRs this way. `none` names none."""
+    return set() if text.startswith("none") else _status_refs(text, repos, origin.lower(), set(), bare=True)
 
 
 def _read_prs(units: list[dict]) -> None:

@@ -373,7 +373,7 @@ def _unlabel(text: str) -> str:
 def _pr_refs(text: str, origin: str, refs: set[str], bare: bool = True) -> None:
     """Adds each PR the text names to refs as `owner/repo#N`: `#N` and `repo#N` resolve
     against the checkout's origin, `owner/repo`, and a range `#20–#22` names each PR in
-    it (`#20–22` too, but `#20 - 22` stays one PR, since 22 may count something else). Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which tick reports. With bare=False, a bare number always has an unknown repo. A `none` Watches value names none."""
+    it (`#20–22` too, but `#20 - 22` stays one PR, since 22 may count something else). Without an origin, `#N` becomes `?#N` and `repo#N` `?/repo#N`, which the tick reports. With bare=False, a bare number always has an unknown repo. Text that opens with `none` names none."""
     if text.startswith("none"):
         return
     text = _ranges(_unlabel(text))
