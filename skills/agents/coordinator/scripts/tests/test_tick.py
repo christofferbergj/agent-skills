@@ -780,6 +780,33 @@ class Tick(unittest.TestCase):
         self.assertFalse(missing.exists())
 
 
+class Upgrade(unittest.TestCase):
+    """tick.json saved before refs were lowercase: a mixed-case origin's look, draft clock, and
+    reminder times still count, so an upgrade neither restarts a draft's clock nor repeats a
+    reminder early (Dec 4, 2026 review)."""
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(HERE))
+        import project
+        cls.project = project
+
+    def tick(self, pr, saved, view, watch="none"):
+        p = self.project
+        lines = ["# ◆ demo", "Coordinator: <t3-thread://v2/env/lead>", "## Workers",
+                 "| Worker | Branch or PR | State | Waits on |", "|---|---|---|---|",
+                 f"| build | {pr} | waiting | none |", "## Listening", f"- Watches: {watch}"]
+        return p.tick(lines, saved, 10000, show=lambda _: {"status": "completed"}, view=view, user=lambda: "me")
+
+    def test_an_older_clock_and_reminder_in_another_case_still_count(self):
+        draft = lambda _: self.project.Pull("OPEN", True, "abc", "me")
+        merged = lambda _: self.project.Pull("MERGED", False, "abc", "me")
+        due, state = self.tick("acme/kit#189", {"drafts": {"Acme/Kit#189": {"head": "abc", "since": 8000}}}, draft)
+        self.assertEqual([key for key, _ in due], ["idle:acme/kit#189:abc"])
+        self.assertEqual(state["drafts"], {"acme/kit#189": {"head": "abc", "since": 8000}})
+        due, _ = self.tick("acme/kit#189", {"sent": {"watch:Acme/Kit#189": 9900}}, merged, watch="acme/kit#189")
+        self.assertEqual(due, [], "a reminder sent 100 s ago in another case isn't due again")
+
+
 class Waits(unittest.TestCase):
     """project._waits on Waits on cells: only entries that name their PR count."""
     @classmethod
@@ -789,7 +816,7 @@ class Waits(unittest.TestCase):
         cls.project = project
 
     def waits(self, cell, origin="acme/box"):
-        return self.project._waits(cell, origin)
+        return self.project._waits(cell, origin, {origin} if "/" in origin else set())
 
     def test_entries_split_at_semicolons_name_the_pr_that_waits(self):
         Wait = self.project.Wait

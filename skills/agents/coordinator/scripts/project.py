@@ -537,14 +537,12 @@ class Wait(NamedTuple):
     blocker_pull: str | None  # "owner/repo#N" when the blocker is one PR written alone
 
 
-def _waits(cell: str, origin: str, repos: set[str] | None = None) -> list[Wait]:
+def _waits(cell: str, origin: str, repos: set[str]) -> list[Wait]:
     """The Waits on entries, split at `;`, that name their PR as `<PR> ← <blocker>`, such as
     `#21 ← acme/tools#138` or `#20 ← sandbox tests`, each PR read as _shown reads it. A
     side that holds more than PRs, such as `web #20`, names no PR; any other entry, such as a
     call, a slot, or a worker, is free text and isn't returned. A PR the origin can't
-    resolve keeps the `?` form _shown gives it. repos defaults to the checkout's own."""
-    repos = {origin.lower()} if repos is None and "/" in origin else repos or set()
-
+    resolve keeps the `?` form _shown gives it."""
     def alone(text: str) -> set[str] | None:  # its PRs, when it holds nothing else
         refs = _shown(text, repos, origin)
         rest = PR_REF.sub("", _ranges(text)).replace("https://", "").replace("http://", "")
@@ -655,6 +653,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     any row names, nor the free-text Waits on of a row with one PR, and an open PR whose named
     blocker PR merged or closed, judged on fresh reads only; and, each tick until a row or
     Watches names it, an open PR a worker's thread lists, in a repo project.md names."""
+    state = _lowered(state)
     coordinator = LINK.search(_header(lines, "Coordinator"))
     lead = coordinator and show(coordinator.group(2))
     if not lead or lead.get("archived"):
@@ -683,9 +682,9 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             row_waits = _waits(row.get(COLUMNS["waits"], ""), origin, repos)
             unresolved = {ref for wait in row_waits for ref in wait if ref and ref.startswith("?")}  # flagged as the row's are
             refs, waits, unwaited = refs | mine | unresolved, waits + row_waits, unwaited | mine
-            named |= {wait.pull.lower() for wait in row_waits}  # GitHub reads owner/repo in any case
+            named |= {wait.pull for wait in row_waits}
             if len(mine) == 1 and row.get(COLUMNS["waits"], "").strip(" —–-").lower() not in ("", "none"):
-                named |= {ref.lower() for ref in mine}  # a row with one PR: its free-text wait is that PR's
+                named |= mine  # a row with one PR: its free-text wait is that PR's
         link = LINK.search(row.get(COLUMNS["thread"], ""))
         if PR_ROW.match(row_state) and not THREAD_ROW.match(row_state) and link and link.group(1) == coordinator.group(1):
             listed.update(dict.fromkeys(_linked_refs(show(link.group(2))), slug))  # a waiting or stuck row's thread
@@ -725,7 +724,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
             found.append((f"stalled:{thread}:{items}", f"{slug}: no new thread item in {int((now - since) // 60)} min"
                           + (f" while it waits on `{_task(tasks)}`: if that can't end, send it what to stop and "
                              "its next step" if status == "waiting" and tasks else "")))
-    unwaited = {ref for ref in unwaited if ref.lower() not in named}  # a wait on any row names its PR
+    unwaited = {ref for ref in unwaited if ref not in named}  # a wait on any row names its PR
     for ref in sorted(ref for ref in refs if ref.startswith("?")):
         refs.discard(ref)
         found.append((f"owner:{ref}", f"{ref.lstrip('?/')}: the tick can't tell its repo from the checkout's origin, so "
@@ -735,8 +734,7 @@ def tick(lines: list[str], state: dict, now: float, show=show_thread, view=view_
     events, drafts, clocks, fresh, unread = [], {}, state.get("drafts", {}), {}, set()
     me = None
     for ref in sorted(refs):
-        known = state.get("prs", {}).get(ref) or next(  # tick.json from before refs were lowercased
-            (look for saved, look in state.get("prs", {}).items() if saved.lower() == ref), None)
+        known = state.get("prs", {}).get(ref)
         pull = view(ref)
         prs[ref] = [pull.state, pull.draft] if pull else known  # tick.json keeps [state, draft], so a push isn't news
         fresh[ref] = pull.state if pull else None
@@ -1043,10 +1041,23 @@ def _linked_refs(thread: dict | None) -> set[str]:
 RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+((?:\s*·\s*#\d+(?:\s*[–-]\s*#?\d+)?)+)")  # owner/repo#186 · #189–#191
 
 
+def _lowered(state: dict) -> dict:
+    """tick.json with its PR refs lowercase, as _shown gives them, so a PR's last look, a
+    draft's clock, and a reminder's time saved while refs kept the origin's case still count."""
+    def key(saved: str) -> str:
+        kind, _, rest = saved.partition(":")
+        return f"{kind}:{rest.lower()}" if kind in ("idle", "watch", "blocker", "owner") else saved
+
+    sent: dict[str, float] = {}
+    for saved, at in state.get("sent", {}).items():
+        sent[key(saved)] = max(at, sent.get(key(saved), at))
+    return {**state, "prs": {ref.lower(): look for ref, look in state.get("prs", {}).items()},
+            "drafts": {ref.lower(): clock for ref, clock in state.get("drafts", {}).items()}, "sent": sent}
+
+
 def _shown(text: str, repos: set[str], origin: str) -> set[str]:
     """Each PR a Watches value, a row's PR cell, or a side of a wait names, lowercase, which the
-    tick, its unwatched-PR finding, and `worker`'s open-PR refusals all read the same way: as
-    status reads a row's PRs, a bare `#N` as the checkout's own repo, each `#N` in
+    tick, its unwatched-PR finding, and `worker`'s open-PR refusals all read the same way: a bare `#N` as the checkout's own repo, each `#N` in
     a run written `acme/kit#186 · #189–#191` as that run's repo's, and a short name two named
     repos share as the checkout owner's, as the tick reads `repo#N`. `none` names none."""
     if text.startswith("none"):
