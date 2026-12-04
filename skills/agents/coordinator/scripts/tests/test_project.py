@@ -227,6 +227,9 @@ class OpenWork(unittest.TestCase):
         self.prs["acme/kit#189"] = {"state": "OPEN", "isDraft": False}
         said = self.worker("fix-picks", "--pr", "acme/kit#186 · #189", "--state", "done", code=1)
         self.assertIn("acme/kit#189 is still open, so 'fix-picks' isn't done", said)
+        self.prs["acme/kit#12"] = self.prs["acme/kit#64"] = {"state": "MERGED", "isDraft": False}
+        said = self.worker("fix-picks", "--pr", "acme/kit#12 - 15 · #64", "--state", "done", code=1)  # `#12 - 15` is no range
+        self.assertIn("acme/app#64 is still open", said)
 
     def test_refuses_a_review_wait_on_a_draft(self):
         said = self.worker("fix-picks", "--pr", "acme/kit#183", "--state", "waiting",
@@ -1112,7 +1115,8 @@ class Status(unittest.TestCase):
                 ("| app #3 · #4 |", "https://github.com/Acme/App", ["acme/app#3", "acme/app#4"]),  # one repo
                 ("| app #12–#14 |", "CSV first.", ["acme/app#12", "acme/app#13", "acme/app#14"]),
                 ("| acme/other#6 · #7 |", "CSV first.", ["acme/other#6", "acme/other#7"]),  # a run keeps its repo
-                ("| acme/other#6–#7 · #9 |", "CSV first.", ["acme/other#6", "acme/other#7", "acme/other#9"])]:
+                ("| acme/other#6–#7 · #9 |", "CSV first.", ["acme/other#6", "acme/other#7", "acme/other#9"]),
+                ("| acme/other#12 - 15 · #64 |", "CSV first.", ["?#64", "acme/other#12"])]:  # `#12 - 15` opens no run
             self.write(**{"| other#5 |": cell, "CSV first.": named})
             refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
             self.assertEqual(refs, expected, (cell, named))

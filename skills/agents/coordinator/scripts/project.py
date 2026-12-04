@@ -962,8 +962,10 @@ def _repos(lines: list[str], origin: str) -> set[str]:
     return {repo.lower() for repo in named | {origin} if "/" in repo}
 
 
-# A run, owner/repo#183–#185 · #189–#191: the repo it opens with holds each `#N` after it.
-RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+(?:\s*[–-]\s*#?\d+)?((?:\s*·\s*#\d+(?:\s*[–-]\s*#?\d+)?)+)")
+# A run, owner/repo#183–#185 · #189–#191: the repo it opens with holds each `#N` after it. Its
+# members are single PRs or ranges as PR_RANGE reads them, so `#12 - 15` isn't one.
+MEMBER = rf"(?:{PR_RANGE.pattern}|#\d+)"
+RUN = re.compile(rf"\b(?P<repo>[\w.-]+/[\w.-]+){MEMBER}(?P<tail>(?:\s*·\s*{MEMBER})+)")
 
 
 def _status_refs(text: str, repos: set[str], origin: str, linked: set[str], bare: bool = False) -> set[str]:
@@ -998,8 +1000,8 @@ def _status_refs(text: str, repos: set[str], origin: str, linked: set[str], bare
                 refs.add(f"{resolved}#{number}")
         return " "
 
-    text = RUN.sub(lambda match: match[0][:len(match[0]) - len(match[2])] + re.sub(
-        r"(?<![\w/])#(\d+)", lambda n: f" {match[1]}#{n[1]}", _ranges(match[2])), _unlabel(text))
+    text = RUN.sub(lambda match: match[0][:len(match[0]) - len(match["tail"])] + re.sub(
+        r"(?<![\w/])#(\d+)", lambda n: f" {match['repo']}#{n[1]}", _ranges(match["tail"])), _unlabel(text))
     remaining = re.sub(marker, place, text, flags=re.I)
     other: set[str] = set()
     _pr_refs(remaining, origin, other, bare=bare)
