@@ -17,7 +17,7 @@ The queue follows `queue show`'s order, including the user's priority. A missing
 
 Status reads each local thread and resolved PR once in parallel. The thread's T3 title labels its link, with the worker's name as fallback. A final row shows its PRs' titles and state. Only unfinished rows show live thread status and PR checks. A thread on another machine or a failed read shows as unread, with a CLI failure's reason on stderr. `--no-live` skips T3 and GitHub and still reads the checkout's origin from git.
 
-A fully qualified PR reference or URL identifies its repository. In a project whose Workers PR cells or linked threads identify multiple repositories, a bare number stays unresolved. A short repository name known only under another owner or under several owners stays unresolved too. PRs linked in T3 to a worker's thread join its card and resolve same-number references whose repository was guessed. An unresolved PR shows “repo unknown” and makes no GitHub request.
+A fully qualified PR reference or URL identifies its repository. In a project whose Workers PR cells or linked threads identify multiple repositories, a bare number stays unresolved, except one in a run such as `acme/kit#186 · #189`, which takes the run's repository. A short repository name known only under another owner or under several owners stays unresolved too. PRs linked in T3 to a worker's thread join its card and resolve same-number references whose repository was guessed. An unresolved PR shows “repo unknown” and makes no GitHub request.
 
 ## What the page shows
 

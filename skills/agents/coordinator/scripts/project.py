@@ -970,8 +970,8 @@ def _status_refs(text: str, repos: set[str], origin: str, linked: set[str], bare
     """Extract qualified PRs before resolving bare numbers. Only a known repo can be
     separated from its number by a space. Keep the same repo on every member of a range, and
     on each `#N` in a run written `acme/kit#186 · #189–#191`. A bare number left over has an
-    unknown repo, and a short name two named repos share is unknown too; with bare=True,
-    as the tick reads them, both are the checkout's or its owner's."""
+    unknown repo, and so does a short name known only under another owner or under several;
+    with bare=True, as the tick reads them, they're the checkout's repo and its owner's."""
     owner = origin.split("/")[0] if origin else "?"
     by_name: dict[str, set[str]] = {}
     for repo in repos:
@@ -1064,8 +1064,9 @@ def _lowered(state: dict) -> dict:
 
 def _shown(text: str, repos: set[str], origin: str) -> set[str]:
     """Each PR a Watches value, a row's PR cell, or a side of a wait names, lowercase, as status
-    reads it but with a bare `#N` in the checkout's repo; the tick, its unwatched-PR finding,
-    and `worker`'s open-PR refusals all read PRs this way. `none` names none."""
+    reads it but with a bare `#N` in the checkout's repo and a short name status leaves unknown
+    in the checkout owner's; the tick, its unwatched-PR finding, and `worker`'s open-PR
+    refusals all read PRs this way. `none` names none."""
     return set() if text.startswith("none") else _status_refs(text, repos, origin.lower(), set(), bare=True)
 
 
