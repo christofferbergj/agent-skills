@@ -222,7 +222,7 @@ class OpenWork(unittest.TestCase):
         self.worker("fix-picks", "--state", "waiting", "--waits", "the maintainer's review of draft #183")
 
     def test_reads_a_run_on_the_row_in_its_own_repo(self):
-        # `acme/kit#186 · #189` names acme/kit#189, as status and the tick read it, not the checkout's #189.
+        # `acme/kit#186 · #189` names acme/kit#189, as the tick reads it, not the checkout's #189.
         self.prs["acme/kit#186"] = {"state": "MERGED", "isDraft": False}
         self.prs["acme/kit#189"] = {"state": "OPEN", "isDraft": False}
         said = self.worker("fix-picks", "--pr", "acme/kit#186 · #189", "--state", "done", code=1)
