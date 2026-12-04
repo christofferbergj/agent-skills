@@ -825,11 +825,13 @@ class Waits(unittest.TestCase):
                           Wait("acme/box#40", "acme/box#9"), Wait("acme/box#41", "acme/box#9")])
         self.assertEqual(self.waits("acme/kit#186–#188 ← open"),  # a range in another repo, as a phase end writes it
                          [Wait("acme/kit#186", None), Wait("acme/kit#187", None), Wait("acme/kit#188", None)])
+        self.assertEqual(self.waits("acme/kit#183–#184 · #189 ← open"),  # a run that opens with a range
+                         [Wait("acme/kit#183", None), Wait("acme/kit#184", None), Wait("acme/kit#189", None)])
 
     def test_a_blocker_pull_is_one_pr_written_alone(self):
         cases = [("https://github.com/acme/tools/pull/9", "acme/tools#9"), ("#9", "acme/box#9"),
                  ("tools#9", "acme/tools#9"), ("acme/tools#9 and a review", None), ("tools #9", None),
-                 ("#9 #10", None), ("acme/tools#9 (since 2026-11-27 10:00 UTC)", "acme/tools#9"),
+                 ("#9 #10", None), ("#10–35", None), ("acme/tools#10–#35", None), ("acme/tools#9 (since 2026-11-27 10:00 UTC)", "acme/tools#9"),
                  ("[#9, Fix it](https://github.com/acme/tools/pull/9)", "acme/tools#9"),
                  ("acme/tools#9 since 10:00", "acme/tools#9"), ("<https://github.com/acme/tools/pull/9>", "acme/tools#9"),
                  ("`acme/tools#9`", "acme/tools#9"), ("acme/tools#9 (and a security review)", None),

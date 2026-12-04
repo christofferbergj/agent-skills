@@ -545,7 +545,9 @@ def _waits(cell: str, origin: str, repos: set[str]) -> list[Wait]:
     resolve keeps the `?` form _shown gives it."""
     def alone(text: str) -> set[str] | None:  # its PRs, when it holds nothing else
         refs = _shown(text, repos, origin)
-        rest = PR_REF.sub("", PR_RANGE.sub(r"#\1 #\2", text)).replace("https://", "").replace("http://", "")
+        # A range written out as _ranges bounds it; one too wide keeps its dash, so its side is prose.
+        rest = PR_REF.sub("", PR_RANGE.sub(lambda match: _ranges(match[0]), text))
+        rest = rest.replace("https://", "").replace("http://", "")
         return refs if refs and not rest.strip(" ·,") else None
 
     found = []
@@ -960,6 +962,10 @@ def _repos(lines: list[str], origin: str) -> set[str]:
     return {repo.lower() for repo in named | {origin} if "/" in repo}
 
 
+# A run, owner/repo#183–#185 · #189–#191: the repo it opens with holds each `#N` after it.
+RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+(?:\s*[–-]\s*#?\d+)?((?:\s*·\s*#\d+(?:\s*[–-]\s*#?\d+)?)+)")
+
+
 def _status_refs(text: str, repos: set[str], origin: str, linked: set[str], bare: bool = False) -> set[str]:
     """Extract qualified PRs before resolving bare numbers. Only a known repo can be
     separated from its number by a space. Keep the same repo on every member of a range, and
@@ -1040,9 +1046,6 @@ def _linked_refs(thread: dict | None) -> set[str]:
         if re.fullmatch(r"[\w.-]+/[\w.-]+#\d+", ref):
             refs.add(ref)
     return refs
-
-
-RUN = re.compile(r"\b([\w.-]+/[\w.-]+)#\d+((?:\s*·\s*#\d+(?:\s*[–-]\s*#?\d+)?)+)")  # owner/repo#186 · #189–#191
 
 
 def _lowered(state: dict) -> dict:

@@ -1112,7 +1112,8 @@ class Status(unittest.TestCase):
                 ("| #4 · https://github.com/ACME/app/pull/4 |", "CSV first.", ["acme/app#4"]),  # one PR, any case
                 ("| app #3 · #4 |", "https://github.com/Acme/App", ["acme/app#3", "acme/app#4"]),  # one repo
                 ("| app #12–#14 |", "CSV first.", ["acme/app#12", "acme/app#13", "acme/app#14"]),
-                ("| acme/other#6 · #7 |", "CSV first.", ["acme/other#6", "acme/other#7"])]:  # a run keeps its repo
+                ("| acme/other#6 · #7 |", "CSV first.", ["acme/other#6", "acme/other#7"]),  # a run keeps its repo
+                ("| acme/other#6–#7 · #9 |", "CSV first.", ["acme/other#6", "acme/other#7", "acme/other#9"])]:
             self.write(**{"| other#5 |": cell, "CSV first.": named})
             refs = [pr["ref"] for pr in self.units(self.status("--no-live"))["remote"]["prs"]]
             self.assertEqual(refs, expected, (cell, named))
