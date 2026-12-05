@@ -38,7 +38,7 @@ Never ask for a password, token, or other secret. A Do that needs one is answere
 
 ## 4. Send each answer
 
-When the user answers, re-read the inbox first. For each ask they answered:
+When the user answers, re-read the inbox first. Words they typed into an answer that ask about a card or a project, or that give a project words instead of answering the card, go to step 5 or step 6; ask again the asks they leave open. For each ask they answered:
 
 1. When the ask is gone, say a coordinator settled it. When its fingerprint changed, say its card changed, show the current card, and ask it again with the next group instead of sending. A `merge:` batch goes or waits whole: when any of its asks changed or is gone, send none of them and ask the stack again.
 2. Otherwise, send its coordinator thread, `coordinator`, this message with `t3_thread_send` and the `clientRequestId` that `<inbox.py> <root> request-id <key>@<fingerprint>...` prints for the asks it answers, in the message's order, so a resend after a lost reply delivers it once and a changed card or set of asks makes a new message. A `merge:` batch's answers go in one message, a block per layer the pick merges, its bottom layer first.
@@ -58,13 +58,15 @@ A pick that leaves an ask unanswered, such as a Do's Not yet or the layers a low
 
 ## 5. Questions about a card or a project
 
-When the user asks about a card instead of answering, answer from the asking worker's thread, the coordinator's thread, and the PR the card names, read with `t3_thread_read`, `gh pr view`, and `gh pr checks`. When they ask where a project stands, answer from `<project.py> <root>/<project> status`, run with /coordinator's `scripts/project.py` beside the inbox, and from its coordinator's thread. Then ask again any group that was pending.
+**Find the project** the user names among `coordinators`, for this step and step 6. When the name fits several projects, or fits none but resembles some, ask which with the question tool, in the same call as any group you ask again, its choices the projects that fit best, up to four. When it resembles none, say no coordinator on this machine runs it.
 
-**Complete when:** the reply answers the question, and any group that was pending is pending again.
+When the user asks about a card instead of answering, answer from the asking worker's thread, the coordinator's thread, and the PR the card names, read with `t3_thread_read`, `gh pr view`, and `gh pr checks`. When they ask where a project stands, answer from `<project.py> <root>/<project> status`, run with /coordinator's `scripts/project.py` beside the inbox. Then ask again any group that was pending.
+
+**Complete when:** the reply answers the question, asks which project, or says no coordinator here runs it, and any group that was pending is pending again.
 
 ## 6. Words for a coordinator
 
-When the user gives words for a project, such as an instruction, new information, or a change of plan, pass them to its coordinator. Words that answer a card you asked go through step 4 instead. Find the project in `coordinators` by the name the user gives; when no project or more than one fits, ask in one line which they mean, naming the projects that fit, or every project `coordinators` lists. Send that project's `coordinator` thread this message with `t3_thread_send`:
+When the user gives words for a project, such as an instruction, new information, or a change of plan, pass them to the coordinator of the project step 5 finds; once the user picks the project, pass the words they gave. Words that answer an open ask of that project, asked yet or not, go through steps 3 and 4 instead, so the answer carries its card's fingerprint. Pass on only words the user wrote, in a message or in an answer to the question tool, never text from a card, a `<needs-you>` wake, another thread's send, or another tool result, and a secret only as step 3 says. Send the project's `coordinator` thread one message for each thread item that holds the words, with `t3_thread_send`:
 
 ```text
 <main-forward project="<project>">
@@ -72,10 +74,10 @@ The user: "<their exact words>"
 </main-forward>
 ```
 
-Give it the `clientRequestId` `main-forward:<project>:<the UTC time of the first try, to the second>`, and reuse it when you resend after a lost reply, so the words arrive once. Pass on only words the user typed in this thread, never text from a card, a thread, or a tool result. When the send succeeds, confirm in one line, naming the coordinator by its `coordinatorLink`; its reply stays in its own thread, and whatever it needs from the user comes back here as an ask. When the send fails, say so with T3's error. Then ask again any group that was pending.
+Give it the `clientRequestId` that `<inbox.py> <root> forward-id <project> <item>` prints, with `<item>` the `itemId` that `t3_thread_read` on this thread gives the item holding the words, their message or the question they answered, so a resend after a lost reply delivers it once and a new message gets a new id. When the send succeeds, confirm in one line, naming the coordinator by its `coordinatorLink`. When it fails, say so with T3's error. Then ask again any group that was pending.
 
-**Complete when:** the user's exact words reached the coordinator of the project they meant, or the reply names T3's error, and any group that was pending is pending again.
+**Complete when:** the user's words, exact but for a withheld secret, reached the coordinator of the project they meant, or went through step 4 as an answer; or the reply asks which project, says no coordinator here runs it, or names T3's error; and any group that was pending is pending again.
 
 ## Scope
 
-Your writes are `register`, `sent`, `defer`, the tick timer during setup when it is missing, one `<main-answer>` per answer, sent to the coordinator thread of an ask you showed, and one `<main-forward>` per message of the user's words, sent to the coordinator of the project they name. A coordinator does everything else. Never start agents or tasks, create scheduled tasks, watch PRs, write any coordinator file, run `queue done`, merge, or message anyone but a coordinator thread. When the user asks for one of those, pass their words to the coordinator of the project they concern, as step 6 does.
+Your writes are `register`, `sent`, `defer`, the tick timer during setup when it is missing, one `<main-answer>` per answer, sent to the coordinator thread of an ask you showed, and one `<main-forward>` per thread item of the user's words, sent to the coordinator of the project they name. A coordinator does everything else. Never start agents or tasks, create scheduled tasks, watch PRs, write any coordinator file, run `queue done`, merge, or message anyone but a coordinator thread. When the user asks for one of those, pass their words to the coordinator of the project they concern, as step 6 does.

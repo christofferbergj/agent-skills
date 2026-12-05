@@ -204,6 +204,16 @@ class Inbox(unittest.TestCase):
         self.assertEqual(len(ident(*(f"a long project name#{n}@0123456789ab" for n in range(40)))), 44)
         self.assertIn("isn't an ask's key", self.inbox("request-id", "app#1", code=1).stderr)
 
+    def test_forward_id_is_fixed_in_length_and_new_for_each_thread_item_and_project(self):
+        def ident(project, item):
+            return self.inbox("forward-id", project, item).stdout.strip()
+        item = "turn-item:message:main-1:7"
+        self.assertEqual(ident("export tool #2", item), ident("export tool #2", item), "a resend reuses it")
+        self.assertRegex(ident("export tool #2", item), r"^main-forward:[0-9a-f]{32}$")
+        self.assertNotEqual(ident("export tool #2", item), ident("export tool #2", item + "8"))
+        self.assertNotEqual(ident("export tool #2", item), ident("release-notes", item))
+        self.assertIn("takes a project and a thread item", self.inbox("forward-id", "", item, code=1).stderr)
+
     def test_an_answer_sent_after_the_user_put_an_ask_off_settles_it(self):
         fingerprint = self.ask("alpha", "do", "sign in to the console")
         self.inbox("defer", "alpha#1", fingerprint)

@@ -18,6 +18,9 @@ in each coordinator's order, with its card and fingerprint (references/tick.md#m
   inbox.py ROOT request-id KEY@FINGERPRINT...
                                     print the clientRequestId for one message answering these asks,
                                     in its order, the same on every resend
+  inbox.py ROOT forward-id PROJECT ITEM
+                                    print the clientRequestId for the message passing the user's
+                                    words in Main's thread item ITEM to PROJECT's coordinator
   inbox.py ROOT tick [--send]       print the <needs-you> message ◉ Main is due, and a warning while
                                     the tick timer is stale; --send sends it with `t3 thread send`
                                     and saves ROOT/main-wake.json
@@ -129,6 +132,14 @@ def request_id(answered: list[str]) -> str:
     for token in answered:
         _answered(*(token.rsplit("@", 1) if "@" in token else (token, "")))
     return "main-answer:" + hashlib.sha256("\n".join(answered).encode()).hexdigest()[:32]
+
+
+def forward_id(project: str, item: str) -> str:
+    """The clientRequestId of the message passing the user's words in Main's thread item `item` to
+    `project`'s coordinator: fixed in length, the same on a resend, and new for each item."""
+    if not (project and item):
+        raise ProjectError("forward-id takes a project and a thread item's id")
+    return "main-forward:" + hashlib.sha256(f"{project}\n{item}".encode()).hexdigest()[:32]
 
 
 def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = False) -> Inbox:
@@ -301,6 +312,9 @@ def main(argv: list[str]) -> int:
         logging.add_argument("fingerprint")
     commands.add_parser("request-id", allow_abbrev=False).add_argument("answered", nargs="+",
                                                                         metavar="KEY@FINGERPRINT")
+    forwarding = commands.add_parser("forward-id", allow_abbrev=False)
+    forwarding.add_argument("project")
+    forwarding.add_argument("item")
     commands.add_parser("tick", allow_abbrev=False).add_argument("--send", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -316,6 +330,8 @@ def main(argv: list[str]) -> int:
             record(args.root / PICKS, args.key, args.fingerprint, "sent" if args.command == "sent" else "deferred")
         elif args.command == "request-id":
             print(request_id(args.answered))
+        elif args.command == "forward-id":
+            print(forward_id(args.project, args.item))
         else:
             return tick(args.root, args.send)
     except ProjectError as error:
