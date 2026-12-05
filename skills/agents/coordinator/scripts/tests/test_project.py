@@ -448,6 +448,16 @@ class Cards(Fixture, unittest.TestCase):
         self.assertTrue(out.startswith("done 1: call · merge layer 1\ndone 2: call · merge layer 2\n"), out)
         self.assertEqual(sorted((self.dir / "cards").iterdir()), [])
 
+    def test_queue_show_names_items_queued_before_cards_until_each_gets_one(self):
+        for name in ("keep the v1 export", "drop the beta flag"):
+            self.project("queue", "add", *CARD, "call", name)
+        self.assertNotIn("no card", self.project("queue", "show").stdout)
+        for ident in (1, 2):
+            (self.dir / "cards" / f"{ident}.md").unlink()
+        self.assertIn("no card for items 1, 2, so ◉ Main shows only the name", self.project("queue", "show").stdout)
+        self.project("queue", "card", "1", "Keep it?")
+        self.assertIn("no card for item 2, so", self.project("queue", "show").stdout)
+
     def test_a_card_with_windows_line_endings_keeps_the_fingerprint_add_printed(self):
         out = self.project("queue", "add", "call", "keep the v1 export", "--card", "Keep it?\r\n\r\na. Yes\r\nb. No").stdout
         self.assertEqual(self.card(1), "Keep it?\n\na. Yes\nb. No\n")

@@ -1310,6 +1310,10 @@ def main(argv: list[str]) -> int:
                     card_file(args.dir, item.id).unlink(missing_ok=True)
                 except OSError as error:
                     _warn(f"card {item.id} stays in {args.dir / 'cards'} ({error}), with no row to read it")
+            uncarded = [str(item.id) for item in items or [] if not card_file(args.dir, item.id).exists()]
+            if uncarded:  # an item queued before cards, which ◉ Main can show only by its name
+                note = "\n".join([*([note] if note else []), f"no card for item{'s' if len(uncarded) > 1 else ''} "
+                                   f"{', '.join(uncarded)}, so ◉ Main shows only the name: write each with `queue card <id> -`"])
             print("\n".join([*head, shown, *([note] if note else [])]))
             return 0
         if args.command in ("decide", "learn"):
