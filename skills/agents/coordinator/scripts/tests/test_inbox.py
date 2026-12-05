@@ -97,7 +97,7 @@ class Inbox(unittest.TestCase):
         (self.root / "alpha" / "cards" / "1.md").unlink()
         [ask] = self.show()["asks"]
         self.assertIsNone(ask["card"])
-        self.project("alpha", "queue", "done", "1", "--answer", "a", "--if", ask["fingerprint"])
+        self.project("alpha", "queue", "done", f"1@{ask['fingerprint']}", "--answer", "a")
 
     def test_next_names_the_asks_the_top_ones_coordinator_puts_on_its_card(self):
         self.assertEqual(self.show()["next"], [])
@@ -121,7 +121,7 @@ class Inbox(unittest.TestCase):
             self.inbox("sent", f"alpha#{n}", fingerprint)
         self.assertEqual(self.show()["next"], [])
         self.project("alpha", "queue", "card", "1", "Merge the revised layer 1?")
-        self.project("alpha", "queue", "done", "1", "--answer", "merge both", "--if", lower, code=1)
+        self.project("alpha", "queue", "done", f"1@{lower}", "--answer", "merge both", code=1)
         shown = self.show()
         self.assertEqual(shown["next"], ["alpha#1", "alpha#2"], "the unchanged upper layer comes back with it")
         self.assertEqual([ask["sent"] for ask in shown["asks"]], [None, None])
@@ -132,8 +132,8 @@ class Inbox(unittest.TestCase):
         lower, upper = (self.ask("alpha", "call", f"merge layer {n}", batch="merge:export") for n in (1, 2))
         self.project("alpha", "queue", "card", "2", "Merge the revised layer 2?")
         revised = self.show()["asks"][1]["fingerprint"]
-        self.project("alpha", "queue", "done", "1", "2", "--answer", "merge both", "--if", lower, upper, code=1)
-        self.project("alpha", "queue", "done", "1", "2", "--answer", "merge both", "--if", lower, revised)
+        self.project("alpha", "queue", "done", f"1@{lower}", f"2@{upper}", "--answer", "merge both", code=1)
+        self.project("alpha", "queue", "done", f"1@{lower}", f"2@{revised}", "--answer", "merge both")
         self.assertEqual(self.show()["asks"], [])
 
     def test_an_answer_sent_after_the_user_put_an_ask_off_settles_it(self):

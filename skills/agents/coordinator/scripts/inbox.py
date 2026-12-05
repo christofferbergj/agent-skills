@@ -129,8 +129,9 @@ def collect(root: Path) -> Inbox:
         for item, text in found:
             key, fp = f"{folder.name}#{item.id}", fingerprint(item, text)
             answer = sent.get((key, fp))  # an answer sent after the user put the ask off settles it
-            queue.append(Ask(key, folder.name, item, text, fp, lead["thread"], lead.group(0), answer,
-                             None if answer else deferred.get((key, fp))))
+            queue.append(Ask(key=key, project=folder.name, item=item, card=text, fingerprint=fp,
+                             coordinator=lead["thread"], coordinator_link=lead.group(0), sent=answer,
+                             deferred=None if answer else deferred.get((key, fp))))
         # a stack is one ship gate: a layer that changed after its answer went out reopens the rest
         reopened = {ask.item.batch for ask in queue if ask.open and ask.item.batch.startswith("merge:")}
         queues.append([replace(ask, sent=None, deferred=None) if ask.item.batch in reopened else ask for ask in queue])

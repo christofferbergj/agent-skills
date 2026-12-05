@@ -19,11 +19,11 @@ Result. Every edit leaves the rest of the file byte for byte and replaces the fi
   project.py DIR queue card ID C    rewrite open item ID's card and print its fingerprint
   project.py DIR queue batch KEY ID...
                                     put open items in batch KEY, keeping their ids
-  project.py DIR queue done ID --answer A [--if FINGERPRINT]
-                                    take item ID off the queue and remove its card, adding
-                                    `F asked NAME → A` under Decisions, then print the
-                                    queue; --if refuses, changing nothing, unless the item's
-                                    fingerprint is still FINGERPRINT
+  project.py DIR queue done ID[@FINGERPRINT]... --answer A
+                                    take each item ID off the queue and remove its card,
+                                    adding `F asked NAME → A` under Decisions, then print
+                                    the queue; an ID given with the FINGERPRINT its card was
+                                    shown with refuses, taking none off, once that changed
   project.py DIR queue show         print the strip a reply carries, then every item, in
                                     the priority's order, then the priority's note
   project.py DIR phase SLUG --result R (--goal G --proof P | --park REASON)
@@ -66,9 +66,9 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from project_queue import (FINGERPRINT, PR_RANGE, PR_REF, PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells,
+from project_queue import (PR_RANGE, PR_REF, PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells,
                            _end, _line, _pr_refs, _ranges, _row, _section, _unlabel, _write, card_file, card_text,
-                           fingerprint, open_item, priority, priority_note, queue_add, queue_batch, queue_done, queue_show, queued, read_card,
+                           card_note, fingerprint, open_item, priority, priority_note, queue_add, queue_batch, queue_done, queue_show, queued, read_card,
                            set_priority, write_card)
 
 STATES = ("queued", "overdue", "unknown", "running", "waiting", "stuck", "done", "dropped",
@@ -192,21 +192,29 @@ def listen(lines: list[str], key: str, value: str) -> None:
         _insert(lines, "Listening", line)
 
 
-def resolve(lines: list[str], ident: int, answer: str, expect: str | None = None, card: str | None = None) -> Item:
-    """Takes item `ident` off the queue, records `<from> asked <name> → <answer>` under
-    Decisions, and returns it. Given `expect`, it first refuses, changing nothing, unless the
-    item with `card` still has that fingerprint, so an answer to an older card is never recorded."""
+ANSWERED = re.compile(r"(\d+)(?:@([0-9a-f]{12}))?\Z")  # `queue done`'s ID[@FINGERPRINT]
+
+
+def resolve(lines: list[str], folder: Path, answered: list[str], answer: str) -> list[Item]:
+    """Takes each answered item, `<id>` or `<id>@<fingerprint>`, off the queue, recording
+    `<from> asked <name> → <answer>` under Decisions, and returns them. Every fingerprint is
+    checked first, so one given to an older card refuses the lot and nothing is recorded."""
     if not answer.strip():
         raise ProjectError("--answer takes the pick in words and the user's own")
-    if expect is not None:
-        if not FINGERPRINT.match(expect):
-            raise ProjectError(f"--if takes the 12-character fingerprint the card was shown with, not {expect!r}")
-        if (current := fingerprint(open_item(lines, ident), card)) != expect:
+    picks = []
+    for token in answered:
+        if not (match := ANSWERED.match(token)):
+            raise ProjectError(f"queue done takes <id> or <id>@<fingerprint>, the 12 characters its card was "
+                               f"shown with, not {token!r}")
+        picks.append((int(match[1]), match[2]))
+    for ident, expect in picks:
+        if expect and (current := fingerprint(open_item(lines, ident), read_card(folder, ident))) != expect:
             raise ProjectError(f"item {ident} changed since fingerprint {expect}: it is now {current}, so the "
                                "answer is to an older card. Leave the item open")
-    item = queue_done(lines, ident)
-    decide(lines, f"{item.source} asked {item.name} → {answer.strip()}")
-    return item
+    taken = [queue_done(lines, ident) for ident, _ in picks]
+    for item in taken:
+        decide(lines, f"{item.source} asked {item.name} → {answer.strip()}")
+    return taken
 
 
 def _queued_units(lines: list[str]) -> list[tuple[str, str, str]]:
@@ -1168,6 +1176,41 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
     return 0
 
 
+def _queue(args: argparse.Namespace, path: Path, lines: list[str]) -> str:
+    """One `queue` action's reply. A new card is written before its row, so a card that can't
+    be written queues nothing; project.md after the reply is built, so a failure to build it
+    leaves the file as it was; and a taken item's card after its answer is recorded."""
+    folder, head, taken = args.dir, [], []
+    if args.action == "card":
+        card = card_text(sys.stdin.read() if args.card == "-" else args.card)
+        item = open_item(lines, args.ident)
+        write_card(folder, item.id, card)
+        return f"card {item.id}: {item.kind} · {item.name} · fingerprint {fingerprint(item, card)}"
+    if args.action == "add":
+        card = card_text(sys.stdin.read() if args.card == "-" else args.card)
+        added = queue_add(lines, args.kind, args.name, args.source, batch=args.batch)
+        write_card(folder, added.id, card)
+        head = [f"queued {added.id}: {added.kind} · {added.name} · fingerprint {fingerprint(added, card)}"]
+    elif args.action == "batch":
+        head = [f"batched {item.id}: {item.batch} · {item.name}" for item in queue_batch(lines, args.key, args.idents)]
+    elif args.action == "done":
+        taken = resolve(lines, folder, args.answered, sys.stdin.read() if args.answer == "-" else args.answer)
+        head = [f"done {item.id}: {item.kind} · {item.name}" for item in taken]
+    held = _held(folder.resolve().parent)
+    items = queued(lines, held)
+    notes = [held and priority_note(items or [], held, _queued_units(lines), lambda: _listened(lines, "Priority")),
+             card_note(folder, items or [])]
+    reply = "\n".join([*head, queue_show(items, taken), *filter(None, notes)])
+    if head:
+        _write(path, "\n".join(lines))
+    for item in taken:  # the answer is recorded, so a card left behind only warns
+        try:
+            card_file(folder, item.id).unlink(missing_ok=True)
+        except OSError as error:
+            _warn(f"card {item.id} stays in {folder / 'cards'} ({error}), with no row to read it")
+    return reply
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="project.py", description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1210,9 +1253,8 @@ def main(argv: list[str]) -> int:
     carding.add_argument("ident", type=int, metavar="id")
     carding.add_argument("card")
     resolving = queue.add_parser("done", allow_abbrev=False)
-    resolving.add_argument("idents", type=int, nargs="+", metavar="id")
+    resolving.add_argument("answered", nargs="+", metavar="ID[@FINGERPRINT]")
     resolving.add_argument("--answer", required=True)
-    resolving.add_argument("--if", dest="expect", nargs="+", metavar="FINGERPRINT")
     queue.add_parser("show", allow_abbrev=False)
     batching = queue.add_parser("batch", allow_abbrev=False)
     batching.add_argument("key")
@@ -1275,46 +1317,7 @@ def main(argv: list[str]) -> int:
                 print(json.dumps(data, ensure_ascii=False, indent=2))
             return 0
         if args.command == "queue":
-            head, taken, added = [], [], None
-            if args.action in ("add", "card"):
-                card = card_text(sys.stdin.read() if args.card == "-" else args.card)
-            if args.action == "card":
-                item = open_item(lines, args.ident)
-                write_card(args.dir, item.id, card)
-                print(f"card {item.id}: {item.kind} · {item.name} · fingerprint {fingerprint(item, card)}")
-                return 0
-            if args.action == "add":
-                added = queue_add(lines, args.kind, args.name, args.source, batch=args.batch)
-                head = [f"queued {added.id}: {added.kind} · {added.name} · fingerprint {fingerprint(added, card)}"]
-            elif args.action == "batch":
-                head = [f"batched {item.id}: {item.batch} · {item.name}"
-                        for item in queue_batch(lines, args.key, args.idents)]
-            elif args.action == "done":  # every id against one read, so one refusal takes none off
-                expects = args.expect or [None] * len(args.idents)
-                if len(expects) != len(args.idents):
-                    raise ProjectError("--if takes one fingerprint per id, in the same order")
-                answer = sys.stdin.read() if args.answer == "-" else args.answer
-                taken = [resolve(lines, ident, answer, expect, read_card(args.dir, ident) if expect is not None else None)
-                         for ident, expect in zip(args.idents, expects)]
-                head = [f"done {item.id}: {item.kind} · {item.name}" for item in taken]
-            held = _held(args.dir.resolve().parent)
-            items = queued(lines, held)
-            note = held and priority_note(items or [], held, _queued_units(lines), lambda: _listened(lines, "Priority"))
-            shown = queue_show(items, taken[0] if taken else None)
-            if added:  # the card before its row, so a card that can't be written queues nothing
-                write_card(args.dir, added.id, card)
-            if head:  # after the response is built, so a failure to build it leaves the file as it was
-                _write(path, "\n".join(lines))
-            for item in taken:  # the answer is recorded, so a card left behind only warns
-                try:
-                    card_file(args.dir, item.id).unlink(missing_ok=True)
-                except OSError as error:
-                    _warn(f"card {item.id} stays in {args.dir / 'cards'} ({error}), with no row to read it")
-            uncarded = [str(item.id) for item in items or [] if not card_file(args.dir, item.id).exists()]
-            if uncarded:  # an item queued before cards, which ◉ Main can show only by its name
-                note = "\n".join([*([note] if note else []), f"no card for item{'s' if len(uncarded) > 1 else ''} "
-                                   f"{', '.join(uncarded)}, so ◉ Main shows only the name: write each with `queue card <id> -`"])
-            print("\n".join([*head, shown, *([note] if note else [])]))
+            print(_queue(args, path, lines))
             return 0
         if args.command in ("decide", "learn"):
             body = sys.stdin.read() if args.text == "-" else args.text

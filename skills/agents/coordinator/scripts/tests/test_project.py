@@ -407,7 +407,7 @@ class Cards(Fixture, unittest.TestCase):
         self.assertNotEqual(revised, first)
         self.assertEqual(self.card(1), "Keep the v1 export for two releases?\n")
         self.project("queue", "batch", "post", "1")
-        self.project("queue", "done", "1", "--answer", "a", "--if", revised, code=1)
+        self.project("queue", "done", f"1@{revised}", "--answer", "a", code=1)
 
     def test_card_refuses_an_item_that_is_not_open(self):
         self.project("queue", "add", *CARD, "call", "keep the v1 export")
@@ -420,7 +420,7 @@ class Cards(Fixture, unittest.TestCase):
         old = self.fingerprint(self.project("queue", "add", *CARD, "call", "keep the v1 export").stdout)
         new = self.fingerprint(self.project("queue", "card", "1", "Keep it with the new columns?").stdout)
         before = self.text()
-        refused = self.project("queue", "done", "1", "--answer", "yes · the user: 'a'", "--if", old, code=1).stderr
+        refused = self.project("queue", "done", f"1@{old}", "--answer", "yes · the user: 'a'", code=1).stderr
         self.assertIn(new, refused)
         self.assertEqual((self.text(), self.card(1)), (before, "Keep it with the new columns?\n"))
 
@@ -428,8 +428,8 @@ class Cards(Fixture, unittest.TestCase):
         self.project("queue", "add", *CARD, "call", "keep the v1 export")
         before = self.text()
         for bad in ("", "abc"):
-            refused = self.project("queue", "done", "1", "--answer", "yes · the user: 'a'", "--if", bad, code=1).stderr
-            self.assertIn("--if takes the 12-character fingerprint", refused)
+            refused = self.project("queue", "done", f"1@{bad}", "--answer", "yes · the user: 'a'", code=1).stderr
+            self.assertIn("queue done takes <id> or <id>@<fingerprint>", refused)
         self.assertEqual((self.text(), self.card(1)), (before, CARD[1] + "\n"))
 
     def test_done_takes_a_stacks_layers_off_together_or_none_of_them(self):
@@ -437,16 +437,16 @@ class Cards(Fixture, unittest.TestCase):
                                                       "--batch", "merge:export").stdout) for n in (1, 2))
         self.project("queue", "card", "2", "Merge the revised layer 2?")
         before = self.text()
-        refused = self.project("queue", "done", "1", "2", "--answer", "merge both · the user: 'a'",
-                               "--if", lower, upper, code=1).stderr
+        refused = self.project("queue", "done", f"1@{lower}", f"2@{upper}", "--answer", "merge both · the user: 'a'",
+                               code=1).stderr
         self.assertIn("item 2 changed", refused)
         self.assertEqual(self.text(), before, "the unchanged layer stays too")
-        miscounted = self.project("queue", "done", "1", "2", "--answer", "a", "--if", lower, code=1).stderr
-        self.assertIn("--if takes one fingerprint per id", miscounted)
         now = self.fingerprint(self.project("queue", "card", "2", "Merge the revised layer 2?").stdout)
-        out = self.project("queue", "done", "1", "2", "--answer", "merge both · the user: 'a'", "--if", lower, now).stdout
-        self.assertTrue(out.startswith("done 1: call · merge layer 1\ndone 2: call · merge layer 2\n"), out)
-        self.assertEqual(sorted((self.dir / "cards").iterdir()), [])
+        self.project("queue", "add", *CARD, "call", "keep the v1 export")
+        out = self.project("queue", "done", f"2@{now}", f"1@{lower}", "--answer", "merge both · the user: 'a'").stdout
+        self.assertTrue(out.startswith("done 2: call · merge layer 2\ndone 1: call · merge layer 1\n"
+                                       "✅ **merge layer 2**, **merge layer 1**: \nkeep the v1 export 🟡"), out)
+        self.assertEqual(sorted(path.name for path in (self.dir / "cards").iterdir()), ["3.md"])
 
     def test_queue_show_names_items_queued_before_cards_until_each_gets_one(self):
         for name in ("keep the v1 export", "drop the beta flag"):
@@ -458,14 +458,23 @@ class Cards(Fixture, unittest.TestCase):
         self.project("queue", "card", "1", "Keep it?")
         self.assertIn("no card for item 2, so", self.project("queue", "show").stdout)
 
+    def test_done_refuses_every_item_when_one_is_already_gone(self):
+        first, second = (self.fingerprint(self.project("queue", "add", *CARD, "call", f"merge layer {n}").stdout)
+                         for n in (1, 2))
+        self.project("queue", "done", "2", "--answer", "yes · the user: 'a'")
+        before = self.text()
+        refused = self.project("queue", "done", f"1@{first}", f"2@{second}", "--answer", "a", code=1).stderr
+        self.assertIn("no open Queue item 2", refused)
+        self.assertEqual((self.text(), self.card(1)), (before, CARD[1] + "\n"))
+
     def test_a_card_with_windows_line_endings_keeps_the_fingerprint_add_printed(self):
         out = self.project("queue", "add", "call", "keep the v1 export", "--card", "Keep it?\r\n\r\na. Yes\r\nb. No").stdout
         self.assertEqual(self.card(1), "Keep it?\n\na. Yes\nb. No\n")
-        self.project("queue", "done", "1", "--answer", "yes · the user: 'a'", "--if", self.fingerprint(out))
+        self.project("queue", "done", f"1@{self.fingerprint(out)}", "--answer", "yes · the user: 'a'")
 
     def test_done_if_the_current_fingerprint_removes_the_row_and_the_card(self):
         now = self.fingerprint(self.project("queue", "add", *CARD, "call", "keep the v1 export").stdout)
-        out = self.project("queue", "done", "1", "--answer", "yes · the user: 'a'", "--if", now).stdout
+        out = self.project("queue", "done", f"1@{now}", "--answer", "yes · the user: 'a'").stdout
         self.assertEqual(out, "done 1: call · keep the v1 export\nNothing waits on the user.\n")
         self.assertIn("asked keep the v1 export → yes · the user: 'a'", self.text())
         self.assertFalse((self.dir / "cards" / "1.md").exists())
@@ -475,7 +484,7 @@ class Cards(Fixture, unittest.TestCase):
         now = self.fingerprint(self.project("queue", "add", *CARD, "call", "keep the v1 export").stdout)
         (self.dir / "cards").chmod(0o555)
         try:
-            done = self.project("queue", "done", "1", "--answer", "yes · the user: 'a'", "--if", now)
+            done = self.project("queue", "done", f"1@{now}", "--answer", "yes · the user: 'a'")
         finally:
             (self.dir / "cards").chmod(0o755)
         self.assertEqual(done.stdout, "done 1: call · keep the v1 export\nNothing waits on the user.\n")
@@ -488,9 +497,9 @@ class Cards(Fixture, unittest.TestCase):
         for ident in (1, 2):
             (self.dir / "cards" / f"{ident}.md").unlink()
         self.project("queue", "done", "1", "--answer", "yes · the user: 'a'")
-        refused = self.project("queue", "done", "2", "--answer", "a", "--if", "000000000000", code=1).stderr
+        refused = self.project("queue", "done", "2@000000000000", "--answer", "a", code=1).stderr
         [none] = set(re.findall(r"\b[0-9a-f]{12}\b", refused)) - {"000000000000"}
-        self.project("queue", "done", "2", "--answer", "yes · the user: 'a'", "--if", none)
+        self.project("queue", "done", f"2@{none}", "--answer", "yes · the user: 'a'")
         self.assertNotIn("drop the beta flag |", self.text())
 
     def test_a_card_that_cant_be_written_queues_nothing(self):

@@ -276,6 +276,13 @@ def read_card(folder: Path, ident: int) -> str | None:
         raise ProjectError(f"{path} can't be read ({error}): rewrite it with `queue card {ident}`") from error
 
 
+def card_note(folder: Path, items: list[Item]) -> str | None:
+    """The line naming each item queued before cards, which ◉ Main can show only by its name."""
+    uncarded = [str(item.id) for item in items if not card_file(folder, item.id).exists()]
+    return (f"no card for item{'s' if len(uncarded) > 1 else ''} {', '.join(uncarded)}, so ◉ Main shows only the "
+            "name: write each with `queue card <id> -`") if uncarded else None
+
+
 def write_card(folder: Path, ident: int, text: str) -> None:
     try:
         (folder / CARDS).mkdir(exist_ok=True)
@@ -304,12 +311,12 @@ def card(items: list[Item]) -> list[Item]:
                    if top.batch and item.batch == top.batch and (whole or item.band == top.band))]
 
 
-def queue_show(items: list[Item] | None, answered: Item | None = None) -> str:
+def queue_show(items: list[Item] | None, answered: list[Item] = ()) -> str:
     """The strip a reply carries, `1 of <total> need you · <name> · <from>`, or for a card of
     several `<n> of <total> need you, on one card · <batch> · <id> <name>; ...`, then every item.
 
-    After `queue done`, answered is the item it took off. The output then opens on the reply's
-    confirmation line, `✅ **<answered>**: `, and the strip leads with what the next card shows,
+    After `queue done`, answered is what it took off. The output then opens on the reply's
+    confirmation line, `✅ **<answered>**: `, naming each, and the strip leads with what the next card shows,
     marked 🟡, so the user sees the subject changed. On Dec 3, 2026 a user answered one scope
     card, got a card on another subject whose headline opened on the first, and asked which one
     it was about. A `*` in the name is escaped, so a name holding `**` stays inside the bold."""
@@ -326,7 +333,8 @@ def queue_show(items: list[Item] | None, answered: Item | None = None) -> str:
         strip = f"{items[0].name}{mark} · 1 of {len(items)} need you · {items[0].source}"
     else:
         strip = f"1 of {len(items)} need you · {items[0].name} · {items[0].source}"
-    confirm = [f"✅ **{answered.name.replace('*', chr(92) + '*')}**: "] if answered else []
+    names = ", ".join(f"**{item.name.replace('*', chr(92) + '*')}**" for item in answered)
+    confirm = [f"✅ {names}: "] if answered else []
     return "\n".join([*confirm, strip, *(f"  {item.id} {item.kind} · {item.name} · {item.source} · since {item.since}"
                                          + (f" · {item.batch}" if item.batch else "") for item in items)])
 
