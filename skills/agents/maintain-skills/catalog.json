@@ -16,11 +16,12 @@
         "pstack/LICENSE"
       ],
       "sharedRoot": "pstack",
-      "sharedReviewedThrough": "43fc4fd50d73f4f32cca95cf8563a4c7b24b80c9",
+      "sharedReviewedThrough": "8bfaf67c1ba86cbbbb066b8ab7e886e6594d093b",
       "excludedPaths": {
         "pstack/automations/benny": "Dormant Cursor automation workflows outside this library's hosts",
         "pstack/assets": "Images for upstream's README",
-        "pstack/docs/guide/images": "Images for upstream's guide"
+        "pstack/docs/guide/images": "Images for upstream's guide",
+        "pstack/skills/no-prose": "Same job as audit-agent-documentation, which audits a repository's agent docs on request and prunes or corrects them; no-prose does that job by another method, encoding claims as checks and then a blinded ablation"
       }
     },
     "matt": {
@@ -246,7 +247,7 @@
         ".out-of-scope"
       ],
       "sharedRoot": ".",
-      "sharedReviewedThrough": "58af1d77d729302e277e034758973e42561a63f8"
+      "sharedReviewedThrough": "72188b29f453b07d5759c56e303e1542cb1cea92"
     },
     "thermos": {
       "repository": "https://github.com/cursor/plugins.git",

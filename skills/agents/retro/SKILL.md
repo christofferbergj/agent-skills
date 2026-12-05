@@ -10,7 +10,7 @@ The user has asked for a **retrospective**. You are suggesting improvements to t
 
 ## Steps
 
-1. invoke /writing-for-agents for the writing style guide.
+1. invoke /writing-for-agents for the style guide to steering files.
 
 2. Read the primary sources for the session the user specifies. Default to the current conversation. Invoke /recall for requested history from other sessions, preserving its explicit repository and time scope.
 

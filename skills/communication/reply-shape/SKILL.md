@@ -65,7 +65,7 @@ End with /next-options' yes-or-no options.
 - **No callouts**: no GitHub callouts, such as `> [!TIP]`, in chat.
 - **Tangents**: finish the main thing; a side issue becomes a later option.
 - **Blank lines**: chat joins adjacent lines; separate them with a blank line or list.
-- **Once**: show each piece of code, draft, and warning once per session. A reply whose next step posts or sends drafts shows each again in full.
+- **Once**: show each piece of code, draft, and warning once per session. A reply whose next step posts or sends drafts shows each again in full, and a call asked again shows its full card, steps included.
 
 ## Before sending
 

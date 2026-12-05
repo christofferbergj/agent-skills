@@ -65,9 +65,9 @@ Do NOT propose interfaces yet. After the file is written, ask the user: "Which o
 
 ### 3. Grilling loop
 
-Once the user picks a candidate, invoke /grilling to walk the decision tree with them: constraints, dependencies, the shape of the deepened module, what sits behind the seam, what tests survive.
+Once the user picks a candidate, invoke /grilling and /domain-modeling. Walk the decision tree with them: constraints, dependencies, the shape of the deepened module, what sits behind the seam, what tests survive.
 
-Side effects happen inline as decisions crystallize; invoke /domain-modeling to keep the domain model current as you go:
+Side effects happen inline as decisions crystallize:
 
 - **Naming a deepened module after a new domain concept?** Record the accepted term in the configured vocabulary through /domain-modeling.
 - **Sharpening a fuzzy term or relationship?** Reconcile its authoritative vocabulary or model document through that same owner.

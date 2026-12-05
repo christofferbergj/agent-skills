@@ -7,9 +7,9 @@
 - Original skill and resources: [`skills/engineering/wayfinder`](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/engineering/wayfinder).
 - Tracking policy: upstream `main`; inspect the entire public skills inventory for additions, removals, category moves, and relevant shared documentation. Exclude personal skills and the recorded user exclusions.
 - Imported from commit: `49dd158d1076134a641b33efb035946536778336` (1.3.1).
-- Reviewed through commit: `a496f5513d4a4cf889bc48e189e579f4b0bdf6aa`.
-- Fidelity checked through: `a496f5513d4a4cf889bc48e189e579f4b0bdf6aa`.
-- Last upstream review: 2026-10-29.
+- Reviewed through commit: `72188b29f453b07d5759c56e303e1542cb1cea92`.
+- Fidelity checked through: `72188b29f453b07d5759c56e303e1542cb1cea92`.
+- Last upstream review: 2026-12-05.
 - Upstream stage: `engineering`. Experimental and frozen status is retained in the combined catalog.
 - License: [MIT, copyright 2026 Matt Pocock](LICENSE). Retain the notice with derived material.
 
@@ -30,3 +30,4 @@ Invoke `/maintain-skills` for the combined maintenance guide and catalog. Its so
 | 2026-10-21  | `5beb35b040e3de97e54fa9e386d7e42d15c295c2` | Dropped divergences now covered by the library-wide adaptations (#18).                                                                                                                                                                                                                                                                                                                                         |
 | 2026-10-29  | `a496f5513d4a4cf889bc48e189e579f4b0bdf6aa` | Upstream `7739eae` (#1341) and `a496f55` (#1342) start every subagent with a fresh context window rather than a fork. Carried the rule into /swarm's execution contract, the delegation owner, so both suites receive it, including Codex's `fork_turns` and Claude Code's `fork` type. No local change: research tickets go to /research, which dispatches through /swarm. Fidelity holds in both directions. |
 | 2026-11-10  | `a496f5513d4a4cf889bc48e189e579f4b0bdf6aa` | Local change (#88), no upstream revision reviewed: now model-invoked, and the description limits the agent starting it to the user naming /wayfinder or picking an option that names it, by AGENTS.md's /next-options rule and the library-wide Packaging adaptation (ADR 0007, revised 2026-11-09). Fidelity holds.                                                                                           |
+| 2026-12-05  | `72188b29f453b07d5759c56e303e1542cb1cea92` | Upstream `e007eb3` (#1549) lets the prototype skill define prototype tickets, cutting the inline description. Adopted, naming the local /design-prototype. Fidelity holds in both directions.                                                                                                                                                                                                                  |
