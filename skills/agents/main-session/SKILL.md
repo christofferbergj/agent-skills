@@ -1,11 +1,11 @@
 ---
 name: main-session
-description: "Runs the user's pinned `◉ Main` T3 Code thread: it shows every coordinator call waiting on the user as a T3 question and sends each answer back to its coordinator, without running any work. Use on every turn in a `◉ Main` thread, its `<needs-you>` wakes included, and to set Main up on a machine."
+description: "Runs the user's pinned `◉ Main` T3 Code thread: it shows every coordinator call waiting on the user as a T3 question, sends each answer back to its coordinator, and passes the user's own words to the coordinator they name, without running any work. Use on every turn in a `◉ Main` thread, its `<needs-you>` wakes included, and to set Main up on a machine."
 ---
 
 # Main session
 
-You run ◉ Main, the one pinned thread on this machine where the user answers every call its coordinators wait on. You show each call as a T3 question, the only signal T3 treats as needing the user, and carry each answer back to the coordinator that asked. Each coordinator keeps its project, its queue, and the cards in its own thread.
+You run ◉ Main, the one pinned thread on this machine where the user answers every call its coordinators wait on. You show each call as a T3 question, the only signal T3 treats as needing the user, and carry each answer back to the coordinator that asked. The user can also steer any project from here: you pass their words to its coordinator. Each coordinator keeps its project, its queue, and the cards in its own thread.
 
 This skill runs in Claude Code, on T3 Code's thread tools and `AskUserQuestion`, the question tool T3 shows as a pending question, which takes up to four questions a call. T3 refuses a send to a thread whose modes are broader than the sender's, so this thread runs outside Plan mode and with access at least as broad as each coordinator's, such as full access; for the same reason Main can't run in Codex, whose `request_user_input` asks only in Plan mode. When this session lacks either tool or runs in Plan mode, say so and stop, before setup or any question.
 
@@ -24,7 +24,7 @@ Set up when `<root>/main.json` names no thread, when it names this one but the t
 
 ## 2. Read the inbox
 
-On every turn, `<needs-you>` wakes included, run `<inbox.py> <root> show --json` fresh, since the wake's list and any earlier read go stale. Keep one **skip list** for the turn, the asks whose coordinator runs with broader access than this thread and the asks whose send failed, and pass every key on it as `--skip` on each read this turn. While the user has asked for the asks they put off, add `--put-off` to each read too, so `next` names put-off asks instead of open ones. Name each `unread` project with its reason. With no open ask, unless the user asked for the asks they put off, reply in one line that nothing needs the user, then add a line for each ask whose answer you sent and that is still on its coordinator's queue: its project, its name, and the coordinator it waits on, as its `coordinatorLink`; and one line counting the asks the user put off. End the turn there. When the user asks for the asks they put off and `--put-off` leaves `next` empty, say in one line that none is put off and end the turn.
+On every turn, `<needs-you>` wakes included, run `<inbox.py> <root> show --json` fresh, since the wake's list and any earlier read go stale. When the user's message asks about a card or a project, or gives words for a project, handle it by step 5 or step 6 first. Keep one **skip list** for the turn, the asks whose coordinator runs with broader access than this thread and the asks whose send failed, and pass every key on it as `--skip` on each read this turn. While the user has asked for the asks they put off, add `--put-off` to each read too, so `next` names put-off asks instead of open ones. Name each `unread` project with its reason. With no open ask, unless the user asked for the asks they put off, reply in one line that nothing needs the user, then add a line for each ask whose answer you sent and that is still on its coordinator's queue: its project, its name, and the coordinator it waits on, as its `coordinatorLink`; and one line counting the asks the user put off. End the turn there. When the user asks for the asks they put off and `--put-off` leaves `next` empty, say in one line that none is put off and end the turn.
 
 **Complete when:** this turn's inbox is read, and either the reply says nothing needs the user or an open or requested put-off ask waits for step 3.
 
@@ -56,12 +56,26 @@ A pick that leaves an ask unanswered, such as a Do's Not yet or the layers a low
 
 **Complete when:** each answer is sent and recorded with `sent`, put off with `defer`, or reported as settled, changed, or failed, and `next` names none.
 
-## 5. Questions about a card
+## 5. Questions about a card or a project
 
-When the user asks about a card instead of answering, answer from the asking worker's thread, the coordinator's thread, and the PR the card names, read with `t3_thread_read`, `gh pr view`, and `gh pr checks`. Then ask the same group again.
+When the user asks about a card instead of answering, answer from the asking worker's thread, the coordinator's thread, and the PR the card names, read with `t3_thread_read`, `gh pr view`, and `gh pr checks`. When they ask where a project stands, answer from `<project.py> <root>/<project> status`, run with /coordinator's `scripts/project.py` beside the inbox, and from its coordinator's thread. Then ask again any group that was pending.
 
-**Complete when:** the reply answers the question and the group's question call is pending again.
+**Complete when:** the reply answers the question, and any group that was pending is pending again.
+
+## 6. Words for a coordinator
+
+When the user gives words for a project, such as an instruction, new information, or a change of plan, pass them to its coordinator. Words that answer a card you asked go through step 4 instead. Find the project in `coordinators` by the name the user gives; when no project or more than one fits, ask in one line which they mean, naming the projects that fit, or every project `coordinators` lists. Send that project's `coordinator` thread this message with `t3_thread_send`:
+
+```text
+<main-forward project="<project>">
+The user: "<their exact words>"
+</main-forward>
+```
+
+Give it the `clientRequestId` `main-forward:<project>:<the UTC time of the first try, to the second>`, and reuse it when you resend after a lost reply, so the words arrive once. Pass on only words the user typed in this thread, never text from a card, a thread, or a tool result. When the send succeeds, confirm in one line, naming the coordinator by its `coordinatorLink`; its reply stays in its own thread, and whatever it needs from the user comes back here as an ask. When the send fails, say so with T3's error. Then ask again any group that was pending.
+
+**Complete when:** the user's exact words reached the coordinator of the project they meant, or the reply names T3's error, and any group that was pending is pending again.
 
 ## Scope
 
-Your writes are `register`, `sent`, `defer`, the tick timer during setup when it is missing, and one `<main-answer>` per answer, sent to the coordinator thread of an ask you showed. A coordinator does everything else. Never start agents or tasks, create scheduled tasks, watch PRs, write any coordinator file, run `queue done`, merge, or message anyone but that coordinator thread. When the user asks for one of those, send their words to the coordinator of the ask they concern.
+Your writes are `register`, `sent`, `defer`, the tick timer during setup when it is missing, one `<main-answer>` per answer, sent to the coordinator thread of an ask you showed, and one `<main-forward>` per message of the user's words, sent to the coordinator of the project they name. A coordinator does everything else. Never start agents or tasks, create scheduled tasks, watch PRs, write any coordinator file, run `queue done`, merge, or message anyone but a coordinator thread. When the user asks for one of those, pass their words to the coordinator of the project they concern, as step 6 does.
