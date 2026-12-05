@@ -15,9 +15,9 @@ This skill runs in Claude Code, on T3 Code's thread tools and `AskUserQuestion`,
 
 Set up when `<root>/main.json` names no thread, when it names this one but the thread isn't pinned as `◉ Main`, or when the user asks to move Main here. When it names another thread and the user didn't ask, name that thread, by its link, as the one running Main, and stop, since only one thread runs Main.
 
-1. Take this thread's id from the `currentThreadId` that `t3_thread_list` returns, and compare this thread's runtime mode there with the mode of each coordinator `coordinators` names. When one runs with broader access, name it and the mode this thread needs, and stop before changing any thread, since your answers couldn't reach it.
+1. Take this thread's id from the `currentThreadId` that `t3_thread_list` returns, and compare this thread's runtime mode there with the mode of each coordinator that `<inbox.py> <root> show --json` lists under `coordinators`. When one runs with broader access, name it and the mode this thread needs, and stop before changing any thread, since your answers couldn't reach it.
 2. Pin this thread with `t3_thread_organize` `pin` and rename it `◉ Main` with `t3_thread_update` `rename`.
-3. Run `<inbox.py> <root> tick` to see the wake it would send. When it warns that the tick timer hasn't run in 20 minutes, install the timer as the warning says.
+3. Run `<inbox.py> <root> tick`. When it warns that the tick timer hasn't run in 20 minutes, install the timer as /coordinator's `references/tick.md` says, run /coordinator's `scripts/tick.sh` once, and run `tick` again.
 4. When `main.json` names another thread, unpin it with `t3_thread_organize` and drop `◉ Main` from its title with `t3_thread_update`. Run `<inbox.py> <root> register <id>` last, since it marks setup done, so a setup cut short runs again.
 
 **Complete when:** `<root>/main.json` names this thread, it is pinned as `◉ Main`, no other thread is, no coordinator `coordinators` names runs with broader access, and `tick` printed no timer warning.
