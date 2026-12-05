@@ -4,7 +4,8 @@ in each coordinator's order, with its card and fingerprint (references/tick.md#m
 
   inbox.py ROOT show [--json] [--skip KEY...]
                                     print every open ask, the keys of those the next question shows
-                                    as `next`, leaving out each skipped KEY, and each project folder
+                                    as `next`, leaving out each skipped KEY and a skipped layer's
+                                    whole stack, each project's coordinator, and each project folder
                                     it can't read
   inbox.py ROOT register THREAD     make THREAD this machine's ◉ Main
   inbox.py ROOT sent KEY FINGERPRINT
@@ -82,6 +83,7 @@ class Inbox:
     asks: list[Ask]
     unread: list[Unread]
     next: list[str]  # the keys of the open asks the top one's coordinator puts on its card
+    coordinators: list[dict[str, str]]  # every project read here, with its coordinator, asks or none
 
 
 def _picks(path: Path) -> tuple[str, dict[tuple[str, str], tuple[str, str]]]:
@@ -133,7 +135,7 @@ def collect(root: Path, skip: frozenset[str] = frozenset()) -> Inbox:
     top open ask is always the first open one of its coordinator's queue; `next` passes over the
     keys in `skip`, such as asks whose send failed this turn."""
     held, here, (_, picks) = _held(root), this_environment(), _picks(root / PICKS)
-    queues, unread = [], []
+    queues, unread, coordinators = [], [], []
     for path in sorted(root.glob("*/project.md")):
         folder = path.parent
         try:
@@ -147,6 +149,7 @@ def collect(root: Path, skip: frozenset[str] = frozenset()) -> Inbox:
         except (OSError, UnicodeDecodeError, ProjectError) as error:
             unread.append(Unread(folder.name, str(error)))
             continue
+        coordinators.append({"project": folder.name, "coordinator": lead["thread"], "coordinatorLink": lead.group(0)})
         queue = []
         for item, text in found:
             key, fp = f"{folder.name}#{item.id}", fingerprint(item, text)
@@ -158,10 +161,12 @@ def collect(root: Path, skip: frozenset[str] = frozenset()) -> Inbox:
         reopened = {ask.item.batch for ask in queue if ask.open and ask.item.batch.startswith("merge:")}
         queues.append([replace(ask, sent=None, deferred=None) if ask.item.batch in reopened else ask for ask in queue])
     asks = list(heapq.merge(*queues, key=lambda ask: (*rank(ask.item, held), _since(ask.item), ask.project)))
-    waiting = [ask for ask in asks if ask.open and ask.key not in skip]
+    # a skipped stack layer holds back its whole stack, which goes or waits whole
+    held_back = {(ask.project, ask.item.batch) for ask in asks if ask.key in skip and ask.item.batch.startswith("merge:")}
+    waiting = [ask for ask in asks if ask.open and ask.key not in skip and (ask.project, ask.item.batch) not in held_back]
     top = waiting[0].project if waiting else None
     shows = card([ask.item for ask in waiting if ask.project == top]) if waiting else []
-    return Inbox(asks, unread, [f"{top}#{item.id}" for item in shows])
+    return Inbox(asks, unread, [f"{top}#{item.id}" for item in shows], coordinators)
 
 
 def _age(since: str, now: datetime) -> str:
@@ -284,7 +289,7 @@ def main(argv: list[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     showing = commands.add_parser("show", allow_abbrev=False)
     showing.add_argument("--json", action="store_true")
-    showing.add_argument("--skip", nargs="+", default=[], metavar="KEY")
+    showing.add_argument("--skip", action="extend", nargs="+", default=[], metavar="KEY")
     commands.add_parser("register", allow_abbrev=False).add_argument("thread")
     for name in ("sent", "defer"):
         logging = commands.add_parser(name, allow_abbrev=False)
@@ -298,6 +303,7 @@ def main(argv: list[str]) -> int:
         if args.command == "show":
             inbox = collect(args.root, frozenset(args.skip))
             print(json.dumps({"asks": [ask.as_json() for ask in inbox.asks], "next": inbox.next,
+                              "coordinators": inbox.coordinators,
                               "unread": [asdict(entry) for entry in inbox.unread]}, ensure_ascii=False, indent=1)
                   if args.json else show(inbox, datetime.now()))
         elif args.command == "register":

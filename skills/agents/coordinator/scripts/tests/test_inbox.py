@@ -164,6 +164,22 @@ class Inbox(unittest.TestCase):
         self.assertEqual((skipped["next"], len(skipped["asks"])), (["beta#1"], 2), "skipping isn't putting off")
         self.assertEqual(json.loads(self.inbox("show", "--json", "--skip", "alpha#1", "beta#1").stdout)["next"], [])
 
+    def test_a_skipped_stack_layer_holds_back_its_stack_and_skips_add_up(self):
+        for n in (1, 2):
+            self.ask("alpha", "call", f"merge layer {n}", batch="merge:export")
+        self.ask("beta", "do", "approve the deploy")
+        upper = self.show()["asks"][1]["fingerprint"]
+        self.inbox("defer", "alpha#2", upper)
+        def skipping(*args):
+            return json.loads(self.inbox("show", "--json", *args).stdout)["next"]
+        self.assertEqual(skipping("--skip", "alpha#1"), ["beta#1"], "the stack waits whole")
+        self.assertEqual(skipping("--skip", "alpha#1", "--skip", "beta#1"), [], "repeated skips add up")
+
+    def test_show_names_every_coordinator_read_here_even_with_an_empty_queue(self):
+        self.project("alpha", "queue", "show")
+        self.assertEqual(self.show()["coordinators"], [{"project": "alpha", "coordinator": "lead-alpha",
+                                                        "coordinatorLink": "t3-thread://v2/env/lead-alpha"}])
+
     def test_request_id_is_fixed_in_length_and_changes_with_any_card(self):
         def ident(*answered):
             return self.inbox("request-id", *answered).stdout.strip()
