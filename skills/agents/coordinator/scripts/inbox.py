@@ -26,7 +26,7 @@ import json
 import re
 import shlex
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -130,7 +130,9 @@ def collect(root: Path) -> Inbox:
             key, fp = f"{folder.name}#{item.id}", fingerprint(item, text)
             queue.append(Ask(key, folder.name, item, text, fp, lead["thread"], lead.group(0), sent.get((key, fp)),
                              deferred.get((key, fp))))
-        queues.append(queue)
+        # a stack is one ship gate: a layer that changed after its answer went out reopens the rest
+        reopened = {ask.item.batch for ask in queue if ask.open and ask.item.batch.startswith("merge:")}
+        queues.append([replace(ask, sent=None, deferred=None) if ask.item.batch in reopened else ask for ask in queue])
     asks = list(heapq.merge(*queues, key=lambda ask: (*rank(ask.item, held), _since(ask.item), ask.project)))
     top = next((ask.project for ask in asks if ask.open), None)
     shows = card([ask.item for ask in asks if ask.project == top and ask.open]) if top else []

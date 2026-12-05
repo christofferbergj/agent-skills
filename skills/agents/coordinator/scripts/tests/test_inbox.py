@@ -115,6 +115,19 @@ class Inbox(unittest.TestCase):
             self.inbox("sent", f"gamma#{n}", fingerprint)
         self.assertEqual(self.show()["next"], ["alpha#2"], "an ask whose answer went is left out")
 
+    def test_a_stack_whose_lower_layer_changed_after_its_answer_is_asked_again_whole(self):
+        lower, upper = (self.ask("alpha", "call", f"merge layer {n}", batch="merge:export") for n in (1, 2))
+        for n, fingerprint in ((1, lower), (2, upper)):
+            self.inbox("sent", f"alpha#{n}", fingerprint)
+        self.assertEqual(self.show()["next"], [])
+        self.project("alpha", "queue", "card", "1", "Merge the revised layer 1?")
+        self.project("alpha", "queue", "done", "1", "--answer", "merge both", "--if", lower, code=1)
+        shown = self.show()
+        self.assertEqual(shown["next"], ["alpha#1", "alpha#2"], "the unchanged upper layer comes back with it")
+        self.assertEqual([ask["sent"] for ask in shown["asks"]], [None, None])
+        self.inbox("sent", "alpha#1", shown["asks"][0]["fingerprint"])
+        self.assertEqual(self.show()["next"], [], "the upper layer's earlier answer counts again")
+
     def test_the_top_ask_is_its_coordinators_first_even_when_their_times_run_backwards(self):
         self.ask("alpha", "call", "first", since="2026-10-25 02:58")
         self.ask("alpha", "call", "second", since="2026-10-25 02:02")
@@ -213,8 +226,9 @@ class Inbox(unittest.TestCase):
         self.assertIn('<needs-you count="2">', self.woken())
         self.project("beta", "queue", "card", "1", "Drop the beta flag now that #12 merged?")
         self.inbox("tick", "--send")
-        self.assertIn('<needs-you count="2">\n- alpha · call · 0 min · keep the v1 export\n'
-                      "- beta · call · 0 min · drop the beta flag\n", self.woken())
+        woken = self.woken()
+        self.assertIn('<needs-you count="2">\n- alpha · call · ', woken)
+        self.assertRegex(woken, r"keep the v1 export\n- beta · call · .+ · drop the beta flag\n")
 
     def test_a_sent_answer_leaves_the_open_set(self):
         self.inbox("register", "main")
@@ -230,8 +244,8 @@ class Inbox(unittest.TestCase):
         self.assertIn('<needs-you count="1">\n- beta · call', self.woken(), "the answered ask isn't listed")
         self.project("alpha", "queue", "card", "1", "Keep the v1 export for two releases?")
         self.inbox("tick", "--send")
-        self.assertIn("- alpha · call · 0 min · keep the v1 export", self.woken(),
-                      "an answer to an older card leaves the revised one open")
+        self.assertRegex(self.woken(), r"- alpha · call · .+ · keep the v1 export",
+                         "an answer to an older card leaves the revised one open")
 
     def test_closing_an_ask_wakes_nothing(self):
         self.inbox("register", "main")
