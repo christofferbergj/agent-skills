@@ -40,9 +40,9 @@ its Codex target is `fallback`; take none of /swarm's other routes or models
 for it.
 
 Give each delegate the request and relevant context, and for a code review the
-proof and report lines of /review-loop's reviewer brief, with the scoring
-lines below winning where the brief's test or rating lines differ. For review or
-feedback, keep their work read-only. Collect their responses, verify each
+proof and report lines of /review-loop's reviewer brief, with the scoring lines
+below winning over the brief's untested-line Cleanup and thin-proof rating. For
+review or feedback, keep their work read-only. Collect their responses, verify each
 finding as /review-loop's Verify and merge step does, and summarize the useful
 findings, disagreements, and recommended next steps.
 
