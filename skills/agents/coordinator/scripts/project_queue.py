@@ -258,9 +258,11 @@ def card_file(folder: Path, ident: int) -> Path:
 
 
 def card_text(text: str) -> str:
+    """The card as read_card will read it back, with its line endings made \\n, so the fingerprint
+    `queue add` and `queue card` print matches the inbox's."""
     if not text.strip():
         raise ProjectError("--card takes the card's text, or - to read it from standard input")
-    return text.strip()
+    return text.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
 def read_card(folder: Path, ident: int) -> str | None:

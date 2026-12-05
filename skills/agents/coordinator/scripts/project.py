@@ -66,9 +66,9 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from project_queue import (PR_RANGE, PR_REF, PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells, _end, _line,
-                           _pr_refs, _ranges, _row, _section, _unlabel, _write, card_file, card_text, fingerprint, open_item,
-                           priority, priority_note, queue_add, queue_batch, queue_done, queue_show, queued, read_card,
+from project_queue import (FINGERPRINT, PR_RANGE, PR_REF, PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells,
+                           _end, _line, _pr_refs, _ranges, _row, _section, _unlabel, _write, card_file, card_text,
+                           fingerprint, open_item, priority, priority_note, queue_add, queue_batch, queue_done, queue_show, queued, read_card,
                            set_priority, write_card)
 
 STATES = ("queued", "overdue", "unknown", "running", "waiting", "stuck", "done", "dropped",
@@ -192,11 +192,18 @@ def listen(lines: list[str], key: str, value: str) -> None:
         _insert(lines, "Listening", line)
 
 
-def resolve(lines: list[str], ident: int, answer: str) -> Item:
+def resolve(lines: list[str], ident: int, answer: str, expect: str | None = None, card: str | None = None) -> Item:
     """Takes item `ident` off the queue, records `<from> asked <name> → <answer>` under
-    Decisions, and returns it."""
+    Decisions, and returns it. Given `expect`, it first refuses, changing nothing, unless the
+    item with `card` still has that fingerprint, so an answer to an older card is never recorded."""
     if not answer.strip():
         raise ProjectError("--answer takes the pick in words and the user's own")
+    if expect is not None:
+        if not FINGERPRINT.match(expect):
+            raise ProjectError(f"--if takes the 12-character fingerprint the card was shown with, not {expect!r}")
+        if (current := fingerprint(open_item(lines, ident), card)) != expect:
+            raise ProjectError(f"item {ident} changed since fingerprint {expect}: it is now {current}, so the "
+                               "answer is to an older card. Leave the item open")
     item = queue_done(lines, ident)
     decide(lines, f"{item.source} asked {item.name} → {answer.strip()}")
     return item
@@ -421,9 +428,12 @@ def show_thread(thread: str) -> dict | None:
     # the JSON, so parse from the first line that opens an object holding the thread.
     for start in re.finditer(r"^\{", out, re.M):
         try:
-            return json.JSONDecoder().raw_decode(out, start.start())[0]["thread"]
+            state = json.JSONDecoder().raw_decode(out, start.start())[0]["thread"]
         except (ValueError, KeyError, TypeError):
             continue
+        if isinstance(state, dict) and isinstance(state.get("status"), str):  # what every wake reads
+            return state
+    _warn(f"tick: `t3 thread show {thread}` printed no thread with a status")
     return None
 
 
@@ -1135,7 +1145,7 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
     lead, here = LINK.search(_header(lines, "Coordinator")), this_environment()
     if elsewhere(lead, here):
         if not send:
-            print(f"its coordinator's thread is on environment {lead.group(1)}, not this machine's {here}, "
+            print(f"its coordinator's thread is on environment {lead['environment']}, not this machine's {here}, "
                   "so that machine's timer ticks it")
         return 0
     store = folder / "tick.json"
@@ -1280,12 +1290,9 @@ def main(argv: list[str]) -> int:
                 head = [f"batched {item.id}: {item.batch} · {item.name}"
                         for item in queue_batch(lines, args.key, args.idents)]
             elif args.action == "done":
-                if args.expect:
-                    current = fingerprint(open_item(lines, args.ident), read_card(args.dir, args.ident))
-                    if current != args.expect:
-                        raise ProjectError(f"item {args.ident} changed since fingerprint {args.expect}: it is now "
-                                           f"{current}, so the answer is to an older card. Leave the item open")
-                item = resolve(lines, args.ident, sys.stdin.read() if args.answer == "-" else args.answer)
+                card = read_card(args.dir, args.ident) if args.expect is not None else None
+                item = resolve(lines, args.ident, sys.stdin.read() if args.answer == "-" else args.answer,
+                               args.expect, card)
                 head, answered = [f"done {item.id}: {item.kind} · {item.name}"], item
             held = _held(args.dir.resolve().parent)
             items = queued(lines, held)

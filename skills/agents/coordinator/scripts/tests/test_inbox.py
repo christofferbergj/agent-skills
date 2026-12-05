@@ -1,9 +1,18 @@
+"""inbox.py and tick.sh against coordinator projects made with project.py and a fake `t3` on
+PATH. The rule under test: ◉ Main sees every open ask in its coordinator's order, and the tick
+wakes it once for each ask it hasn't seen, never while its turn runs, and never for an ask the
+user put off until its card changes.
+Run: python3 -m unittest discover -s skills/agents/coordinator/scripts/tests"""
 import json, os, pathlib, re, subprocess, sys, tempfile, time, unittest
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
 INBOX, PROJECT = HERE / "inbox.py", HERE / "project.py"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from test_tick import FAKE_T3, thread  # noqa: E402
+from test_tick import fake_t3, sent_messages, thread  # noqa: E402
+
+
+def ago(minutes):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - minutes * 60))
 
 
 class Inbox(unittest.TestCase):
@@ -12,14 +21,8 @@ class Inbox(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = pathlib.Path(temporary.name) / "coordinator"
         self.fake = pathlib.Path(temporary.name) / "fake"
-        (self.fake / "bin").mkdir(parents=True)
-        (self.fake / "userdata").mkdir()
-        (self.fake / "userdata" / "environment-id").write_text("env\n")
-        (self.fake / "bin" / "t3").write_text(FAKE_T3)
-        (self.fake / "bin" / "t3").chmod(0o755)
+        self.env = fake_t3(self.fake)
         self.threads = {"main": thread("completed", 1)}
-        self.env = {**os.environ, "FAKE": str(self.fake), "T3CODE_HOME": str(self.fake),
-                    "PATH": f"{self.fake / 'bin'}:{os.environ['PATH']}"}
 
     def project(self, name, *args, env="env", code=0, stdin=None):
         folder = self.root / name
@@ -54,10 +57,7 @@ class Inbox(unittest.TestCase):
         return json.loads(self.inbox("show", "--json").stdout)
 
     def sent(self):
-        path = self.fake / "sent.jsonl"
-        messages = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
-        path.unlink(missing_ok=True)
-        return messages
+        return sent_messages(self.fake)
 
     def woken(self):
         messages = self.sent()
@@ -89,7 +89,7 @@ class Inbox(unittest.TestCase):
         self.assertEqual({key: value for key, value in ask.items() if key != "since"}, {
             "key": "alpha#1", "project": "alpha", "id": 1, "kind": "call", "name": "keep the v1 export",
             "source": "w-alpha", "batch": "post", "card": "**Keep it?**\n\na. Yes\nb. No", "fingerprint": fingerprint,
-            "coordinator": "lead-alpha", "coordinatorLink": "t3-thread://v2/env/lead-alpha", "sent": None})
+            "coordinator": "lead-alpha", "coordinatorLink": "t3-thread://v2/env/lead-alpha", "sent": None, "deferred": None})
         self.assertRegex(ask["since"], r"^\d{4}-\d\d-\d\d \d\d:\d\d$")
 
     def test_an_ask_queued_before_cards_shows_no_card(self):
@@ -115,6 +115,41 @@ class Inbox(unittest.TestCase):
             self.inbox("sent", f"gamma#{n}", fingerprint)
         self.assertEqual(self.show()["next"], ["alpha#2"], "an ask whose answer went is left out")
 
+    def test_the_top_ask_is_its_coordinators_first_even_when_their_times_run_backwards(self):
+        self.ask("alpha", "call", "first", since="2026-10-25 02:58")
+        self.ask("alpha", "call", "second", since="2026-10-25 02:02")
+        shown = self.show()
+        self.assertEqual(([ask["key"] for ask in shown["asks"]], shown["next"]), (["alpha#1", "alpha#2"], ["alpha#1"]))
+
+    def test_a_project_folder_named_with_spaces_or_a_hash_round_trips_its_keys(self):
+        fingerprint = self.ask("alpha", "call", "post the notes")
+        (self.root / "alpha").rename(self.root / "Release #2 notes")
+        self.assertEqual(self.show()["next"], ["Release #2 notes#1"])
+        self.inbox("sent", "Release #2 notes#1", fingerprint)
+        self.assertEqual(self.show()["next"], [])
+
+    def test_a_project_with_no_coordinator_link_is_unread_since_no_answer_could_reach_it(self):
+        self.ask("alpha", "call", "keep the v1 export")
+        path = self.root / "alpha" / "project.md"
+        path.write_text(path.read_text().replace("<t3-thread://v2/env/lead-alpha>", "(unknown)"))
+        shown = self.show()
+        self.assertEqual((shown["asks"], shown["next"], [entry["project"] for entry in shown["unread"]]),
+                         ([], [], ["alpha"]))
+
+    def test_a_project_that_cant_be_read_for_a_tick_doesnt_wake_main_again(self):
+        self.inbox("register", "main")
+        self.ask("alpha", "call", "keep the v1 export")
+        self.ask("beta", "call", "drop the beta flag")
+        self.inbox("tick", "--send")
+        self.woken()
+        path = self.root / "beta" / "project.md"
+        text = path.read_text()
+        path.write_text(text.replace("| # | Kind |", "| Kind | # |"))
+        self.inbox("tick", "--send")
+        path.write_text(text)
+        self.inbox("tick", "--send")
+        self.assertIsNone(self.woken())
+
     def test_a_project_whose_coordinator_is_on_another_machine_is_left_to_its_main(self):
         self.ask("alpha", "call", "keep the v1 export")
         self.ask("remote", "call", "ship the Mac build", env="mac")
@@ -132,18 +167,23 @@ class Inbox(unittest.TestCase):
 
     def test_plain_show_lists_each_ask_with_its_age_and_whether_its_answer_went(self):
         self.assertEqual(self.inbox("show").stdout, "Nothing needs you.\n")
-        old = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 3 * 3600 - 60))
-        fingerprint = self.ask("alpha", "call", "keep the v1 export", since=old)
-        self.ask("beta", "do", "pull the dotfiles")
+        fingerprint = self.ask("alpha", "call", "keep the v1 export", since=ago(3 * 60 + 1))
+        self.ask("beta", "do", "pull the dotfiles", since=ago(3 * 1440 + 1))
         self.inbox("sent", "alpha#1", fingerprint)
-        self.assertEqual(self.inbox("show").stdout, "2 need you\n- alpha · call · 3 h · keep the v1 export · answer sent\n"
-                                                    "- beta · do · 0 min · pull the dotfiles\n")
+        self.assertEqual(self.inbox("show").stdout, "1 needs you\n- alpha · call · 3 h · keep the v1 export · answer sent\n"
+                                                    "- beta · do · 3 d · pull the dotfiles\n")
 
     def test_without_a_registered_main_tick_sends_nothing(self):
         self.ask("alpha", "call", "keep the v1 export")
         result = self.inbox("tick", "--send")
         self.assertEqual((result.stdout, result.stderr, self.sent()), ("", "", []))
         self.assertEqual(sorted(path.name for path in self.root.iterdir()), ["alpha"])
+
+    def test_register_replaces_a_main_json_it_cant_read(self):
+        self.root.mkdir()
+        (self.root / "main.json").write_text("{cut off")
+        self.inbox("register", "main")
+        self.assertEqual(json.loads((self.root / "main.json").read_text()), {"thread": "main"})
 
     def test_register_twice_changes_nothing(self):
         self.inbox("register", "main")
@@ -157,9 +197,9 @@ class Inbox(unittest.TestCase):
         self.inbox("register", "main")
         self.inbox("tick", "--send")
         self.assertIsNone(self.woken(), "nothing open, nothing sent")
-        self.ask("alpha", "call", "keep the v1 export")
+        self.ask("alpha", "call", "keep the v1 export", since=ago(3 * 60 + 1))
         self.inbox("tick", "--send")
-        self.assertEqual(self.woken(), '<needs-you count="1">\n- alpha · call · 0 min · keep the v1 export\n'
+        self.assertEqual(self.woken(), '<needs-you count="1">\n- alpha · call · 3 h · keep the v1 export\n'
                                        f"</needs-you>\nRead the inbox with {INBOX} {self.root} show --json and "
                                        "handle it with /main-session.")
         self.inbox("tick", "--send")
@@ -205,7 +245,7 @@ class Inbox(unittest.TestCase):
         self.inbox("tick", "--send")
         self.assertIsNone(self.woken())
 
-    def test_a_failed_main_run_with_open_asks_wakes_it_once_per_run(self):
+    def test_a_failed_main_run_with_open_asks_wakes_it_once_and_not_its_retry(self):
         self.inbox("register", "main")
         self.ask("alpha", "call", "keep the v1 export")
         self.inbox("tick", "--send")
@@ -215,11 +255,14 @@ class Inbox(unittest.TestCase):
         self.assertIn('<needs-you count="1">', self.woken(), "the question the failed run lost")
         self.inbox("tick", "--send")
         self.assertIsNone(self.woken())
-        self.threads["main"] = thread("interrupted", 3)
+        self.threads["main"] = thread("failed", 3)
         self.inbox("tick", "--send")
-        self.assertIsNotNone(self.woken())
+        self.assertIsNone(self.woken(), "the retry's own run failed too, as on a usage limit")
+        self.threads["main"] = thread("interrupted", 5)
+        self.inbox("tick", "--send")
+        self.assertIsNotNone(self.woken(), "a later run's failure")
         self.project("alpha", "queue", "done", "1", "--answer", "yes · the user: 'a'")
-        self.threads["main"] = thread("cancelled", 4)
+        self.threads["main"] = thread("cancelled", 7)
         self.inbox("tick", "--send")
         self.assertIsNone(self.woken(), "nothing open, nothing lost")
 
@@ -233,7 +276,7 @@ class Inbox(unittest.TestCase):
         self.inbox("tick", "--send")
         self.assertIsNotNone(self.woken())
 
-    def test_asks_that_open_while_main_holds_a_question_wake_nothing_once_the_user_defers(self):
+    def test_nothing_goes_out_while_main_holds_a_question(self):
         self.inbox("register", "main")
         self.ask("alpha", "call", "keep the v1 export")
         self.inbox("tick", "--send")
@@ -244,10 +287,34 @@ class Inbox(unittest.TestCase):
         self.assertIsNone(self.woken(), "Main reads the inbox again when the user answers its question")
         self.threads["main"] = thread("completed", 2)
         self.inbox("tick", "--send")
-        self.assertIsNone(self.woken(), "the user deferred both asks, so they don't come back")
-        self.ask("gamma", "do", "pull the dotfiles")
+        self.assertIn('<needs-you count="2">', self.woken(), "its turn ended without showing or deferring beta")
+
+    def test_asks_the_user_put_off_leave_next_and_wake_nothing_until_their_card_changes(self):
+        self.inbox("register", "main")
+        first = self.ask("alpha", "do", "approve the deploy in the console")
         self.inbox("tick", "--send")
-        self.assertIn('<needs-you count="3">', self.woken(), "a new ask wakes Main with every open ask")
+        self.woken()
+        second = self.ask("beta", "call", "drop the beta flag")
+        self.inbox("defer", "alpha#1", first)
+        self.assertEqual(self.show()["next"], ["beta#1"], "a Do the user said not yet to makes way")
+        self.inbox("defer", "beta#1", second)
+        self.inbox("defer", "beta#1", second)
+        self.threads["main"] = thread("completed", 2)
+        self.inbox("tick", "--send")
+        self.assertIsNone(self.woken(), "no tick saw the question, and the deferral holds")
+        shown = self.show()
+        self.assertEqual((shown["next"], [ask["deferred"] is not None for ask in shown["asks"]]), ([], [True, True]))
+        self.assertIn("· put off", self.inbox("show").stdout)
+        self.project("alpha", "queue", "card", "1", "1. Open the console.\n2. Approve deploy #88.")
+        self.inbox("tick", "--send")
+        self.assertIn('<needs-you count="1">\n- alpha · do', self.woken(), "a revised card opens it again")
+
+    def test_sent_and_defer_refuse_what_isnt_an_ask_and_keep_their_logs_line_by_line(self):
+        fingerprint = self.ask("alpha", "call", "keep the v1 export")
+        self.root.joinpath("main-deferred.jsonl").write_text('{"key": "alpha#1", "fingerprint": "cut off')
+        self.assertIn("isn't an ask's key", self.inbox("defer", "alpha", fingerprint, code=1).stderr)
+        self.inbox("defer", "alpha#1", fingerprint)
+        self.assertIsNotNone(self.show()["asks"][0]["deferred"], "a line cut off doesn't swallow the next")
 
     def test_a_failed_send_writes_no_state_so_the_next_tick_retries(self):
         self.inbox("register", "main")
@@ -263,6 +330,13 @@ class Inbox(unittest.TestCase):
         self.ask("alpha", "call", "keep the v1 export")
         result = self.inbox("tick", "--send")
         self.assertRegex(result.stderr, r"\d\dZ .*gone")
+        self.assertEqual((self.sent(), (self.root / "main-wake.json").exists()), ([], False))
+
+    def test_a_main_thread_with_no_status_is_unread_and_wakes_nothing(self):
+        self.inbox("register", "main")
+        self.ask("alpha", "call", "keep the v1 export")
+        self.threads["main"] = {}
+        self.assertIn("no thread with a status", self.inbox("tick", "--send").stderr)
         self.assertEqual((self.sent(), (self.root / "main-wake.json").exists()), ([], False))
 
     def test_a_new_main_thread_is_woken_for_every_open_ask(self):
@@ -281,6 +355,10 @@ class Inbox(unittest.TestCase):
         (self.root / ".tick").touch()
         self.assertTrue(self.inbox("tick").stdout.startswith('<needs-you count="1">\n- alpha · call'))
         self.assertEqual((self.sent(), (self.root / "main-wake.json").exists()), ([], False))
+        self.threads["main"] = thread("running", 2)
+        self.assertEqual(self.inbox("tick").stdout.splitlines()[:2], [
+            "◉ Main's turn is under way or holds a question, so nothing is sent until it ends", '<needs-you count="1">'],
+            "Main's own setup reads what the tick would send")
 
     def test_a_dry_tick_warns_while_the_timer_is_stale(self):
         warning = "the tick timer hasn't run in 20 minutes"

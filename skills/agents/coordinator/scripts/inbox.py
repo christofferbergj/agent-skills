@@ -8,16 +8,20 @@ in each coordinator's order, with its card and fingerprint (references/tick.md#m
   inbox.py ROOT sent KEY FINGERPRINT
                                     record that ◉ Main sent the coordinator the user's answer
                                     to ask KEY (`<project>#<id>`) as FINGERPRINT showed it
+  inbox.py ROOT defer KEY FINGERPRINT
+                                    record that the user put ask KEY off as FINGERPRINT showed
+                                    it, so it is no longer open and wakes nothing until it changes
   inbox.py ROOT tick [--send]       print the <needs-you> message ◉ Main is due, and a warning while
                                     the tick timer is stale; --send sends it with `t3 thread send`
                                     and saves ROOT/main-wake.json
 
 ROOT is the folder that holds every project folder, ~/.local/state/coordinator. Each file here has one
-writer: main.json is register's, main-sent.jsonl sent's, and main-wake.json tick's. Exits 2 on a
-usage error and 1 on a file it can't read or a failed send."""
+writer: main.json is register's, main-sent.jsonl sent's, main-deferred.jsonl defer's, and
+main-wake.json tick's. Exits 2 on a usage error and 1 on a file it can't read or a failed send."""
 from __future__ import annotations
 
 import argparse
+import heapq
 import json
 import re
 import shlex
@@ -28,36 +32,38 @@ from pathlib import Path
 
 from project import (ACTIVE, LINK, STALE_TIMER, _header, _held, _warn, elsewhere, send_thread, show_thread,
                      this_environment, timer_stale)
-from project_queue import (FINGERPRINT, STAMP, ProjectError, _since, _write, card, fingerprint, queued, rank,
-                           read_card)
+from project_queue import (FINGERPRINT, STAMP, Item, ProjectError, _since, _write, card, fingerprint, queued,
+                           rank, read_card)
 
 MAIN = "main.json"
 SENT = "main-sent.jsonl"
+DEFERRED = "main-deferred.jsonl"
 WAKE = "main-wake.json"
 UNFINISHED_RUN = {"failed", "interrupted", "cancelled"}
-KEY = re.compile(r"[^/#\s]+#\d+\Z")
+KEY = re.compile(r"[^/\n]+#\d+\Z")  # a project folder's name, which may hold spaces or #, then the item's id
 
 
 @dataclass(frozen=True)
 class Ask:
     key: str
     project: str
-    id: int
-    kind: str
-    name: str
-    source: str
-    since: str
-    batch: str
+    item: Item
     card: str | None
     fingerprint: str
-    coordinator: str | None
-    coordinator_link: str | None
-    sent: str | None
+    coordinator: str  # the coordinator's thread id, which t3_thread_send takes
+    coordinator_link: str
+    sent: str | None  # when ◉ Main sent the coordinator the user's answer to this version
+    deferred: str | None  # when the user put this version off
+
+    @property
+    def open(self) -> bool:
+        return self.sent is None and self.deferred is None
 
     def as_json(self) -> dict:
-        data = asdict(self)
-        data["coordinatorLink"] = data.pop("coordinator_link")
-        return data
+        fields = {name: value for name, value in asdict(self.item).items() if name != "band"}
+        return {"key": self.key, "project": self.project, **fields, "card": self.card,
+                "fingerprint": self.fingerprint, "coordinator": self.coordinator,
+                "coordinatorLink": self.coordinator_link, "sent": self.sent, "deferred": self.deferred}
 
 
 @dataclass(frozen=True)
@@ -73,10 +79,10 @@ class Inbox:
     next: list[str]  # the keys of the open asks the top one's coordinator puts on its card
 
 
-def _answers(root: Path) -> tuple[str, dict[tuple[str, str], str]]:
-    """main-sent.jsonl's text, and when each (key, fingerprint) it records was first sent."""
+def _versions(path: Path) -> tuple[str, dict[tuple[str, str], str]]:
+    """A log's text, and when it first recorded each (key, fingerprint)."""
     try:
-        text = (root / SENT).read_text()
+        text = path.read_text()
     except FileNotFoundError:
         return "", {}
     found: dict[tuple[str, str], str] = {}
@@ -89,9 +95,23 @@ def _answers(root: Path) -> tuple[str, dict[tuple[str, str], str]]:
     return text, found
 
 
+def record(path: Path, key: str, fp: str) -> None:
+    """Appends ask `key` at fingerprint `fp` to the log at `path` once, on a line of its own."""
+    if not KEY.match(key) or not FINGERPRINT.match(fp):
+        raise ProjectError(f"{key!r} {fp!r} isn't an ask's key, `<project>#<id>`, and its 12-character fingerprint")
+    before, found = _versions(path)
+    if (key, fp) in found:
+        return
+    entry = json.dumps({"key": key, "fingerprint": fp, "at": datetime.now().astimezone().isoformat(timespec="seconds")})
+    with path.open("a") as out:
+        out.write(("\n" if before and not before.endswith("\n") else "") + entry + "\n")
+
+
 def collect(root: Path) -> Inbox:
-    held, here, (_, sent) = _held(root), this_environment(), _answers(root)
-    ranked, unread, still_open = [], [], {}
+    """Every project's asks in its own order, merged by comparing each project's next ask, so the
+    top open ask is always the first open one of its coordinator's queue."""
+    held, here, (_, sent), (_, deferred) = _held(root), this_environment(), _versions(root / SENT), _versions(root / DEFERRED)
+    queues, unread = [], []
     for path in sorted(root.glob("*/project.md")):
         folder = path.parent
         try:
@@ -99,20 +119,22 @@ def collect(root: Path) -> Inbox:
             lead = LINK.search(_header(lines, "Coordinator"))
             if elsewhere(lead, here):
                 continue
+            if not lead:
+                raise ProjectError("its Coordinator line holds no thread link, so no answer could reach it")
             found = [(item, read_card(folder, item.id)) for item in queued(lines, held) or []]
         except (OSError, UnicodeDecodeError, ProjectError) as error:
             unread.append(Unread(folder.name, str(error)))
             continue
+        queue = []
         for item, text in found:
-            key, mark = f"{folder.name}#{item.id}", fingerprint(item, text)
-            ask = Ask(key, folder.name, item.id, item.kind, item.name, item.source, item.since, item.batch, text, mark,
-                      lead and lead["thread"], lead and lead.group(0), sent.get((key, mark)))
-            ranked.append(((*rank(item, held), _since(item), folder.name, item.id), ask))
-            if ask.sent is None:
-                still_open.setdefault(folder.name, []).append(item)
-    asks = [ask for _, ask in sorted(ranked, key=lambda pair: pair[0])]
-    top = next((ask.project for ask in asks if ask.sent is None), None)
-    return Inbox(asks, unread, [f"{top}#{item.id}" for item in card(still_open[top])] if top else [])
+            key, fp = f"{folder.name}#{item.id}", fingerprint(item, text)
+            queue.append(Ask(key, folder.name, item, text, fp, lead["thread"], lead.group(0), sent.get((key, fp)),
+                             deferred.get((key, fp))))
+        queues.append(queue)
+    asks = list(heapq.merge(*queues, key=lambda ask: (*rank(ask.item, held), _since(ask.item), ask.project)))
+    top = next((ask.project for ask in asks if ask.open), None)
+    shows = card([ask.item for ask in asks if ask.project == top and ask.open]) if top else []
+    return Inbox(asks, unread, [f"{top}#{item.id}" for item in shows])
 
 
 def _age(since: str, now: datetime) -> str:
@@ -123,35 +145,41 @@ def _age(since: str, now: datetime) -> str:
     return f"{minutes} min" if minutes < 60 else f"{minutes // 60} h" if minutes < 48 * 60 else f"{minutes // 1440} d"
 
 
-def _line(ask: Ask, now: datetime) -> str:
-    return f"- {ask.project} · {ask.kind} · {_age(ask.since, now)} · {ask.name}"
+def _ask_line(ask: Ask, now: datetime) -> str:
+    return f"- {ask.project} · {ask.item.kind} · {_age(ask.item.since, now)} · {ask.item.name}"
 
 
 def show(inbox: Inbox, now: datetime) -> str:
-    count = len(inbox.asks)
+    count = sum(ask.open for ask in inbox.asks)
     head = "Nothing needs you." if not count else f"{count} need{'s' if count == 1 else ''} you"
-    return "\n".join([head, *(_line(ask, now) + (" · answer sent" if ask.sent else "") for ask in inbox.asks),
+    notes = [" · answer sent" if ask.sent else " · put off" if ask.deferred else "" for ask in inbox.asks]
+    return "\n".join([head, *(_ask_line(ask, now) + note for ask, note in zip(inbox.asks, notes)),
                       *(f"can't read {entry.project}: {entry.reason}" for entry in inbox.unread)])
 
 
-def wake(asks: list[Ask], woke: dict, main: str, thread: dict) -> tuple[list[Ask] | None, dict]:
-    """The asks to wake Main with, or None, and the state to save. Every open ask counts as woken
-    afterwards: one Main was woken for, or one that opened while Main held a question, since Main
-    reads the inbox again when the user answers."""
+def wake(inbox: Inbox, woke: dict, main: str, thread: dict) -> tuple[list[Ask] | None, dict]:
+    """The asks to wake Main with, or None, and the state to save. An open ask Main wasn't woken
+    for wakes it, and so does a run of Main's that failed with asks open, once: the run that wake
+    starts is recorded, so a Main whose every run fails, as on a usage limit, isn't woken again
+    until a later run fails. Afterwards every open ask counts as woken, and an unreadable project's
+    asks keep their state, so they don't wake Main again once it can be read."""
     same_main = woke if woke.get("thread") == main else {}
-    opened = {f"{ask.key}@{ask.fingerprint}": ask for ask in asks if ask.sent is None}
-    healed, due = same_main.get("healed"), False
-    if not thread.get("pendingRequestCount"):
-        run, unfinished = thread.get("runCount"), thread.get("status") in UNFINISHED_RUN
-        due = bool(opened.keys() - set(same_main.get("woken", []))) or (bool(opened) and unfinished and run != healed)
-        if due and unfinished:
-            healed = run
-    return (list(opened.values()) if due else None), {"thread": main, "woken": sorted(opened), "healed": healed}
+    opened = {f"{ask.key}@{ask.fingerprint}": ask for ask in inbox.asks if ask.open}
+    woken, retry = set(same_main.get("woken", [])), same_main.get("retryRun")
+    run, unfinished = thread.get("runCount"), thread.get("status") in UNFINISHED_RUN
+    lost = bool(opened) and unfinished and isinstance(run, int) and run > (retry if isinstance(retry, int) else -1)
+    due = bool(opened.keys() - woken) or lost
+    if lost:
+        retry = run + 1
+    unread = {entry.project for entry in inbox.unread}
+    kept = {mark for mark in woken if mark.rsplit("#", 1)[0] in unread}
+    return (list(opened.values()) if due else None), {"thread": main, "woken": sorted(opened.keys() | kept),
+                                                      "retryRun": retry}
 
 
 def message(asks: list[Ask], now: datetime, root: Path) -> str:
     read = f"{shlex.quote(str(Path(__file__).resolve()))} {shlex.quote(str(root.resolve()))} show --json"
-    return "\n".join([f'<needs-you count="{len(asks)}">', *(_line(ask, now) for ask in asks), "</needs-you>",
+    return "\n".join([f'<needs-you count="{len(asks)}">', *(_ask_line(ask, now) for ask in asks), "</needs-you>",
                       f"Read the inbox with {read} and handle it with /main-session."])
 
 
@@ -167,11 +195,15 @@ def _json(path: Path) -> dict | None:
     return data
 
 
+def _main_thread(root: Path) -> str | None:
+    return (_json(root / MAIN) or {}).get("thread")
+
+
 def register(root: Path, thread: str) -> None:
     if not thread or re.search(r"\s", thread):
         raise ProjectError("register takes ◉ Main's thread id, from t3_thread_list's currentThreadId")
     try:
-        current = (_json(root / MAIN) or {}).get("thread")
+        current = _main_thread(root)
     except ProjectError:
         current = None
     if current != thread:
@@ -179,22 +211,10 @@ def register(root: Path, thread: str) -> None:
         _write(root / MAIN, json.dumps({"thread": thread}) + "\n")
 
 
-def record_sent(root: Path, key: str, mark: str) -> None:
-    if not KEY.match(key) or not FINGERPRINT.match(mark):
-        raise ProjectError("sent takes an ask's key, `<project>#<id>`, and its 12-character fingerprint")
-    before, sent = _answers(root)
-    if (key, mark) in sent:
-        return
-    entry = json.dumps({"key": key, "fingerprint": mark, "at": datetime.now().astimezone().isoformat(timespec="seconds")})
-    on_new_line = not before or before.endswith("\n")
-    with (root / SENT).open("a") as out:
-        out.write(("" if on_new_line else "\n") + entry + "\n")
-
-
 def tick(root: Path, send: bool) -> int:
     if not send and timer_stale(root):
         print(STALE_TIMER)
-    main = (_json(root / MAIN) or {}).get("thread")
+    main = _main_thread(root)
     if not main:
         if not send:
             print(f"no ◉ Main is registered: run `inbox.py {root} register <thread id>` from its thread")
@@ -202,22 +222,24 @@ def tick(root: Path, send: bool) -> int:
     inbox, now, thread = collect(root), datetime.now(), {}
     for entry in inbox.unread:
         _warn(f"inbox: can't read {entry.project}: {entry.reason}")
-    if any(ask.sent is None for ask in inbox.asks):  # with nothing open, Main's state changes nothing
+    if any(ask.open for ask in inbox.asks):  # with nothing open, Main's state changes nothing
         thread = show_thread(main)
         if thread is None:
             _warn(f"inbox: can't read ◉ Main's thread {main}, so tick --send wakes nothing")
             if send:
                 return 0
             thread = {}
-        if thread.get("status") in ACTIVE and not thread.get("pendingRequestCount"):
-            if not send:
-                print("◉ Main's turn is under way, so nothing is sent until it ends")
-            return 0
+        # Unlike a coordinator, which waits on its workers, Main waits only on the user's answer
+        # to its question, after which it reads the inbox again.
+        if thread.get("status") in ACTIVE:
+            if send:
+                return 0
+            print("◉ Main's turn is under way or holds a question, so nothing is sent until it ends")
     try:
         woke = _json(root / WAKE) or {}
     except ProjectError:
         woke = {}
-    listed, after = wake(inbox.asks, woke, main, thread)
+    listed, after = wake(inbox, woke, main, thread)
     if not send:
         print(message(listed, now, root) if listed else "nothing to send")
         return 0
@@ -235,9 +257,10 @@ def main(argv: list[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("show", allow_abbrev=False).add_argument("--json", action="store_true")
     commands.add_parser("register", allow_abbrev=False).add_argument("thread")
-    sending = commands.add_parser("sent", allow_abbrev=False)
-    sending.add_argument("key")
-    sending.add_argument("fingerprint")
+    for name in ("sent", "defer"):
+        logging = commands.add_parser(name, allow_abbrev=False)
+        logging.add_argument("key")
+        logging.add_argument("fingerprint")
     commands.add_parser("tick", allow_abbrev=False).add_argument("--send", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -248,8 +271,8 @@ def main(argv: list[str]) -> int:
                   if args.json else show(inbox, datetime.now()))
         elif args.command == "register":
             register(args.root, args.thread)
-        elif args.command == "sent":
-            record_sent(args.root, args.key, args.fingerprint)
+        elif args.command in ("sent", "defer"):
+            record(args.root / (SENT if args.command == "sent" else DEFERRED), args.key, args.fingerprint)
         else:
             return tick(args.root, args.send)
     except ProjectError as error:

@@ -424,6 +424,19 @@ class Cards(Fixture, unittest.TestCase):
         self.assertIn(new, refused)
         self.assertEqual((self.text(), self.card(1)), (before, "Keep it with the new columns?\n"))
 
+    def test_done_if_refuses_an_empty_or_malformed_fingerprint(self):
+        self.project("queue", "add", *CARD, "call", "keep the v1 export")
+        before = self.text()
+        for bad in ("", "abc"):
+            refused = self.project("queue", "done", "1", "--answer", "yes · the user: 'a'", "--if", bad, code=1).stderr
+            self.assertIn("--if takes the 12-character fingerprint", refused)
+        self.assertEqual((self.text(), self.card(1)), (before, CARD[1] + "\n"))
+
+    def test_a_card_with_windows_line_endings_keeps_the_fingerprint_add_printed(self):
+        out = self.project("queue", "add", "call", "keep the v1 export", "--card", "Keep it?\r\n\r\na. Yes\r\nb. No").stdout
+        self.assertEqual(self.card(1), "Keep it?\n\na. Yes\nb. No\n")
+        self.project("queue", "done", "1", "--answer", "yes · the user: 'a'", "--if", self.fingerprint(out))
+
     def test_done_if_the_current_fingerprint_removes_the_row_and_the_card(self):
         now = self.fingerprint(self.project("queue", "add", *CARD, "call", "keep the v1 export").stdout)
         out = self.project("queue", "done", "1", "--answer", "yes · the user: 'a'", "--if", now).stdout

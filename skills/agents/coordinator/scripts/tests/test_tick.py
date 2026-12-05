@@ -77,18 +77,34 @@ def thread(status="running", runs=1, items=10, asked=0, **more):
     return {"status": status, "runCount": runs, "itemCount": items, "pendingRequestCount": asked, **more}
 
 
+def fake_t3(fake):
+    """Puts FAKE_T3 on PATH in `fake`, on a machine whose T3 environment id is `env`, and returns
+    the environment to run the scripts under."""
+    (fake / "bin").mkdir(parents=True)
+    (fake / "userdata").mkdir()
+    (fake / "userdata" / "environment-id").write_text("env\n")  # this machine's, as T3 writes it
+    (fake / "bin" / "t3").write_text(FAKE_T3)
+    (fake / "bin" / "t3").chmod(0o755)
+    return {**os.environ, "FAKE": str(fake), "T3CODE_HOME": str(fake), "PATH": f"{fake / 'bin'}:{os.environ['PATH']}"}
+
+
+def sent_messages(fake):
+    """Each message FAKE_T3 sent since the last call, as {to, message}."""
+    path = fake / "sent.jsonl"
+    messages = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    path.unlink(missing_ok=True)
+    return messages
+
+
 class Tick(unittest.TestCase):
     def setUp(self):
         self.root = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(subprocess.run, ["rm", "-rf", str(self.root)])
         self.fake, self.dir = self.root / "fake", self.root / "coordinator" / "export"
-        (self.fake / "bin").mkdir(parents=True)
-        (self.fake / "userdata").mkdir()
-        (self.fake / "userdata" / "environment-id").write_text("env\n")  # this machine's, as T3 writes it
+        fake_t3(self.fake)
         self.dir.mkdir(parents=True)
-        for name, body in [("t3", FAKE_T3), ("gh", FAKE_GH)]:
-            (self.fake / "bin" / name).write_text(body)
-            (self.fake / "bin" / name).chmod(0o755)
+        (self.fake / "bin" / "gh").write_text(FAKE_GH)
+        (self.fake / "bin" / "gh").chmod(0o755)
         self.checkout = self.root / "check out"  # a space, as a real path may have
         subprocess.run(["git", "init", "-q", str(self.checkout)], check=True)
         subprocess.run(["git", "-C", str(self.checkout), "remote", "add", "origin", "git@github.com:acme/app.git"], check=True)
@@ -113,10 +129,7 @@ class Tick(unittest.TestCase):
         return result
 
     def sent(self):
-        path = self.fake / "sent.jsonl"
-        messages = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
-        path.unlink(missing_ok=True)
-        return messages
+        return sent_messages(self.fake)
 
     def state(self):
         return json.loads((self.dir / "tick.json").read_text())
