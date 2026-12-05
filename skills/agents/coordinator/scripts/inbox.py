@@ -133,6 +133,8 @@ def wake(asks: list[Ask], woke: dict, main: str, thread: dict) -> tuple[list[Ask
     same_main = woke if woke.get("thread") == main else {}
     opened = {f"{ask.key}@{ask.fingerprint}": ask for ask in asks if ask.sent is None}
     woken, healed = set(same_main.get("woken", [])), same_main.get("healed")
+    if thread.get("pendingRequestCount"):
+        return None, {"thread": main, "woken": sorted(opened), "healed": healed}
     run, unfinished = thread.get("latestRunId") or thread.get("runCount"), thread.get("status") in UNFINISHED_RUN
     lost_question = bool(opened) and unfinished and run != healed
     due = bool(opened.keys() - woken) or lost_question
@@ -196,7 +198,7 @@ def tick(root: Path, send: bool) -> int:
         if send:
             return 0
         thread = {}
-    if thread.get("status") in ACTIVE or thread.get("pendingRequestCount"):
+    if thread.get("status") in ACTIVE and not thread.get("pendingRequestCount"):
         if not send:
             print("◉ Main's turn is under way, so nothing is sent until it ends")
         return 0

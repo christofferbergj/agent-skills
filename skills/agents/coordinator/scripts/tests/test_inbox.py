@@ -210,12 +210,28 @@ class Inbox(unittest.TestCase):
     def test_a_turn_under_way_is_left_to_end_before_main_is_woken(self):
         self.inbox("register", "main")
         self.ask("alpha", "call", "keep the v1 export")
-        self.threads["main"] = thread("running", 2, latestRunId="run:2", pendingRequestCount=1)
+        self.threads["main"] = thread("running", 2, latestRunId="run:2")
         self.inbox("tick", "--send")
         self.assertIsNone(self.woken())
         self.threads["main"] = thread("completed", 2, latestRunId="run:2")
         self.inbox("tick", "--send")
         self.assertIsNotNone(self.woken())
+
+    def test_asks_that_open_while_main_holds_a_question_wake_nothing_once_the_user_defers(self):
+        self.inbox("register", "main")
+        self.ask("alpha", "call", "keep the v1 export")
+        self.inbox("tick", "--send")
+        self.woken()
+        self.threads["main"] = thread("waiting", 2, asked=1, latestRunId="run:2")
+        self.ask("beta", "call", "drop the beta flag")
+        self.inbox("tick", "--send")
+        self.assertIsNone(self.woken(), "Main reads the inbox again when the user answers its question")
+        self.threads["main"] = thread("completed", 2, latestRunId="run:2")
+        self.inbox("tick", "--send")
+        self.assertIsNone(self.woken(), "the user deferred both asks, so they don't come back")
+        self.ask("gamma", "do", "pull the dotfiles")
+        self.inbox("tick", "--send")
+        self.assertIn('<needs-you count="3">', self.woken(), "a new ask wakes Main with every open ask")
 
     def test_a_failed_send_writes_no_state_so_the_next_tick_retries(self):
         self.inbox("register", "main")
