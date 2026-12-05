@@ -58,7 +58,7 @@ A pick that leaves an ask unanswered, such as a Do's Not yet or the layers a low
 
 ## 5. Questions about a card or a project
 
-**Find the project** the user names among `coordinators` and `unread`, for this step and step 6. When the name fits several projects, or fits none but resembles some, ask which with the question tool, in a call of its own, its choices the projects that fit best, up to four, and carry on once they pick. When it resembles none, say no coordinator on this machine runs it. When it is an `unread` project, give its reason and act on nothing for it.
+**Find the project** the user names among `coordinators` and `unread`, for this step and step 6. When the name fits several projects, or fits none but resembles some, ask which with the question tool, in a call of its own, its choices the projects that fit best, up to three, and None of these, and carry on with the one they pick. When it resembles none, or they pick None of these, say no coordinator on this machine runs it. When it is an `unread` project, give its reason and act on nothing for it.
 
 When the user asks about a card instead of answering, answer from the asking worker's thread, the coordinator's thread, and the PR the card names, read with `t3_thread_read`, `gh pr view`, and `gh pr checks`. When they ask where a project stands, answer from `<project.py> <root>/<project> status`, run with /coordinator's `scripts/project.py` beside the inbox. Then ask again any group that was pending.
 
