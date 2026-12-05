@@ -15,12 +15,12 @@ This skill runs in Claude Code, on T3 Code's thread tools and `AskUserQuestion`,
 
 Set up when `<root>/main.json` names no thread, when it names this one but the thread isn't pinned as `◉ Main`, or when the user asks to move Main here. When it names another thread and the user didn't ask, name that thread, by its link, as the one running Main, and stop, since only one thread runs Main.
 
-1. Take this thread's id from the `currentThreadId` that `t3_thread_list` returns, and compare this thread's runtime mode there with each coordinator's in the inbox. Name any coordinator that runs with broader access, since your answers can't reach it.
+1. Take this thread's id from the `currentThreadId` that `t3_thread_list` returns, and compare this thread's runtime mode there with each coordinator's in the inbox. When one runs with broader access, name it and the mode this thread needs, and stop before changing any thread, since your answers couldn't reach it.
 2. Pin this thread with `t3_thread_organize` `pin` and rename it `◉ Main` with `t3_thread_update` `rename`.
 3. Run `<inbox.py> <root> tick` to see the wake it would send. When it warns that the tick timer hasn't run in 20 minutes, install the timer as the warning says.
 4. When `main.json` names another thread, unpin it with `t3_thread_organize` and drop `◉ Main` from its title with `t3_thread_update`. Run `<inbox.py> <root> register <id>` last, since it marks setup done, so a setup cut short runs again.
 
-**Complete when:** `<root>/main.json` names this thread, it is pinned as `◉ Main`, no other thread is, and `tick` printed no timer warning.
+**Complete when:** `<root>/main.json` names this thread, it is pinned as `◉ Main`, no other thread is, no coordinator in the inbox runs with broader access, and `tick` printed no timer warning.
 
 ## 2. Read the inbox
 
@@ -41,7 +41,7 @@ Never ask for a password, token, or other secret. A Do that needs one is answere
 When the user answers, re-read the inbox first. For each ask they answered:
 
 1. When the ask is gone, say a coordinator settled it. When its fingerprint changed, say its card changed, show the current card, and ask it again with the next group instead of sending. A `merge:` batch goes or waits whole: when any of its asks changed or is gone, send none of them and ask the stack again.
-2. Otherwise, send its coordinator thread, `coordinator`, this message with `t3_thread_send` and `clientRequestId` `main-answer:<project>` followed by `#<id>@<fingerprint>` for each ask it answers, such as `main-answer:app#1@<fingerprint>#2@<fingerprint>`, so a resend after a lost reply delivers it once and a changed card makes a new message. T3 takes up to 256 characters, about a dozen layers of a stack. A `merge:` batch's answers go in one message, a block per layer the pick merges, its bottom layer first.
+2. Otherwise, send its coordinator thread, `coordinator`, this message with `t3_thread_send` and the `clientRequestId` that `<inbox.py> <root> request-id <key>@<fingerprint>...` prints for the asks it answers, in the message's order, so a resend after a lost reply delivers it once and a changed card or set of asks makes a new message. A `merge:` batch's answers go in one message, a block per layer the pick merges, its bottom layer first.
 
    ```text
    <main-answer project="<project>" id="<id>" fingerprint="<fingerprint>">
@@ -52,9 +52,9 @@ When the user answers, re-read the inbox first. For each ask they answered:
 
 3. When the send succeeds, run `<inbox.py> <root> sent <key> <fingerprint>` for each ask it answered. When it fails, say so with T3's error and leave the asks open, and don't ask them again this turn.
 
-A pick that leaves an ask unanswered, such as a Do's Not yet or the layers a lower-layers merge leaves, puts it off: send nothing for it and run `<inbox.py> <root> defer <key> <fingerprint>`, so it waits, waking nothing, until its card changes. Then read the inbox again and ask the group `next` names, until it names none but asks whose send failed this turn, or the user puts off the rest. To put off the rest, run `defer` for every ask still open, then end the turn with one line naming how many asks are put off.
+A pick that leaves an ask unanswered, such as a Do's Not yet or the layers a lower-layers merge leaves, puts it off: send nothing for it and run `<inbox.py> <root> defer <key> <fingerprint>`, so it waits, waking nothing, until its card changes. Then read the inbox again, adding `--skip <key>...` for each ask whose send failed this turn so `next` passes over it, and ask the group `next` names, until it names none or the user puts off the rest. To put off the rest, run `defer` for every ask still open, then end the turn with one line naming how many asks are put off.
 
-**Complete when:** each answer is sent and recorded with `sent`, put off with `defer`, or reported as settled, changed, or failed, and `next` names none but asks whose send failed.
+**Complete when:** each answer is sent and recorded with `sent`, put off with `defer`, or reported as settled, changed, or failed, and `next` names none.
 
 ## 5. Questions about a card
 
