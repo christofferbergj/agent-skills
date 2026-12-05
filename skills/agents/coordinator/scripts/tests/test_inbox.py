@@ -128,6 +128,21 @@ class Inbox(unittest.TestCase):
         self.inbox("sent", "alpha#1", shown["asks"][0]["fingerprint"])
         self.assertEqual(self.show()["next"], [], "the upper layer's earlier answer counts again")
 
+    def test_a_stale_stack_answer_waiting_behind_a_fresh_one_leaves_no_layer_stranded(self):
+        lower, upper = (self.ask("alpha", "call", f"merge layer {n}", batch="merge:export") for n in (1, 2))
+        self.project("alpha", "queue", "card", "2", "Merge the revised layer 2?")
+        revised = self.show()["asks"][1]["fingerprint"]
+        self.project("alpha", "queue", "done", "1", "2", "--answer", "merge both", "--if", lower, upper, code=1)
+        self.project("alpha", "queue", "done", "1", "2", "--answer", "merge both", "--if", lower, revised)
+        self.assertEqual(self.show()["asks"], [])
+
+    def test_an_answer_sent_after_the_user_put_an_ask_off_settles_it(self):
+        fingerprint = self.ask("alpha", "do", "sign in to the console")
+        self.inbox("defer", "alpha#1", fingerprint)
+        self.inbox("sent", "alpha#1", fingerprint)
+        [ask] = self.show()["asks"]
+        self.assertEqual((bool(ask["sent"]), ask["deferred"]), (True, None))
+
     def test_the_top_ask_is_its_coordinators_first_even_when_their_times_run_backwards(self):
         self.ask("alpha", "call", "first", since="2026-10-25 02:58")
         self.ask("alpha", "call", "second", since="2026-10-25 02:02")

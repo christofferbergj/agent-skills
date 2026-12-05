@@ -1210,9 +1210,9 @@ def main(argv: list[str]) -> int:
     carding.add_argument("ident", type=int, metavar="id")
     carding.add_argument("card")
     resolving = queue.add_parser("done", allow_abbrev=False)
-    resolving.add_argument("ident", type=int, metavar="id")
+    resolving.add_argument("idents", type=int, nargs="+", metavar="id")
     resolving.add_argument("--answer", required=True)
-    resolving.add_argument("--if", dest="expect", metavar="FINGERPRINT")
+    resolving.add_argument("--if", dest="expect", nargs="+", metavar="FINGERPRINT")
     queue.add_parser("show", allow_abbrev=False)
     batching = queue.add_parser("batch", allow_abbrev=False)
     batching.add_argument("key")
@@ -1275,7 +1275,7 @@ def main(argv: list[str]) -> int:
                 print(json.dumps(data, ensure_ascii=False, indent=2))
             return 0
         if args.command == "queue":
-            head, answered, added = [], None, None
+            head, taken, added = [], [], None
             if args.action in ("add", "card"):
                 card = card_text(sys.stdin.read() if args.card == "-" else args.card)
             if args.action == "card":
@@ -1289,24 +1289,27 @@ def main(argv: list[str]) -> int:
             elif args.action == "batch":
                 head = [f"batched {item.id}: {item.batch} · {item.name}"
                         for item in queue_batch(lines, args.key, args.idents)]
-            elif args.action == "done":
-                card = read_card(args.dir, args.ident) if args.expect is not None else None
-                item = resolve(lines, args.ident, sys.stdin.read() if args.answer == "-" else args.answer,
-                               args.expect, card)
-                head, answered = [f"done {item.id}: {item.kind} · {item.name}"], item
+            elif args.action == "done":  # every id against one read, so one refusal takes none off
+                expects = args.expect or [None] * len(args.idents)
+                if len(expects) != len(args.idents):
+                    raise ProjectError("--if takes one fingerprint per id, in the same order")
+                answer = sys.stdin.read() if args.answer == "-" else args.answer
+                taken = [resolve(lines, ident, answer, expect, read_card(args.dir, ident) if expect is not None else None)
+                         for ident, expect in zip(args.idents, expects)]
+                head = [f"done {item.id}: {item.kind} · {item.name}" for item in taken]
             held = _held(args.dir.resolve().parent)
             items = queued(lines, held)
             note = held and priority_note(items or [], held, _queued_units(lines), lambda: _listened(lines, "Priority"))
-            shown = queue_show(items, answered)
+            shown = queue_show(items, taken[0] if taken else None)
             if added:  # the card before its row, so a card that can't be written queues nothing
                 write_card(args.dir, added.id, card)
             if head:  # after the response is built, so a failure to build it leaves the file as it was
                 _write(path, "\n".join(lines))
-            if answered:  # the answer is recorded, so a card left behind only warns; nothing reads it without its row
+            for item in taken:  # the answer is recorded, so a card left behind only warns
                 try:
-                    card_file(args.dir, answered.id).unlink(missing_ok=True)
+                    card_file(args.dir, item.id).unlink(missing_ok=True)
                 except OSError as error:
-                    _warn(f"card {answered.id} stays in {args.dir / 'cards'} ({error}), with no row to read it")
+                    _warn(f"card {item.id} stays in {args.dir / 'cards'} ({error}), with no row to read it")
             print("\n".join([*head, shown, *([note] if note else [])]))
             return 0
         if args.command in ("decide", "learn"):

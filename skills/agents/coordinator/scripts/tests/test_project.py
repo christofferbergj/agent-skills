@@ -432,6 +432,22 @@ class Cards(Fixture, unittest.TestCase):
             self.assertIn("--if takes the 12-character fingerprint", refused)
         self.assertEqual((self.text(), self.card(1)), (before, CARD[1] + "\n"))
 
+    def test_done_takes_a_stacks_layers_off_together_or_none_of_them(self):
+        lower, upper = (self.fingerprint(self.project("queue", "add", *CARD, "call", f"merge layer {n}",
+                                                      "--batch", "merge:export").stdout) for n in (1, 2))
+        self.project("queue", "card", "2", "Merge the revised layer 2?")
+        before = self.text()
+        refused = self.project("queue", "done", "1", "2", "--answer", "merge both · the user: 'a'",
+                               "--if", lower, upper, code=1).stderr
+        self.assertIn("item 2 changed", refused)
+        self.assertEqual(self.text(), before, "the unchanged layer stays too")
+        miscounted = self.project("queue", "done", "1", "2", "--answer", "a", "--if", lower, code=1).stderr
+        self.assertIn("--if takes one fingerprint per id", miscounted)
+        now = self.fingerprint(self.project("queue", "card", "2", "Merge the revised layer 2?").stdout)
+        out = self.project("queue", "done", "1", "2", "--answer", "merge both · the user: 'a'", "--if", lower, now).stdout
+        self.assertTrue(out.startswith("done 1: call · merge layer 1\ndone 2: call · merge layer 2\n"), out)
+        self.assertEqual(sorted((self.dir / "cards").iterdir()), [])
+
     def test_a_card_with_windows_line_endings_keeps_the_fingerprint_add_printed(self):
         out = self.project("queue", "add", "call", "keep the v1 export", "--card", "Keep it?\r\n\r\na. Yes\r\nb. No").stdout
         self.assertEqual(self.card(1), "Keep it?\n\na. Yes\nb. No\n")
