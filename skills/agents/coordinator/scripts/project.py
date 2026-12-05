@@ -10,15 +10,20 @@ Result. Every edit leaves the rest of the file byte for byte and replaces the fi
                                     set a Workers row's columns, adding the row if it's new;
                                     --issue adds the Issue column to a table without it
   project.py DIR listen KEY VALUE   set `- KEY: VALUE` under Listening
-  project.py DIR queue add KIND NAME [--from F] [--batch B]
+  project.py DIR queue add KIND NAME --card C [--from F] [--batch B]
                                     queue an item that waits on the user (KIND: stuck,
-                                    call, or do), asked by F, then print the queue; the
-                                    items of one batch B, such as post, share a card
+                                    call, or do), asked by F, with C, its full card, in
+                                    DIR/cards/<id>.md, then print its fingerprint and the
+                                    queue; the items of one batch B, such as post, share
+                                    a card
+  project.py DIR queue card ID C    rewrite open item ID's card and print its fingerprint
   project.py DIR queue batch KEY ID...
                                     put open items in batch KEY, keeping their ids
-  project.py DIR queue done ID --answer A
-                                    take item ID off the queue, adding `F asked NAME → A`
-                                    under Decisions, then print the queue
+  project.py DIR queue done ID --answer A [--if FINGERPRINT]
+                                    take item ID off the queue and remove its card, adding
+                                    `F asked NAME → A` under Decisions, then print the
+                                    queue; --if refuses, changing nothing, unless the item's
+                                    fingerprint is still FINGERPRINT
   project.py DIR queue show         print the strip a reply carries, then every item, in
                                     the priority's order, then the priority's note
   project.py DIR phase SLUG --result R (--goal G --proof P | --park REASON)
@@ -41,7 +46,7 @@ Result. Every edit leaves the rest of the file byte for byte and replaces the fi
                                     a self-contained page instead; --no-live skips t3 and gh.
                                     Never writes DIR
 
-TEXT, VALUE, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
+TEXT, VALUE, C, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
 and a label. State starts with one of STATES; detail may follow, as in
 `done: #12 MERGED`. Exits 2 on a usage error and 1 on a file it can't edit."""
 from __future__ import annotations
@@ -62,8 +67,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 from project_queue import (PR_RANGE, PR_REF, PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells, _end, _line,
-                           _pr_refs, _ranges, _row, _section, _unlabel, _write, priority, priority_note, queue_add, queue_batch,
-                           queue_done, queue_show, queued, set_priority)
+                           _pr_refs, _ranges, _row, _section, _unlabel, _write, card_file, card_text, fingerprint, open_item,
+                           priority, priority_note, queue_add, queue_batch, queue_done, queue_show, queued, read_card,
+                           set_priority, write_card)
 
 STATES = ("queued", "overdue", "unknown", "running", "waiting", "stuck", "done", "dropped",
           "replaced by <worker>", "absorbed into <worker>")
@@ -1174,9 +1180,14 @@ def main(argv: list[str]) -> int:
     adding.add_argument("name")
     adding.add_argument("--from", dest="source", default="coordinator")
     adding.add_argument("--batch", default="")
+    adding.add_argument("--card", required=True)
+    carding = queue.add_parser("card", allow_abbrev=False)
+    carding.add_argument("ident", type=int, metavar="id")
+    carding.add_argument("card")
     resolving = queue.add_parser("done", allow_abbrev=False)
     resolving.add_argument("ident", type=int, metavar="id")
     resolving.add_argument("--answer", required=True)
+    resolving.add_argument("--if", dest="expect", metavar="FINGERPRINT")
     queue.add_parser("show", allow_abbrev=False)
     batching = queue.add_parser("batch", allow_abbrev=False)
     batching.add_argument("key")
@@ -1239,14 +1250,25 @@ def main(argv: list[str]) -> int:
                 print(json.dumps(data, ensure_ascii=False, indent=2))
             return 0
         if args.command == "queue":
-            head, answered = [], None
+            head, answered, card = [], None, None
+            if args.action == "card":
+                item, card = open_item(lines, args.ident), card_text(sys.stdin.read() if args.card == "-" else args.card)
+                write_card(args.dir, item.id, card)
+                print(f"card {item.id}: {item.kind} · {item.name} · fingerprint {fingerprint(item, card)}")
+                return 0
             if args.action == "add":
+                card = card_text(sys.stdin.read() if args.card == "-" else args.card)
                 item = queue_add(lines, args.kind, args.name, args.source, batch=args.batch)
-                head = [f"queued {item.id}: {item.kind} · {item.name}"]
+                head = [f"queued {item.id}: {item.kind} · {item.name} · fingerprint {fingerprint(item, card)}"]
             elif args.action == "batch":
                 head = [f"batched {item.id}: {item.batch} · {item.name}"
                         for item in queue_batch(lines, args.key, args.idents)]
             elif args.action == "done":
+                if args.expect:
+                    current = fingerprint(open_item(lines, args.ident), read_card(args.dir, args.ident))
+                    if current != args.expect:
+                        raise ProjectError(f"item {args.ident} changed since fingerprint {args.expect}: it is now "
+                                           f"{current}, so the answer is to an older card. Leave the item open")
                 item = resolve(lines, args.ident, sys.stdin.read() if args.answer == "-" else args.answer)
                 head, answered = [f"done {item.id}: {item.kind} · {item.name}"], item
             held = _held(args.dir)
@@ -1255,6 +1277,12 @@ def main(argv: list[str]) -> int:
             shown = queue_show(items, answered)
             if head:  # after the response is built, so a failure to build it leaves the file as it was
                 _write(path, "\n".join(lines))
+            # Cards change after rows: a crash between leaves a new item whose card reads as none, or a
+            # closed item's card, which nothing reads since ids are never reused.
+            if card is not None:
+                write_card(args.dir, item.id, card)
+            if answered:
+                card_file(args.dir, answered.id).unlink(missing_ok=True)
             print("\n".join([*head, shown, *([note] if note else [])]))
             return 0
         if args.command in ("decide", "learn"):

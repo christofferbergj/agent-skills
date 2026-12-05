@@ -8,7 +8,8 @@ rebuilding it from memory:
   | # | Kind | Name | From | Since | Batch |
 
 A Batch column, written the first time `queue add --batch` or `queue batch` names one, marks
-calls one card can carry, such as `post` or `merge:<stack>`. The priority is one line in
+calls one card can carry, such as `post` or `merge:<stack>`. Each item's card, the full card
+◉ Main shows the user, is `cards/<id>.md` beside project.md. The priority is one line in
 priority.md, in the folder that holds every project folder: the user says it once, in their
 words, and every coordinator on the machine orders its queue and queued units by it.
 
@@ -16,6 +17,8 @@ This module also holds the project.md and file helpers project.py shares, since 
 imports it and it imports nothing of project.py's."""
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import tempfile
@@ -59,7 +62,7 @@ def _line(name: str, value: str) -> str:
 
 
 def _write(path: Path, text: str) -> None:
-    handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=".project.md.")
+    handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     with os.fdopen(handle, "w") as f:
         f.write(text)
     try:
@@ -220,15 +223,65 @@ def queue_batch(lines: list[str], key: str, idents: list[int]) -> list[Item]:
     return found
 
 
-def queue_done(lines: list[str], ident: int) -> Item:
-    """Removes item `ident` and returns it."""
+def _find(lines: list[str], ident: int) -> tuple[int, Item]:
+    """Open item `ident` and the index of its row."""
     if (table := _table(lines)) is None:
         raise ProjectError("project.md has no Queue")
     for i, item in _rows(lines, table):
         if item.id == ident:
-            del lines[i]
-            return item
+            return i, item
     raise ProjectError(f"no open Queue item {ident}")
+
+
+def open_item(lines: list[str], ident: int) -> Item:
+    return _find(lines, ident)[1]
+
+
+def queue_done(lines: list[str], ident: int) -> Item:
+    """Removes item `ident` and returns it."""
+    i, item = _find(lines, ident)
+    del lines[i]
+    return item
+
+
+CARDS = "cards"  # beside project.md, one `<id>.md` per open item
+
+
+def card_file(folder: Path, ident: int) -> Path:
+    return folder / CARDS / f"{ident}.md"
+
+
+def card_text(text: str) -> str:
+    if not text.strip():
+        raise ProjectError("--card takes the card's text, or - to read it from standard input")
+    return text.strip()
+
+
+def read_card(folder: Path, ident: int) -> str | None:
+    """Item `ident`'s card, or None for an item queued before cards, which has none."""
+    path = card_file(folder, ident)
+    try:
+        return path.read_text().strip()
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError) as error:
+        raise ProjectError(f"{path} can't be read ({error}): rewrite it with `queue card {ident}`") from error
+
+
+def write_card(folder: Path, ident: int, text: str) -> None:
+    try:
+        (folder / CARDS).mkdir(exist_ok=True)
+        _write(card_file(folder, ident), text + "\n")
+    except OSError as error:
+        raise ProjectError(f"item {ident}'s card can't be written ({error}), so it reads as none: fix that, "
+                           f"then run `queue card {ident} -` with the card") from error
+
+
+def fingerprint(item: Item, card: str | None) -> str:
+    """One version of an ask as the user sees it, computed on read and never stored: a revised
+    card, name, or batch is a new fingerprint, so an answer to an older one can be refused."""
+    fields = json.dumps([item.kind, item.name, item.batch, card], ensure_ascii=False)
+    return hashlib.sha256(fields.encode()).hexdigest()[:12]
 
 
 def card(items: list[Item]) -> list[Item]:
