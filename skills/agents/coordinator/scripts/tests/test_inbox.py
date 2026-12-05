@@ -136,6 +136,45 @@ class Inbox(unittest.TestCase):
         self.project("alpha", "queue", "done", f"1@{lower}", f"2@{revised}", "--answer", "merge both")
         self.assertEqual(self.show()["asks"], [])
 
+    def test_a_lower_layers_pick_on_a_reopened_stack_puts_the_upper_layer_off(self):
+        lower, upper = (self.ask("alpha", "call", f"merge layer {n}", batch="merge:export") for n in (1, 2))
+        for n, fingerprint in ((1, lower), (2, upper)):
+            self.inbox("sent", f"alpha#{n}", fingerprint)
+        self.project("alpha", "queue", "card", "1", "Merge the revised layer 1?")
+        revised = self.show()["asks"][0]["fingerprint"]
+        self.inbox("sent", "alpha#1", revised)
+        self.inbox("defer", "alpha#2", upper)
+        self.project("alpha", "queue", "done", f"1@{revised}", "--answer", "merge layer 1")
+        [ask] = self.show()["asks"]
+        self.assertEqual((ask["sent"], bool(ask["deferred"])), (None, True), "what Main did last wins")
+
+    def test_each_outcome_is_logged_once_until_main_does_the_other(self):
+        fingerprint = self.ask("alpha", "do", "sign in to the console")
+        for outcome in ("defer", "defer", "sent", "sent", "defer"):
+            self.inbox(outcome, "alpha#1", fingerprint)
+        log = [json.loads(line)["outcome"] for line in (self.root / "main-picks.jsonl").read_text().splitlines()]
+        self.assertEqual(log, ["deferred", "sent", "deferred"])
+        self.assertTrue(self.show()["asks"][0]["deferred"])
+
+    def test_skip_passes_next_over_asks_whose_send_failed(self):
+        self.ask("alpha", "stuck", "ask A")
+        self.ask("beta", "call", "ask B")
+        self.assertEqual(self.show()["next"], ["alpha#1"])
+        skipped = json.loads(self.inbox("show", "--json", "--skip", "alpha#1").stdout)
+        self.assertEqual((skipped["next"], len(skipped["asks"])), (["beta#1"], 2), "skipping isn't putting off")
+        self.assertEqual(json.loads(self.inbox("show", "--json", "--skip", "alpha#1", "beta#1").stdout)["next"], [])
+
+    def test_request_id_is_fixed_in_length_and_changes_with_any_card(self):
+        def ident(*answered):
+            return self.inbox("request-id", *answered).stdout.strip()
+        stack = ["app#1@0123456789ab", "app#2@ba9876543210"]
+        self.assertEqual(ident(*stack), ident(*stack))
+        self.assertRegex(ident(*stack), r"^main-answer:[0-9a-f]{32}$")
+        self.assertNotEqual(ident(*stack), ident(stack[0], "app#2@ba9876543211"))
+        self.assertNotEqual(ident(*stack), ident(stack[0]), "a lower-layers pick is another message")
+        self.assertEqual(len(ident(*(f"a long project name#{n}@0123456789ab" for n in range(40)))), 44)
+        self.assertIn("isn't an ask's key", self.inbox("request-id", "app#1", code=1).stderr)
+
     def test_an_answer_sent_after_the_user_put_an_ask_off_settles_it(self):
         fingerprint = self.ask("alpha", "do", "sign in to the console")
         self.inbox("defer", "alpha#1", fingerprint)
@@ -340,7 +379,7 @@ class Inbox(unittest.TestCase):
 
     def test_sent_and_defer_refuse_what_isnt_an_ask_and_keep_their_logs_line_by_line(self):
         fingerprint = self.ask("alpha", "call", "keep the v1 export")
-        self.root.joinpath("main-deferred.jsonl").write_text('{"key": "alpha#1", "fingerprint": "cut off')
+        self.root.joinpath("main-picks.jsonl").write_text('{"key": "alpha#1", "fingerprint": "cut off')
         self.assertIn("isn't an ask's key", self.inbox("defer", "alpha", fingerprint, code=1).stderr)
         self.inbox("defer", "alpha#1", fingerprint)
         self.assertIsNotNone(self.show()["asks"][0]["deferred"], "a line cut off doesn't swallow the next")

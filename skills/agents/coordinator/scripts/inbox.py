@@ -2,8 +2,10 @@
 """The inbox ◉ Main reads: every open Queue item of every coordinator project on this machine,
 in each coordinator's order, with its card and fingerprint (references/tick.md#main).
 
-  inbox.py ROOT show [--json]       print every open ask, the keys of those the next question shows
-                                    as `next`, and each project folder it can't read
+  inbox.py ROOT show [--json] [--skip KEY...]
+                                    print every open ask, the keys of those the next question shows
+                                    as `next`, leaving out each skipped KEY, and each project folder
+                                    it can't read
   inbox.py ROOT register THREAD     make THREAD this machine's ◉ Main
   inbox.py ROOT sent KEY FINGERPRINT
                                     record that ◉ Main sent the coordinator the user's answer
@@ -11,16 +13,20 @@ in each coordinator's order, with its card and fingerprint (references/tick.md#m
   inbox.py ROOT defer KEY FINGERPRINT
                                     record that the user put ask KEY off as FINGERPRINT showed
                                     it, so it is no longer open and wakes nothing until it changes
+  inbox.py ROOT request-id KEY@FINGERPRINT...
+                                    print the clientRequestId for one message answering these asks,
+                                    in its order, the same on every resend
   inbox.py ROOT tick [--send]       print the <needs-you> message ◉ Main is due, and a warning while
                                     the tick timer is stale; --send sends it with `t3 thread send`
                                     and saves ROOT/main-wake.json
 
 ROOT is the folder that holds every project folder, ~/.local/state/coordinator. Each file here has one
-writer: main.json is register's, main-sent.jsonl sent's, main-deferred.jsonl defer's, and
-main-wake.json tick's. Exits 2 on a usage error and 1 on a file it can't read or a failed send."""
+writer: main.json is register's, main-picks.jsonl sent's and defer's, and main-wake.json
+tick's. Exits 2 on a usage error and 1 on a file it can't read or a failed send."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import heapq
 import json
 import re
@@ -36,8 +42,7 @@ from project_queue import (FINGERPRINT, STAMP, Item, ProjectError, _since, _writ
                            rank, read_card)
 
 MAIN = "main.json"
-SENT = "main-sent.jsonl"
-DEFERRED = "main-deferred.jsonl"
+PICKS = "main-picks.jsonl"  # what became of each ask's version: its answer sent, or put off
 WAKE = "main-wake.json"
 UNFINISHED_RUN = {"failed", "interrupted", "cancelled"}
 KEY = re.compile(r"[^/\n]+#\d+\Z")  # a project folder's name, which may hold spaces or #, then the item's id
@@ -79,38 +84,55 @@ class Inbox:
     next: list[str]  # the keys of the open asks the top one's coordinator puts on its card
 
 
-def _versions(path: Path) -> tuple[str, dict[tuple[str, str], str]]:
-    """A log's text, and when it first recorded each (key, fingerprint)."""
+def _picks(path: Path) -> tuple[str, dict[tuple[str, str], tuple[str, str]]]:
+    """The log's text, and the latest outcome, `sent` or `deferred`, of each (key, fingerprint)
+    with its time, so what Main did last wins."""
     try:
         text = path.read_text()
     except FileNotFoundError:
         return "", {}
-    found: dict[tuple[str, str], str] = {}
+    found: dict[tuple[str, str], tuple[str, str]] = {}
     for line in text.splitlines():
         try:
             entry = json.loads(line)
-            found.setdefault((entry["key"], entry["fingerprint"]), entry["at"])
+            if entry["outcome"] in ("sent", "deferred"):
+                found[(entry["key"], entry["fingerprint"])] = (entry["outcome"], entry["at"])
         except (ValueError, KeyError, TypeError):
             continue
     return text, found
 
 
-def record(path: Path, key: str, fp: str) -> None:
-    """Appends ask `key` at fingerprint `fp` to the log at `path` once, on a line of its own."""
+def _answered(key: str, fp: str) -> None:
     if not KEY.match(key) or not FINGERPRINT.match(fp):
         raise ProjectError(f"{key!r} {fp!r} isn't an ask's key, `<project>#<id>`, and its 12-character fingerprint")
-    before, found = _versions(path)
-    if (key, fp) in found:
+
+
+def record(path: Path, key: str, fp: str, outcome: str) -> None:
+    """Appends `outcome` for ask `key` at fingerprint `fp` to the log at `path`, on a line of its
+    own, unless it is already that version's latest."""
+    _answered(key, fp)
+    before, found = _picks(path)
+    if found.get((key, fp), ("",))[0] == outcome:
         return
-    entry = json.dumps({"key": key, "fingerprint": fp, "at": datetime.now().astimezone().isoformat(timespec="seconds")})
+    at = datetime.now().astimezone().isoformat(timespec="seconds")
     with path.open("a") as out:
-        out.write(("\n" if before and not before.endswith("\n") else "") + entry + "\n")
+        out.write(("\n" if before and not before.endswith("\n") else "")
+                  + json.dumps({"key": key, "fingerprint": fp, "outcome": outcome, "at": at}) + "\n")
 
 
-def collect(root: Path) -> Inbox:
+def request_id(answered: list[str]) -> str:
+    """One message's clientRequestId from its asks, `<key>@<fingerprint>` in its order: fixed in
+    length, the same on a resend, and new when any card or the set of asks changes."""
+    for token in answered:
+        _answered(*(token.rsplit("@", 1) if "@" in token else (token, "")))
+    return "main-answer:" + hashlib.sha256("\n".join(answered).encode()).hexdigest()[:32]
+
+
+def collect(root: Path, skip: frozenset[str] = frozenset()) -> Inbox:
     """Every project's asks in its own order, merged by comparing each project's next ask, so the
-    top open ask is always the first open one of its coordinator's queue."""
-    held, here, (_, sent), (_, deferred) = _held(root), this_environment(), _versions(root / SENT), _versions(root / DEFERRED)
+    top open ask is always the first open one of its coordinator's queue; `next` passes over the
+    keys in `skip`, such as asks whose send failed this turn."""
+    held, here, (_, picks) = _held(root), this_environment(), _picks(root / PICKS)
     queues, unread = [], []
     for path in sorted(root.glob("*/project.md")):
         folder = path.parent
@@ -128,16 +150,17 @@ def collect(root: Path) -> Inbox:
         queue = []
         for item, text in found:
             key, fp = f"{folder.name}#{item.id}", fingerprint(item, text)
-            answer = sent.get((key, fp))  # an answer sent after the user put the ask off settles it
+            outcome, at = picks.get((key, fp), ("", None))
             queue.append(Ask(key=key, project=folder.name, item=item, card=text, fingerprint=fp,
-                             coordinator=lead["thread"], coordinator_link=lead.group(0), sent=answer,
-                             deferred=None if answer else deferred.get((key, fp))))
+                             coordinator=lead["thread"], coordinator_link=lead.group(0),
+                             sent=at if outcome == "sent" else None, deferred=at if outcome == "deferred" else None))
         # a stack is one ship gate: a layer that changed after its answer went out reopens the rest
         reopened = {ask.item.batch for ask in queue if ask.open and ask.item.batch.startswith("merge:")}
         queues.append([replace(ask, sent=None, deferred=None) if ask.item.batch in reopened else ask for ask in queue])
     asks = list(heapq.merge(*queues, key=lambda ask: (*rank(ask.item, held), _since(ask.item), ask.project)))
-    top = next((ask.project for ask in asks if ask.open), None)
-    shows = card([ask.item for ask in asks if ask.project == top and ask.open]) if top else []
+    waiting = [ask for ask in asks if ask.open and ask.key not in skip]
+    top = waiting[0].project if waiting else None
+    shows = card([ask.item for ask in waiting if ask.project == top]) if waiting else []
     return Inbox(asks, unread, [f"{top}#{item.id}" for item in shows])
 
 
@@ -259,24 +282,30 @@ def main(argv: list[str]) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("root", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("show", allow_abbrev=False).add_argument("--json", action="store_true")
+    showing = commands.add_parser("show", allow_abbrev=False)
+    showing.add_argument("--json", action="store_true")
+    showing.add_argument("--skip", nargs="+", default=[], metavar="KEY")
     commands.add_parser("register", allow_abbrev=False).add_argument("thread")
     for name in ("sent", "defer"):
         logging = commands.add_parser(name, allow_abbrev=False)
         logging.add_argument("key")
         logging.add_argument("fingerprint")
+    commands.add_parser("request-id", allow_abbrev=False).add_argument("answered", nargs="+",
+                                                                        metavar="KEY@FINGERPRINT")
     commands.add_parser("tick", allow_abbrev=False).add_argument("--send", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.command == "show":
-            inbox = collect(args.root)
+            inbox = collect(args.root, frozenset(args.skip))
             print(json.dumps({"asks": [ask.as_json() for ask in inbox.asks], "next": inbox.next,
                               "unread": [asdict(entry) for entry in inbox.unread]}, ensure_ascii=False, indent=1)
                   if args.json else show(inbox, datetime.now()))
         elif args.command == "register":
             register(args.root, args.thread)
         elif args.command in ("sent", "defer"):
-            record(args.root / (SENT if args.command == "sent" else DEFERRED), args.key, args.fingerprint)
+            record(args.root / PICKS, args.key, args.fingerprint, "sent" if args.command == "sent" else "deferred")
+        elif args.command == "request-id":
+            print(request_id(args.answered))
         else:
             return tick(args.root, args.send)
     except ProjectError as error:

@@ -66,7 +66,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from project_queue import (PR_RANGE, PR_REF, PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells,
+from project_queue import (FINGERPRINT, PR_RANGE, PR_REF, PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells,
                            _end, _line, _pr_refs, _ranges, _row, _section, _unlabel, _write, card_file, card_text,
                            card_note, fingerprint, open_item, priority, priority_note, queue_add, queue_batch, queue_done, queue_show, queued, read_card,
                            set_priority, write_card)
@@ -192,9 +192,6 @@ def listen(lines: list[str], key: str, value: str) -> None:
         _insert(lines, "Listening", line)
 
 
-ANSWERED = re.compile(r"(\d+)(?:@([0-9a-f]{12}))?\Z")  # `queue done`'s ID[@FINGERPRINT]
-
-
 def resolve(lines: list[str], folder: Path, answered: list[str], answer: str) -> list[Item]:
     """Takes each answered item, `<id>` or `<id>@<fingerprint>`, off the queue, recording
     `<from> asked <name> → <answer>` under Decisions, and returns them. Every fingerprint is
@@ -203,10 +200,11 @@ def resolve(lines: list[str], folder: Path, answered: list[str], answer: str) ->
         raise ProjectError("--answer takes the pick in words and the user's own")
     picks = []
     for token in answered:
-        if not (match := ANSWERED.match(token)):
+        ident, mark, expect = token.partition("@")
+        if not (ident.isascii() and ident.isdigit()) or (mark and not FINGERPRINT.match(expect)):
             raise ProjectError(f"queue done takes <id> or <id>@<fingerprint>, the 12 characters its card was "
                                f"shown with, not {token!r}")
-        picks.append((int(match[1]), match[2]))
+        picks.append((int(ident), expect or None))
     for ident, expect in picks:
         if expect and (current := fingerprint(open_item(lines, ident), read_card(folder, ident))) != expect:
             raise ProjectError(f"item {ident} changed since fingerprint {expect}: it is now {current}, so the "
