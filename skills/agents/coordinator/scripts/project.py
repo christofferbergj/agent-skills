@@ -10,15 +10,20 @@ Result. Every edit leaves the rest of the file byte for byte and replaces the fi
                                     set a Workers row's columns, adding the row if it's new;
                                     --issue adds the Issue column to a table without it
   project.py DIR listen KEY VALUE   set `- KEY: VALUE` under Listening
-  project.py DIR queue add KIND NAME [--from F] [--batch B]
+  project.py DIR queue add KIND NAME --card C [--from F] [--batch B]
                                     queue an item that waits on the user (KIND: stuck,
-                                    call, or do), asked by F, then print the queue; the
-                                    items of one batch B, such as post, share a card
+                                    call, or do), asked by F, with C, its full card, in
+                                    DIR/cards/<id>.md, then print its fingerprint and the
+                                    queue; the items of one batch B, such as post, share
+                                    a card
+  project.py DIR queue card ID C    rewrite open item ID's card and print its fingerprint
   project.py DIR queue batch KEY ID...
                                     put open items in batch KEY, keeping their ids
-  project.py DIR queue done ID --answer A
-                                    take item ID off the queue, adding `F asked NAME → A`
-                                    under Decisions, then print the queue
+  project.py DIR queue done ID[@FINGERPRINT]... --answer A
+                                    take each item ID off the queue and remove its card,
+                                    adding `F asked NAME → A` under Decisions, then print
+                                    the queue; an ID given with the FINGERPRINT its card was
+                                    shown with refuses, taking none off, once that changed
   project.py DIR queue show         print the strip a reply carries, then every item, in
                                     the priority's order, then the priority's note
   project.py DIR phase SLUG --result R (--goal G --proof P | --park REASON)
@@ -41,7 +46,7 @@ Result. Every edit leaves the rest of the file byte for byte and replaces the fi
                                     a self-contained page instead; --no-live skips t3 and gh.
                                     Never writes DIR
 
-TEXT, VALUE, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
+TEXT, VALUE, C, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
 and a label. State starts with one of STATES; detail may follow, as in
 `done: #12 MERGED`. Exits 2 on a usage error and 1 on a file it can't edit."""
 from __future__ import annotations
@@ -61,9 +66,10 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from project_queue import (PR_RANGE, PR_REF, PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells, _end, _line,
-                           _pr_refs, _ranges, _row, _section, _unlabel, _write, priority, priority_note, queue_add, queue_batch,
-                           queue_done, queue_show, queued, set_priority)
+from project_queue import (FINGERPRINT, PR_RANGE, PR_REF, PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells,
+                           _end, _line, _pr_refs, _ranges, _row, _section, _unlabel, _write, card_file, card_text,
+                           card_note, fingerprint, open_item, priority, priority_note, queue_add, queue_batch, queue_done, queue_show, queued, read_card,
+                           set_priority, write_card)
 
 STATES = ("queued", "overdue", "unknown", "running", "waiting", "stuck", "done", "dropped",
           "replaced by <worker>", "absorbed into <worker>")
@@ -186,14 +192,27 @@ def listen(lines: list[str], key: str, value: str) -> None:
         _insert(lines, "Listening", line)
 
 
-def resolve(lines: list[str], ident: int, answer: str) -> Item:
-    """Takes item `ident` off the queue, records `<from> asked <name> → <answer>` under
-    Decisions, and returns it."""
+def resolve(lines: list[str], folder: Path, answered: list[str], answer: str) -> list[Item]:
+    """Takes each answered item, `<id>` or `<id>@<fingerprint>`, off the queue, recording
+    `<from> asked <name> → <answer>` under Decisions, and returns them. Every fingerprint is
+    checked first, so one given to an older card refuses the lot and nothing is recorded."""
     if not answer.strip():
         raise ProjectError("--answer takes the pick in words and the user's own")
-    item = queue_done(lines, ident)
-    decide(lines, f"{item.source} asked {item.name} → {answer.strip()}")
-    return item
+    picks = []
+    for token in answered:
+        ident, mark, expect = token.partition("@")
+        if not (ident.isascii() and ident.isdigit()) or (mark and not FINGERPRINT.match(expect)):
+            raise ProjectError(f"queue done takes <id> or <id>@<fingerprint>, the 12 characters its card was "
+                               f"shown with, not {token!r}")
+        picks.append((int(ident), expect or None))
+    for ident, expect in picks:
+        if expect and (current := fingerprint(open_item(lines, ident), read_card(folder, ident))) != expect:
+            raise ProjectError(f"item {ident} changed since fingerprint {expect}: it is now {current}, so the "
+                               "answer is to an older card. Leave the item open")
+    taken = [queue_done(lines, ident) for ident, _ in picks]
+    for item in taken:
+        decide(lines, f"{item.source} asked {item.name} → {answer.strip()}")
+    return taken
 
 
 def _queued_units(lines: list[str]) -> list[tuple[str, str, str]]:
@@ -204,11 +223,11 @@ def _queued_units(lines: list[str]) -> list[tuple[str, str, str]]:
             for row in _workers(lines)[0] if row.get(COLUMNS["state"], "").startswith("queued")]
 
 
-def _held(folder: Path) -> Priority | None:
-    """The machine's priority, or None with the reason on standard error when it can't be read,
-    so a broken file never stops a queue."""
+def _held(root: Path) -> Priority | None:
+    """The machine's priority from `root`, the folder that holds every project folder, or None
+    with the reason on standard error when it can't be read, so a broken file never stops a queue."""
     try:
-        return priority(folder.resolve().parent)
+        return priority(root)
     except ProjectError as error:
         print(error, file=sys.stderr)
         return None
@@ -371,7 +390,7 @@ def _archive(folder: Path, snapshot: bytes, archive: str) -> None:
 ACTIVE = {"preparing", "queued", "starting", "running", "waiting"}  # T3's run statuses still under way
 THREAD_ROW = re.compile(r"(running|overdue|unknown)\b")  # a row whose thread should be running
 PR_ROW = re.compile(r"(running|overdue|unknown|waiting|stuck)\b")  # a row whose PR is still open work
-LINK = re.compile(r"t3-thread://v2/([^/>\s)]+)/([^>\s)]+)")  # bare, in <…>, or a Markdown link's (…)
+LINK = re.compile(r"t3-thread://v2/(?P<environment>[^/>\s)]+)/(?P<thread>[^>\s)]+)")  # bare, in <…>, or a Markdown link's (…)
 REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 # Seconds with no new thread item before a worker counts as stalled, by its thread's status. A
 # waiting worker's background work wakes it when it ends: of 938 such waits upstream measured
@@ -379,6 +398,7 @@ REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 STALL = {"running": 3600, "waiting": 1800}
 REPEAT = 3600  # a finding still true this long after it was sent is sent again
 TIMER_STAMP = ".tick"  # touched in the coordinator folder by scripts/tick.sh on each run
+STALE_TIMER = "the tick timer hasn't run in 20 minutes: install it as references/tick.md says"
 IDLE_DRAFT = 1800  # seconds a draft may sit at one head before it needs a named wait
 TIME = r"(?:\d{4}-\d\d-\d\d(?:[ T]\d{1,2}:\d\d(?::\d\d)?)?|\d{1,2}:\d\d(?::\d\d)?)Z?(?:\s*UTC)?"
 TIME_NOTE = re.compile(rf"(?:[·—–,]\s*)?(?:\(\s*since\b[^()]*\)|\(\s*{TIME}\s*\)|(?:since\s+)?{TIME})", re.I)  # when a wait started
@@ -414,9 +434,12 @@ def show_thread(thread: str) -> dict | None:
     # the JSON, so parse from the first line that opens an object holding the thread.
     for start in re.finditer(r"^\{", out, re.M):
         try:
-            return json.JSONDecoder().raw_decode(out, start.start())[0]["thread"]
+            state = json.JSONDecoder().raw_decode(out, start.start())[0]["thread"]
         except (ValueError, KeyError, TypeError):
             continue
+        if isinstance(state, dict) and isinstance(state.get("status"), str):  # what every wake reads
+            return state
+    _warn(f"tick: `t3 thread show {thread}` printed no thread with a status")
     return None
 
 
@@ -458,6 +481,25 @@ def this_environment() -> str:
         return path.read_text().strip()
     except OSError:
         return ""
+
+
+def elsewhere(link: re.Match | None, here: str) -> bool:
+    """Whether a thread link names another machine's environment, which T3 here can't read or
+    message; a link or an environment that's unknown counts as this machine's."""
+    return bool(link and here and link["environment"] != here)
+
+
+def timer_stale(root: Path) -> bool:
+    """Whether scripts/tick.sh hasn't stamped `root`, the coordinator folder, in 20 minutes."""
+    stamp = root / TIMER_STAMP
+    return not stamp.exists() or time.time() - stamp.stat().st_mtime > 1200
+
+
+def send_thread(thread: str, text: str) -> None:
+    """Queues `text` as the thread's next turn with `t3 thread send`."""
+    code, out = _run(["t3", "thread", "send", thread, "-"], stdin=text)
+    if code:
+        raise ProjectError(f"t3 thread send failed: {out.strip()[:300]}")
 
 
 def _pr(ref: str) -> dict | None:
@@ -1107,9 +1149,9 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
     # A copy of a project whose coordinator runs on another machine: T3 here can't read or
     # message its thread, and that machine's timer ticks it.
     lead, here = LINK.search(_header(lines, "Coordinator")), this_environment()
-    if lead and here and lead.group(1) != here:
+    if elsewhere(lead, here):
         if not send:
-            print(f"its coordinator's thread is on environment {lead.group(1)}, not this machine's {here}, "
+            print(f"its coordinator's thread is on environment {lead['environment']}, not this machine's {here}, "
                   "so that machine's timer ticks it")
         return 0
     store = folder / "tick.json"
@@ -1117,10 +1159,8 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
         state = json.loads(store.read_text()) if store.exists() else {}
     except ValueError:
         state = {}
-    if not send:
-        stamp = folder.parent / TIMER_STAMP
-        if not stamp.exists() or time.time() - stamp.stat().st_mtime > 1200:
-            print("the tick timer hasn't run in 20 minutes: install it as references/tick.md says")
+    if not send and timer_stale(folder.parent):
+        print(STALE_TIMER)
     result = tick(lines, state, time.time(), hold=send)
     if result is None:
         return 1
@@ -1129,12 +1169,44 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
         print("\n".join(f"- {line}" for _, line in due) or "nothing new")
         return 0
     if due:
-        code, out = _run(["t3", "thread", "send", LINK.search(_header(lines, "Coordinator")).group(2), "-"],
-                         stdin=tick_message(lines, due, folder / "project.md"))
-        if code:
-            raise ProjectError(f"t3 thread send failed: {out.strip()[:300]}")
+        send_thread(lead["thread"], tick_message(lines, due, folder / "project.md"))
     _write(store, json.dumps(after, indent=1) + "\n")
     return 0
+
+
+def _queue(args: argparse.Namespace, path: Path, lines: list[str]) -> str:
+    """One `queue` action's reply. A new card is written before its row, so a card that can't
+    be written queues nothing; project.md after the reply is built, so a failure to build it
+    leaves the file as it was; and a taken item's card after its answer is recorded."""
+    folder, head, taken = args.dir, [], []
+    if args.action == "card":
+        card = card_text(sys.stdin.read() if args.card == "-" else args.card)
+        item = open_item(lines, args.ident)
+        write_card(folder, item.id, card)
+        return f"card {item.id}: {item.kind} · {item.name} · fingerprint {fingerprint(item, card)}"
+    if args.action == "add":
+        card = card_text(sys.stdin.read() if args.card == "-" else args.card)
+        added = queue_add(lines, args.kind, args.name, args.source, batch=args.batch)
+        write_card(folder, added.id, card)
+        head = [f"queued {added.id}: {added.kind} · {added.name} · fingerprint {fingerprint(added, card)}"]
+    elif args.action == "batch":
+        head = [f"batched {item.id}: {item.batch} · {item.name}" for item in queue_batch(lines, args.key, args.idents)]
+    elif args.action == "done":
+        taken = resolve(lines, folder, args.answered, sys.stdin.read() if args.answer == "-" else args.answer)
+        head = [f"done {item.id}: {item.kind} · {item.name}" for item in taken]
+    held = _held(folder.resolve().parent)
+    items = queued(lines, held)
+    notes = [held and priority_note(items or [], held, _queued_units(lines), lambda: _listened(lines, "Priority")),
+             card_note(folder, items or [])]
+    reply = "\n".join([*head, queue_show(items, taken), *filter(None, notes)])
+    if head:
+        _write(path, "\n".join(lines))
+    for item in taken:  # the answer is recorded, so a card left behind only warns
+        try:
+            card_file(folder, item.id).unlink(missing_ok=True)
+        except OSError as error:
+            _warn(f"card {item.id} stays in {folder / 'cards'} ({error}), with no row to read it")
+    return reply
 
 
 def main(argv: list[str]) -> int:
@@ -1174,8 +1246,12 @@ def main(argv: list[str]) -> int:
     adding.add_argument("name")
     adding.add_argument("--from", dest="source", default="coordinator")
     adding.add_argument("--batch", default="")
+    adding.add_argument("--card", required=True)
+    carding = queue.add_parser("card", allow_abbrev=False)
+    carding.add_argument("ident", type=int, metavar="id")
+    carding.add_argument("card")
     resolving = queue.add_parser("done", allow_abbrev=False)
-    resolving.add_argument("ident", type=int, metavar="id")
+    resolving.add_argument("answered", nargs="+", metavar="ID[@FINGERPRINT]")
     resolving.add_argument("--answer", required=True)
     queue.add_parser("show", allow_abbrev=False)
     batching = queue.add_parser("batch", allow_abbrev=False)
@@ -1232,30 +1308,14 @@ def main(argv: list[str]) -> int:
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)
         if args.command == "status":
-            data = status_data(lines, live=not args.no_live, held=_held(args.dir))
+            data = status_data(lines, live=not args.no_live, held=_held(args.dir.resolve().parent))
             if args.html:
                 print(status_html(data), end="")
             else:
                 print(json.dumps(data, ensure_ascii=False, indent=2))
             return 0
         if args.command == "queue":
-            head, answered = [], None
-            if args.action == "add":
-                item = queue_add(lines, args.kind, args.name, args.source, batch=args.batch)
-                head = [f"queued {item.id}: {item.kind} · {item.name}"]
-            elif args.action == "batch":
-                head = [f"batched {item.id}: {item.batch} · {item.name}"
-                        for item in queue_batch(lines, args.key, args.idents)]
-            elif args.action == "done":
-                item = resolve(lines, args.ident, sys.stdin.read() if args.answer == "-" else args.answer)
-                head, answered = [f"done {item.id}: {item.kind} · {item.name}"], item
-            held = _held(args.dir)
-            items = queued(lines, held)
-            note = held and priority_note(items or [], held, _queued_units(lines), lambda: _listened(lines, "Priority"))
-            shown = queue_show(items, answered)
-            if head:  # after the response is built, so a failure to build it leaves the file as it was
-                _write(path, "\n".join(lines))
-            print("\n".join([*head, shown, *([note] if note else [])]))
+            print(_queue(args, path, lines))
             return 0
         if args.command in ("decide", "learn"):
             body = sys.stdin.read() if args.text == "-" else args.text

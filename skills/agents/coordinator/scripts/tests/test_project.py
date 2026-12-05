@@ -174,6 +174,7 @@ class Project(Fixture, unittest.TestCase):
 
 
 EXPORT = "export-v2 <t3-thread://v2/e/8f>"
+CARD = ("--card", "Keep the v1 export?")
 
 
 class OpenWork(unittest.TestCase):
@@ -308,7 +309,7 @@ class Queue(Fixture, unittest.TestCase):
     def test_add_on_a_project_from_before_the_queue_starts_it_above_decisions(self):
         self.assertEqual(self.project("queue", "show").stdout,
                          "No Queue yet: queue every call still open with `queue add`.\n")
-        self.project("queue", "add", "call", "keep the v1 export", "--from", EXPORT)
+        self.project("queue", "add", *CARD, "call", "keep the v1 export", "--from", EXPORT)
         self.assertIn("Follow-ups: none\n\n## Result (interim, 2026-10-30)\n\nShipped: #149.\n\n## Queue\n\n"
                       "Next id: 2\n\n| # | Kind | Name | From | Since |\n|---|---|---|---|---|\n"
                       f"| 1 | call | keep the v1 export | {EXPORT} | ", self.text())
@@ -317,7 +318,7 @@ class Queue(Fixture, unittest.TestCase):
     def test_items_come_stuck_runs_then_calls_then_do_items_oldest_first(self):
         for kind, name in [("do", "approve the deploy"), ("call", "keep the v1 export"),
                            ("stuck", "review-quality stalled"), ("call", "drop the beta flag")]:
-            self.project("queue", "add", kind, name)
+            self.project("queue", "add", *CARD, kind, name)
         shown = self.project("queue", "show").stdout.split("\n")
         self.assertEqual([line.split(" · since ")[0] for line in shown[:5]], [
             "1 of 4 need you · review-quality stalled · coordinator",
@@ -328,12 +329,12 @@ class Queue(Fixture, unittest.TestCase):
         self.assertTrue(shown[1].startswith(f"  3 stuck · review-quality stalled · coordinator · since {TODAY} "))
 
     def test_done_records_the_answer_and_no_id_comes_back(self):
-        self.project("queue", "add", "call", "keep the v1 export", "--from", EXPORT)
+        self.project("queue", "add", *CARD, "call", "keep the v1 export", "--from", EXPORT)
         out = self.project("queue", "done", "1", "--answer", "-", stdin="yes, one release · the user: 'a'\n").stdout
         self.assertEqual(out, "done 1: call · keep the v1 export\nNothing waits on the user.\n")
         self.assertIn(f"merged 31ddd00.\n- {TODAY} · {EXPORT} asked keep the v1 export → yes, one release · "
                       "the user: 'a'\n", self.text())
-        self.assertIn("queued 2: do · pull the dotfiles", self.project("queue", "add", "do", "pull the dotfiles").stdout)
+        self.assertIn("queued 2: do · pull the dotfiles", self.project("queue", "add", *CARD, "do", "pull the dotfiles").stdout)
         self.assertIn("Next id: 3", self.text())
         self.project("queue", "done", "2", "--answer", "pulled · the user: 'done\r## Workers'")
         self.assertIn("the user: 'done\n  ## Workers'", self.text())
@@ -342,8 +343,8 @@ class Queue(Fixture, unittest.TestCase):
     def test_done_opens_on_the_answered_item_and_marks_the_next_cards_strip(self):
         # Dec 3, 2026: a user answered one scope card, got a card on another subject whose
         # headline opened on the first, and asked which one it was about.
-        self.project("queue", "add", "call", "invoice journal scope", "--from", EXPORT)
-        self.project("queue", "add", "call", "multi-currency export scope")
+        self.project("queue", "add", *CARD, "call", "invoice journal scope", "--from", EXPORT)
+        self.project("queue", "add", *CARD, "call", "multi-currency export scope")
         out = self.project("queue", "done", "1", "--answer", "keep it narrow · the user: 'a'").stdout
         self.assertTrue(out.startswith("done 1: call · invoice journal scope\n✅ **invoice journal scope**: \n"
                                        "multi-currency export scope 🟡 · 1 of 1 need you · coordinator\n"), out)
@@ -354,30 +355,164 @@ class Queue(Fixture, unittest.TestCase):
                          "the queue's last item leaves no confirmation line and no strip")
 
     def test_the_confirmation_keeps_a_names_stars_inside_the_bold(self):
-        self.project("queue", "add", "call", "**AB** export")
-        self.project("queue", "add", "call", "keep the v1 export")
+        self.project("queue", "add", *CARD, "call", "**AB** export")
+        self.project("queue", "add", *CARD, "call", "keep the v1 export")
         self.assertIn("\n✅ **\\*\\*AB\\*\\* export**: \nkeep the v1 export 🟡 · 1 of 1 need you",
                       self.project("queue", "done", "1", "--answer", "a · the user: 'a'").stdout)
 
     def test_a_pipe_in_a_name_round_trips(self):
-        self.project("queue", "add", "call", "keep a | b", "--from", "x|y")
+        self.project("queue", "add", *CARD, "call", "keep a | b", "--from", "x|y")
         self.assertIn("| 1 | call | keep a \\| b | x\\|y |", self.text())
         self.assertTrue(self.project("queue", "show").stdout.startswith("1 of 1 need you · keep a | b · x|y\n"))
 
     def test_a_refused_queue_edit_leaves_the_file_untouched(self):
-        self.project("queue", "add", "call", "keep the v1 export")
+        self.project("queue", "add", *CARD, "call", "keep the v1 export")
         before = self.text()
         for args, code in [(["done", "7", "--answer", "a"], 1), (["done", "1", "--answer", "  "], 1),
-                           (["add", "call", "two\nlines"], 1), (["add", "blocked", "keep it"], 2)]:
+                           (["add", *CARD, "call", "two\nlines"], 1), (["add", "call", "keep it", "--card", " "], 1),
+                           (["add", "call", "keep it"], 2), (["add", *CARD, "blocked", "keep it"], 2)]:
             with self.subTest(args=args):
                 self.project("queue", *args, code=code)
                 self.assertEqual(self.text(), before)
 
     def test_a_phase_keeps_the_open_queue(self):
-        self.project("queue", "add", "call", "keep the v1 export")
+        self.project("queue", "add", *CARD, "call", "keep the v1 export")
         queue = self.text()[self.text().index("## Queue"):self.text().index("## Decisions")]
         self.project("phase", "audit", "--result", "five reports", *NEXT)
         self.assertIn(queue, self.text())
+
+
+FINGERPRINT = re.compile(r" · fingerprint ([0-9a-f]{12})$", re.M)
+
+
+class Cards(Fixture, unittest.TestCase):
+    def card(self, ident):
+        return (self.dir / "cards" / f"{ident}.md").read_text()
+
+    def fingerprint(self, out):
+        return FINGERPRINT.search(out)[1]
+
+    def test_add_writes_the_card_and_prints_its_fingerprint(self):
+        card = "**Keep the v1 export?**\n\na. Yes, for one release\nb. No, drop it"
+        out = self.project("queue", "add", "call", "keep the v1 export", "--from", EXPORT, "--card", card).stdout
+        self.assertEqual(self.card(1), card + "\n")
+        self.assertTrue(out.startswith("queued 1: call · keep the v1 export · fingerprint "), out)
+        self.project("queue", "add", "do", "pull the dotfiles", "--card", "-", stdin="1. Run `mise dot pull`.\n")
+        self.assertEqual(self.card(2), "1. Run `mise dot pull`.\n")
+
+    def test_the_same_ask_has_the_same_fingerprint_and_any_change_makes_a_new_one(self):
+        first = self.fingerprint(self.project("queue", "add", *CARD, "call", "keep the v1 export").stdout)
+        self.assertEqual(self.fingerprint(self.project("queue", "card", "1", CARD[1]).stdout), first)
+        revised = self.fingerprint(self.project("queue", "card", "1", "Keep the v1 export for two releases?").stdout)
+        self.assertNotEqual(revised, first)
+        self.assertEqual(self.card(1), "Keep the v1 export for two releases?\n")
+        self.project("queue", "batch", "post", "1")
+        self.project("queue", "done", f"1@{revised}", "--answer", "a", code=1)
+
+    def test_card_refuses_an_item_that_is_not_open(self):
+        self.project("queue", "add", *CARD, "call", "keep the v1 export")
+        self.project("queue", "done", "1", "--answer", "yes · the user: 'a'")
+        before = self.text()
+        self.assertIn("no open Queue item 1", self.project("queue", "card", "1", "again?", code=1).stderr)
+        self.assertEqual((self.text(), (self.dir / "cards" / "1.md").exists()), (before, False))
+
+    def test_done_if_an_older_fingerprint_refuses_and_keeps_the_item(self):
+        old = self.fingerprint(self.project("queue", "add", *CARD, "call", "keep the v1 export").stdout)
+        new = self.fingerprint(self.project("queue", "card", "1", "Keep it with the new columns?").stdout)
+        before = self.text()
+        refused = self.project("queue", "done", f"1@{old}", "--answer", "yes · the user: 'a'", code=1).stderr
+        self.assertIn(new, refused)
+        self.assertEqual((self.text(), self.card(1)), (before, "Keep it with the new columns?\n"))
+
+    def test_done_if_refuses_an_empty_or_malformed_fingerprint(self):
+        self.project("queue", "add", *CARD, "call", "keep the v1 export")
+        before = self.text()
+        for bad in ("", "abc"):
+            refused = self.project("queue", "done", f"1@{bad}", "--answer", "yes · the user: 'a'", code=1).stderr
+            self.assertIn("queue done takes <id> or <id>@<fingerprint>", refused)
+        self.assertEqual((self.text(), self.card(1)), (before, CARD[1] + "\n"))
+
+    def test_done_takes_a_stacks_layers_off_together_or_none_of_them(self):
+        lower, upper = (self.fingerprint(self.project("queue", "add", *CARD, "call", f"merge layer {n}",
+                                                      "--batch", "merge:export").stdout) for n in (1, 2))
+        self.project("queue", "card", "2", "Merge the revised layer 2?")
+        before = self.text()
+        refused = self.project("queue", "done", f"1@{lower}", f"2@{upper}", "--answer", "merge both · the user: 'a'",
+                               code=1).stderr
+        self.assertIn("item 2 changed", refused)
+        self.assertEqual(self.text(), before, "the unchanged layer stays too")
+        now = self.fingerprint(self.project("queue", "card", "2", "Merge the revised layer 2?").stdout)
+        self.project("queue", "add", *CARD, "call", "keep the v1 export")
+        out = self.project("queue", "done", f"2@{now}", f"1@{lower}", "--answer", "merge both · the user: 'a'").stdout
+        self.assertTrue(out.startswith("done 2: call · merge layer 2\ndone 1: call · merge layer 1\n"
+                                       "✅ **merge layer 2**, **merge layer 1**: \nkeep the v1 export 🟡"), out)
+        self.assertEqual(sorted(path.name for path in (self.dir / "cards").iterdir()), ["3.md"])
+
+    def test_queue_show_names_items_queued_before_cards_until_each_gets_one(self):
+        for name in ("keep the v1 export", "drop the beta flag"):
+            self.project("queue", "add", *CARD, "call", name)
+        self.assertNotIn("no card", self.project("queue", "show").stdout)
+        for ident in (1, 2):
+            (self.dir / "cards" / f"{ident}.md").unlink()
+        self.assertIn("no card for items 1, 2, so ◉ Main shows only the name", self.project("queue", "show").stdout)
+        self.project("queue", "card", "1", "Keep it?")
+        self.assertIn("no card for item 2, so", self.project("queue", "show").stdout)
+
+    def test_done_refuses_every_item_when_one_is_already_gone(self):
+        first, second = (self.fingerprint(self.project("queue", "add", *CARD, "call", f"merge layer {n}").stdout)
+                         for n in (1, 2))
+        self.project("queue", "done", "2", "--answer", "yes · the user: 'a'")
+        before = self.text()
+        refused = self.project("queue", "done", f"1@{first}", f"2@{second}", "--answer", "a", code=1).stderr
+        self.assertIn("no open Queue item 2", refused)
+        self.assertEqual((self.text(), self.card(1)), (before, CARD[1] + "\n"))
+
+    def test_a_card_with_windows_line_endings_keeps_the_fingerprint_add_printed(self):
+        out = self.project("queue", "add", "call", "keep the v1 export", "--card", "Keep it?\r\n\r\na. Yes\r\nb. No").stdout
+        self.assertEqual(self.card(1), "Keep it?\n\na. Yes\nb. No\n")
+        self.project("queue", "done", f"1@{self.fingerprint(out)}", "--answer", "yes · the user: 'a'")
+
+    def test_done_if_the_current_fingerprint_removes_the_row_and_the_card(self):
+        now = self.fingerprint(self.project("queue", "add", *CARD, "call", "keep the v1 export").stdout)
+        out = self.project("queue", "done", f"1@{now}", "--answer", "yes · the user: 'a'").stdout
+        self.assertEqual(out, "done 1: call · keep the v1 export\nNothing waits on the user.\n")
+        self.assertIn("asked keep the v1 export → yes · the user: 'a'", self.text())
+        self.assertFalse((self.dir / "cards" / "1.md").exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "root writes into a read-only folder")
+    def test_a_card_that_cant_be_removed_still_reports_the_recorded_answer(self):
+        now = self.fingerprint(self.project("queue", "add", *CARD, "call", "keep the v1 export").stdout)
+        (self.dir / "cards").chmod(0o555)
+        try:
+            done = self.project("queue", "done", f"1@{now}", "--answer", "yes · the user: 'a'")
+        finally:
+            (self.dir / "cards").chmod(0o755)
+        self.assertEqual(done.stdout, "done 1: call · keep the v1 export\nNothing waits on the user.\n")
+        self.assertIn("card 1 stays in", done.stderr)
+        self.assertIn("asked keep the v1 export → yes · the user: 'a'", self.text())
+
+    def test_an_item_without_a_card_file_reads_as_none(self):
+        self.project("queue", "add", *CARD, "call", "keep the v1 export")
+        self.project("queue", "add", *CARD, "call", "drop the beta flag")
+        for ident in (1, 2):
+            (self.dir / "cards" / f"{ident}.md").unlink()
+        self.project("queue", "done", "1", "--answer", "yes · the user: 'a'")
+        refused = self.project("queue", "done", "2@000000000000", "--answer", "a", code=1).stderr
+        [none] = set(re.findall(r"\b[0-9a-f]{12}\b", refused)) - {"000000000000"}
+        self.project("queue", "done", f"2@{none}", "--answer", "yes · the user: 'a'")
+        self.assertNotIn("drop the beta flag |", self.text())
+
+    def test_a_card_that_cant_be_written_queues_nothing(self):
+        cards_is_a_file = self.dir / "cards"
+        cards_is_a_file.touch()
+        before = self.text()
+        err = self.project("queue", "add", *CARD, "call", "keep the v1 export", code=1).stderr
+        self.assertIn("card 1 can't be written", err)
+        self.assertEqual(self.text(), before)
+        cards_is_a_file.unlink()
+        out = self.project("queue", "add", *CARD, "call", "keep the v1 export").stdout
+        self.assertTrue(out.startswith("queued 1: "), out)
+        self.assertEqual(self.card(1), CARD[1] + "\n")
 
 
 
@@ -399,17 +534,17 @@ class Batch(Fixture, unittest.TestCase):
     """Calls of one batch waiting at the same moment go on one card, so one go answers them."""
 
     def test_add_with_a_batch_puts_the_batch_on_one_card(self):
-        self.project("queue", "add", "call", "keep the v1 export")
+        self.project("queue", "add", *CARD, "call", "keep the v1 export")
         for name in ("post the reply to Ana on #41", "re-request Ana on #42"):
-            self.project("queue", "add", "call", name, "--from", "rv", "--batch", "post")
+            self.project("queue", "add", *CARD, "call", name, "--from", "rv", "--batch", "post")
         self.assertIn("| # | Kind | Name | From | Since | Batch |", self.text())
         self.assertIn("| 1 | call | keep the v1 export | coordinator |", self.text())
         out = self.project("queue", "done", "1", "--answer", "keep · the user: 'a'").stdout
         self.assertIn("\n✅ **keep the v1 export**: \n2 of 2 need you, on one card 🟡 · post · 2 post the reply to Ana "
                       "on #41; 3 re-request Ana on #42\n", out)
         self.assertIn("--batch takes one word",
-                      self.project("queue", "add", "call", "post it", "--batch", "post it", code=1).stderr)
-        self.project("queue", "add", "call", "approve #43", "--from", "rv")
+                      self.project("queue", "add", *CARD, "call", "post it", "--batch", "post it", code=1).stderr)
+        self.project("queue", "add", *CARD, "call", "approve #43", "--from", "rv")
         self.assertIn("batched 4: post · approve #43", self.project("queue", "batch", "post", "4").stdout)
 
     def test_the_first_batched_add_writes_the_column_and_keeps_every_row(self):
@@ -508,7 +643,7 @@ class PriorityLine(unittest.TestCase):
         for kind, name, source in [("call", "keep the v1 export", "export-v2"),
                                    ("call", "post the reply to Ana on #41", "rv41"),
                                    ("call", "approve #410 for Ben", "rv410")]:
-            self.run_in(self.other, "queue", "add", kind, name, "--from", source)
+            self.run_in(self.other, "queue", "add", *CARD, kind, name, "--from", source)
 
     def run_in(self, folder, *args, code=0):
         result = subprocess.run([sys.executable, str(SCRIPT), str(folder), *args], capture_output=True, text=True)
@@ -555,8 +690,8 @@ class PriorityLine(unittest.TestCase):
         self.assertEqual(self.order(), ["1", "2", "3"], "a priority that names nothing here leaves the order as before")
 
     def test_it_reads_pr_ranges_and_urls_keeps_the_words_and_echoes_each_line(self):
-        self.run_in(self.other, "queue", "add", "call", "mark #6242–#6244 ready", "--from", "w")
-        self.run_in(self.other, "queue", "add", "call", "post on https://github.com/o/r/pull/7001", "--from", "w")
+        self.run_in(self.other, "queue", "add", *CARD, "call", "mark #6242–#6244 ready", "--from", "w")
+        self.run_in(self.other, "queue", "add", *CARD, "call", "post on https://github.com/o/r/pull/7001", "--from", "w")
         said = self.run_in(self.heard, "priority", "set", 'only the "urgent" PRs', "--match", "#6243", "#7001").stdout
         self.assertIn('match: #6243, #7001 · "only the "urgent" PRs"', said)
         self.assertEqual(self.order()[:2], ["4", "5"], "a range and a URL name their PRs")
@@ -1017,7 +1152,7 @@ class Status(unittest.TestCase):
         self.assertEqual(data["decisions"][-1], "- 2026-11-14 · coordinator: call 14.")
 
     def test_the_queue_comes_in_queue_shows_order_under_a_priority(self):
-        self.run_project("queue", "add", "call", "approve the urgent export PR")
+        self.run_project("queue", "add", *CARD, "call", "approve the urgent export PR")
         self.run_project("priority", "set", "urgent first", "--match", "urgent")
         shown = self.run_project("queue", "show")
         names = [item["name"] for item in self.status("--no-live")["queue"]]

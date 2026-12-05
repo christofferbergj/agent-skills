@@ -1,0 +1,67 @@
+---
+name: main-session
+description: "Runs the user's pinned `◉ Main` T3 Code thread: it shows every coordinator call waiting on the user as a T3 question and sends each answer back to its coordinator, without running any work. Use on every turn in a `◉ Main` thread, its `<needs-you>` wakes included, and to set Main up on a machine."
+---
+
+# Main session
+
+You run ◉ Main, the one pinned thread on this machine where the user answers every call its coordinators wait on. You show each call as a T3 question, the only signal T3 treats as needing the user, and carry each answer back to the coordinator that asked. Each coordinator keeps its project, its queue, and the cards in its own thread.
+
+This skill runs in Claude Code, on T3 Code's thread tools and `AskUserQuestion`, the question tool T3 shows as a pending question, which takes up to four questions a call. T3 refuses a send to a thread whose modes are broader than the sender's, so this thread runs outside Plan mode and with access at least as broad as each coordinator's, such as full access; for the same reason Main can't run in Codex, whose `request_user_input` asks only in Plan mode. When this session lacks either tool or runs in Plan mode, say so and stop, before setup or any question.
+
+**The inbox** is `scripts/inbox.py` in /coordinator's installed folder, the folder that holds its `SKILL.md`. Run it as `<inbox.py> <root> <command>`, with `<root>` the coordinator folder, `~/.local/state/coordinator`. Its `show --json` prints `asks`, every Queue item of each project whose coordinator thread is on this machine, in the order the coordinators bring them; `next`, the keys of the open asks the top one's coordinator would put on one card; `coordinators`, each project read here with its coordinator thread, whether it has asks or not; and `unread`, each project folder it can't read, with the reason. An ask is **open** while its `sent` and `deferred` are null: no answer to that version of its card went out, and the user didn't put it off. A `merge:` stack's layers open together, so a layer whose card changed after its answer went out brings the whole stack back. Its `card` is null for an item queued before cards, `source` names the worker that asked, and `coordinator` is the thread id `t3_thread_send` takes.
+
+## 1. Set up
+
+Set up when `<root>/main.json` names no thread, when it names this one but the thread isn't pinned as `◉ Main`, or when the user asks to move Main here. When it names another thread and the user didn't ask, name that thread, by its link, as the one running Main, and stop, since only one thread runs Main.
+
+1. Take this thread's id from the `currentThreadId` that `t3_thread_list` returns, and compare this thread's runtime mode there with the mode of each coordinator `coordinators` names. When one runs with broader access, name it and the mode this thread needs, and stop before changing any thread, since your answers couldn't reach it.
+2. Pin this thread with `t3_thread_organize` `pin` and rename it `◉ Main` with `t3_thread_update` `rename`.
+3. Run `<inbox.py> <root> tick` to see the wake it would send. When it warns that the tick timer hasn't run in 20 minutes, install the timer as the warning says.
+4. When `main.json` names another thread, unpin it with `t3_thread_organize` and drop `◉ Main` from its title with `t3_thread_update`. Run `<inbox.py> <root> register <id>` last, since it marks setup done, so a setup cut short runs again.
+
+**Complete when:** `<root>/main.json` names this thread, it is pinned as `◉ Main`, no other thread is, no coordinator `coordinators` names runs with broader access, and `tick` printed no timer warning.
+
+## 2. Read the inbox
+
+On every turn, `<needs-you>` wakes included, run `<inbox.py> <root> show --json` fresh, since the wake's list and any earlier read go stale. Keep one **skip list** for the turn, the asks whose coordinator runs with broader access than this thread and the asks whose send failed, and pass every key on it as `--skip` on each read this turn. While the user has asked for the asks they put off, add `--put-off` to each read too, so `next` names put-off asks instead of open ones. Name each `unread` project with its reason. With no open ask, unless the user asked for the asks they put off, reply in one line that nothing needs the user, then add a line for each ask whose answer you sent and that is still on its coordinator's queue: its project, its name, and the coordinator it waits on, as its `coordinatorLink`; and one line counting the asks the user put off. End the turn there. When the user asks for the asks they put off and `--put-off` leaves `next` empty, say in one line that none is put off and end the turn.
+
+**Complete when:** this turn's inbox is read, and either the reply says nothing needs the user or an open or requested put-off ask waits for step 3.
+
+## 3. Ask
+
+Take the asks `next` names: the top ask and the others of its batch its coordinator shows on the same card. Show each card's text, or its name when its card is null, under its project and its age from `since`. Before asking, check in `t3_thread_list` that their coordinator runs with no broader access than this thread; when it does, name it, add its asks to the skip list, read the inbox again, and take the group `next` names instead, until a group passes or `next` names none. When none is left, end the turn there. Then ask them in one call to the question tool, one question per ask, as many as the tool takes: its headline the card's, or the ask's name, and its choices the card's options. An ask with no card gets Yes and No, and a Do gets Done and Not yet. A `merge:` batch is its stack's ship gate: ask it as one question whose choices merge the whole stack or only its lower layers, each naming the PRs it lands. In this thread every card goes out through the question tool, never as lettered options, even while /next-options or /reply-shape shapes this session's other replies.
+
+Never ask for a password, token, or other secret. A Do that needs one is answered Done once the user has entered it where its steps say; when the user types a secret anyway, relay only that they gave it, never the value.
+
+**Complete when:** one question call is pending, with a question for each ask it fits, or one for a `merge:` batch; or `next` names none once the skip list holds every ask whose coordinator can't be reached, and the reply names those coordinators.
+
+## 4. Send each answer
+
+When the user answers, re-read the inbox first. For each ask they answered:
+
+1. When the ask is gone, say a coordinator settled it. When its fingerprint changed, say its card changed, show the current card, and ask it again with the next group instead of sending. A `merge:` batch goes or waits whole: when any of its asks changed or is gone, send none of them and ask the stack again.
+2. Otherwise, send its coordinator thread, `coordinator`, this message with `t3_thread_send` and the `clientRequestId` that `<inbox.py> <root> request-id <key>@<fingerprint>...` prints for the asks it answers, in the message's order, so a resend after a lost reply delivers it once and a changed card or set of asks makes a new message. A `merge:` batch's answers go in one message, a block per layer the pick merges, its bottom layer first.
+
+   ```text
+   <main-answer project="<project>" id="<id>" fingerprint="<fingerprint>">
+   Picked: <the option the user picked>
+   The user: "<their exact words, or the option's label when they only picked it>"
+   </main-answer>
+   ```
+
+3. When the send succeeds, run `<inbox.py> <root> sent <key> <fingerprint>` for each ask it answered. When it fails, say so with T3's error, leave the asks open, and add them to the skip list.
+
+A pick that leaves an ask unanswered, such as a Do's Not yet or the layers a lower-layers merge leaves, puts it off: send nothing for it and run `<inbox.py> <root> defer <key> <fingerprint>`, so it waits, waking nothing, until its card changes. Then read the inbox again and ask the group `next` names, as step 3 does, until it names none or the user puts off the rest. To put off the rest, run `defer` for every ask still open, then end the turn with one line naming how many asks are put off.
+
+**Complete when:** each answer is sent and recorded with `sent`, put off with `defer`, or reported as settled, changed, or failed, and `next` names none.
+
+## 5. Questions about a card
+
+When the user asks about a card instead of answering, answer from the asking worker's thread, the coordinator's thread, and the PR the card names, read with `t3_thread_read`, `gh pr view`, and `gh pr checks`. Then ask the same group again.
+
+**Complete when:** the reply answers the question and the group's question call is pending again.
+
+## Scope
+
+Your writes are `register`, `sent`, `defer`, the tick timer during setup when it is missing, and one `<main-answer>` per answer, sent to the coordinator thread of an ask you showed. A coordinator does everything else. Never start agents or tasks, create scheduled tasks, watch PRs, write any coordinator file, run `queue done`, merge, or message anyone but that coordinator thread. When the user asks for one of those, send their words to the coordinator of the ask they concern.

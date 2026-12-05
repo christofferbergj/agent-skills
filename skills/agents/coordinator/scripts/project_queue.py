@@ -16,6 +16,8 @@ This module also holds the project.md and file helpers project.py shares, since 
 imports it and it imports nothing of project.py's."""
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import tempfile
@@ -59,7 +61,7 @@ def _line(name: str, value: str) -> str:
 
 
 def _write(path: Path, text: str) -> None:
-    handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=".project.md.")
+    handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     with os.fdopen(handle, "w") as f:
         f.write(text)
     try:
@@ -154,13 +156,21 @@ def queued(lines: list[str], held: Priority | None = None, now: datetime | None 
     first, then the items it takes, then the rest, those two in step 5's order."""
     if (table := _table(lines)) is None:
         return None
-    items = sorted((item for _, item in _rows(lines, table)), key=lambda item: (QUEUE_RANK[item.kind], item.id))
-    if held is None or not any(map(held.takes, items)):  # aging reorders only a queue the priority does
-        return items
-    old = (now or datetime.now()) - AGED
-    waited = lambda item: max(_since(item), held.said)
-    banded = [replace(item, band=0 if waited(item) <= old else 1 if held.takes(item) else 2) for item in items]
-    return sorted(banded, key=lambda item: (0, waited(item), _since(item), item.id) if item.band == 0 else (item.band,))
+    items = [item for _, item in _rows(lines, table)]
+    if held is not None and any(map(held.takes, items)):  # aging reorders only a queue the priority does
+        old = (now or datetime.now()) - AGED
+        items = [replace(item, band=0 if max(_since(item), held.said) <= old else 1 if held.takes(item) else 2)
+                 for item in items]
+    return sorted(items, key=lambda item: (*rank(item, held), item.id))
+
+
+def rank(item: Item, held: Priority | None) -> tuple:
+    """Where an item goes in queued()'s order before ties, which a queue breaks by id and the
+    machine's inbox by age. Each project's queue sets its own bands, so the inbox keeps every
+    project in its coordinator's order."""
+    if item.band == 0:
+        return 0, max(_since(item), held.said), _since(item)
+    return item.band, QUEUE_RANK[item.kind]
 
 
 def _batch_column(lines: list[str], table: Table) -> Table:
@@ -220,15 +230,75 @@ def queue_batch(lines: list[str], key: str, idents: list[int]) -> list[Item]:
     return found
 
 
-def queue_done(lines: list[str], ident: int) -> Item:
-    """Removes item `ident` and returns it."""
+def _find(lines: list[str], ident: int) -> tuple[int, Item]:
     if (table := _table(lines)) is None:
         raise ProjectError("project.md has no Queue")
     for i, item in _rows(lines, table):
         if item.id == ident:
-            del lines[i]
-            return item
+            return i, item
     raise ProjectError(f"no open Queue item {ident}")
+
+
+def open_item(lines: list[str], ident: int) -> Item:
+    return _find(lines, ident)[1]
+
+
+def queue_done(lines: list[str], ident: int) -> Item:
+    """Removes item `ident` and returns it."""
+    i, item = _find(lines, ident)
+    del lines[i]
+    return item
+
+
+CARDS = "cards"
+
+
+def card_file(folder: Path, ident: int) -> Path:
+    return folder / CARDS / f"{ident}.md"
+
+
+def card_text(text: str) -> str:
+    """The card as read_card will read it back, with its line endings made \\n, so the fingerprint
+    `queue add` and `queue card` print matches the inbox's."""
+    if not text.strip():
+        raise ProjectError("--card takes the card's text, or - to read it from standard input")
+    return text.replace("\r\n", "\n").replace("\r", "\n").strip()
+
+
+def read_card(folder: Path, ident: int) -> str | None:
+    """Item `ident`'s card, or None for an item queued before cards, which has none."""
+    path = card_file(folder, ident)
+    try:
+        return path.read_text().strip()
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError) as error:
+        raise ProjectError(f"{path} can't be read ({error}): rewrite it with `queue card {ident}`") from error
+
+
+def card_note(folder: Path, items: list[Item]) -> str | None:
+    """The line naming each item queued before cards, which ◉ Main can show only by its name."""
+    uncarded = [str(item.id) for item in items if not card_file(folder, item.id).exists()]
+    return (f"no card for item{'s' if len(uncarded) > 1 else ''} {', '.join(uncarded)}, so ◉ Main shows only the "
+            "name: write each with `queue card <id> -`") if uncarded else None
+
+
+def write_card(folder: Path, ident: int, text: str) -> None:
+    try:
+        (folder / CARDS).mkdir(exist_ok=True)
+        _write(card_file(folder, ident), text + "\n")
+    except OSError as error:
+        raise ProjectError(f"card {ident} can't be written ({error}), so nothing changed") from error
+
+
+FINGERPRINT = re.compile(r"[0-9a-f]{12}\Z")  # what fingerprint() returns
+
+
+def fingerprint(item: Item, card: str | None) -> str:
+    """One version of an ask as the user sees it, computed on read and never stored: a revised
+    card, name, or batch is a new fingerprint, so an answer to an older one can be refused."""
+    fields = json.dumps([item.kind, item.name, item.batch, card], ensure_ascii=False)
+    return hashlib.sha256(fields.encode()).hexdigest()[:12]
 
 
 def card(items: list[Item]) -> list[Item]:
@@ -241,12 +311,12 @@ def card(items: list[Item]) -> list[Item]:
                    if top.batch and item.batch == top.batch and (whole or item.band == top.band))]
 
 
-def queue_show(items: list[Item] | None, answered: Item | None = None) -> str:
+def queue_show(items: list[Item] | None, answered: list[Item] = ()) -> str:
     """The strip a reply carries, `1 of <total> need you · <name> · <from>`, or for a card of
     several `<n> of <total> need you, on one card · <batch> · <id> <name>; ...`, then every item.
 
-    After `queue done`, answered is the item it took off. The output then opens on the reply's
-    confirmation line, `✅ **<answered>**: `, and the strip leads with what the next card shows,
+    After `queue done`, answered is what it took off. The output then opens on the reply's
+    confirmation line, `✅ **<answered>**: `, naming each, and the strip leads with what the next card shows,
     marked 🟡, so the user sees the subject changed. On Dec 3, 2026 a user answered one scope
     card, got a card on another subject whose headline opened on the first, and asked which one
     it was about. A `*` in the name is escaped, so a name holding `**` stays inside the bold."""
@@ -263,7 +333,8 @@ def queue_show(items: list[Item] | None, answered: Item | None = None) -> str:
         strip = f"{items[0].name}{mark} · 1 of {len(items)} need you · {items[0].source}"
     else:
         strip = f"1 of {len(items)} need you · {items[0].name} · {items[0].source}"
-    confirm = [f"✅ **{answered.name.replace('*', chr(92) + '*')}**: "] if answered else []
+    names = ", ".join(f"**{item.name.replace('*', chr(92) + '*')}**" for item in answered)
+    confirm = [f"✅ {names}: "] if answered else []
     return "\n".join([*confirm, strip, *(f"  {item.id} {item.kind} · {item.name} · {item.source} · since {item.since}"
                                          + (f" · {item.batch}" if item.batch else "") for item in items)])
 
