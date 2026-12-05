@@ -1,8 +1,7 @@
 #!/bin/sh
 # Ticks every coordinator project on this machine, then ◉ Main: the timer in references/tick.md
 # runs it every 10 minutes. `project.py <folder> tick --send` skips a project whose Heartbeat
-# isn't `tick`, and `inbox.py tick --send` does nothing until a ◉ Main registers, so this only
-# touches what was turned on. One failure leaves the rest to run.
+# isn't `tick`, so this only touches what was turned on. One failure leaves the rest to run.
 # Usage: tick.sh [coordinator folder, default ~/.local/state/coordinator]
 root="${1:-$HOME/.local/state/coordinator}"
 PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"  # a timer starts with a bare PATH

@@ -386,9 +386,6 @@ FINGERPRINT = re.compile(r" · fingerprint ([0-9a-f]{12})$", re.M)
 
 
 class Cards(Fixture, unittest.TestCase):
-    """Each ask's card in cards/<id>.md, for ◉ Main to show, and a fingerprint of the ask as the
-    user saw it, so an answer to an older card is refused."""
-
     def card(self, ident):
         return (self.dir / "cards" / f"{ident}.md").read_text()
 
@@ -438,7 +435,7 @@ class Cards(Fixture, unittest.TestCase):
         self.project("queue", "add", *CARD, "call", "keep the v1 export")
         self.project("queue", "add", *CARD, "call", "drop the beta flag")
         for ident in (1, 2):
-            (self.dir / "cards" / f"{ident}.md").unlink()  # as an item queued before cards has none
+            (self.dir / "cards" / f"{ident}.md").unlink()
         self.project("queue", "done", "1", "--answer", "yes · the user: 'a'")
         refused = self.project("queue", "done", "2", "--answer", "a", "--if", "000000000000", code=1).stderr
         [none] = set(re.findall(r"\b[0-9a-f]{12}\b", refused)) - {"000000000000"}
@@ -446,7 +443,8 @@ class Cards(Fixture, unittest.TestCase):
         self.assertNotIn("drop the beta flag |", self.text())
 
     def test_a_card_that_cant_be_written_leaves_the_row_to_fall_back_on_its_name(self):
-        (self.dir / "cards").write_text("")  # a file where the folder goes
+        cards_is_a_file = self.dir / "cards"
+        cards_is_a_file.touch()
         err = self.project("queue", "add", *CARD, "call", "keep the v1 export", code=1).stderr
         self.assertIn("queue card 1", err)
         self.assertIn("| 1 | call | keep the v1 export |", self.text())

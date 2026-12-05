@@ -8,8 +8,7 @@ rebuilding it from memory:
   | # | Kind | Name | From | Since | Batch |
 
 A Batch column, written the first time `queue add --batch` or `queue batch` names one, marks
-calls one card can carry, such as `post` or `merge:<stack>`. Each item's card, the full card
-◉ Main shows the user, is `cards/<id>.md` beside project.md. The priority is one line in
+calls one card can carry, such as `post` or `merge:<stack>`. The priority is one line in
 priority.md, in the folder that holds every project folder: the user says it once, in their
 words, and every coordinator on the machine orders its queue and queued units by it.
 
@@ -157,13 +156,20 @@ def queued(lines: list[str], held: Priority | None = None, now: datetime | None 
     first, then the items it takes, then the rest, those two in step 5's order."""
     if (table := _table(lines)) is None:
         return None
-    items = sorted((item for _, item in _rows(lines, table)), key=lambda item: (QUEUE_RANK[item.kind], item.id))
-    if held is None or not any(map(held.takes, items)):  # aging reorders only a queue the priority does
-        return items
-    old = (now or datetime.now()) - AGED
-    waited = lambda item: max(_since(item), held.said)
-    banded = [replace(item, band=0 if waited(item) <= old else 1 if held.takes(item) else 2) for item in items]
-    return sorted(banded, key=lambda item: (0, waited(item), _since(item), item.id) if item.band == 0 else (item.band,))
+    items = [item for _, item in _rows(lines, table)]
+    if held is not None and any(map(held.takes, items)):  # aging reorders only a queue the priority does
+        old = (now or datetime.now()) - AGED
+        items = [replace(item, band=0 if max(_since(item), held.said) <= old else 1 if held.takes(item) else 2)
+                 for item in items]
+    return sorted(items, key=lambda item: (*rank(item, held), item.id))
+
+
+def rank(item: Item, held: Priority | None) -> tuple:
+    """Where an item goes in queued()'s order before ties, which a queue breaks by id and the
+    machine's inbox by age, so it compares items across projects under one priority."""
+    if item.band == 0:
+        return 0, max(_since(item), held.said), _since(item)
+    return item.band, QUEUE_RANK[item.kind]
 
 
 def _batch_column(lines: list[str], table: Table) -> Table:
@@ -224,7 +230,6 @@ def queue_batch(lines: list[str], key: str, idents: list[int]) -> list[Item]:
 
 
 def _find(lines: list[str], ident: int) -> tuple[int, Item]:
-    """Open item `ident` and the index of its row."""
     if (table := _table(lines)) is None:
         raise ProjectError("project.md has no Queue")
     for i, item in _rows(lines, table):
@@ -244,7 +249,7 @@ def queue_done(lines: list[str], ident: int) -> Item:
     return item
 
 
-CARDS = "cards"  # beside project.md, one `<id>.md` per open item
+CARDS = "cards"
 
 
 def card_file(folder: Path, ident: int) -> Path:

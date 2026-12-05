@@ -1,7 +1,3 @@
-"""inbox.py against coordinator folders that project.py writes and the fake `t3` on PATH from
-test_tick.py. The rule under test: ◉ Main sees every open ask on this machine in each
-coordinator's order, and a new or revised ask wakes it once.
-Run: python3 -m unittest discover -s skills/agents/coordinator/scripts/tests"""
 import json, os, pathlib, re, subprocess, sys, tempfile, time, unittest
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
@@ -64,7 +60,6 @@ class Inbox(unittest.TestCase):
         return messages
 
     def woken(self):
-        """The one wake ◉ Main got since the last call, or None."""
         messages = self.sent()
         self.assertLessEqual(len(messages), 1, messages)
         self.assertTrue(all(message["to"] == "main" for message in messages))

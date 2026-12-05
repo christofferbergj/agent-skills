@@ -377,7 +377,7 @@ def _archive(folder: Path, snapshot: bytes, archive: str) -> None:
 ACTIVE = {"preparing", "queued", "starting", "running", "waiting"}  # T3's run statuses still under way
 THREAD_ROW = re.compile(r"(running|overdue|unknown)\b")  # a row whose thread should be running
 PR_ROW = re.compile(r"(running|overdue|unknown|waiting|stuck)\b")  # a row whose PR is still open work
-LINK = re.compile(r"t3-thread://v2/([^/>\s)]+)/([^>\s)]+)")  # bare, in <…>, or a Markdown link's (…)
+LINK = re.compile(r"t3-thread://v2/(?P<environment>[^/>\s)]+)/(?P<thread>[^>\s)]+)")  # bare, in <…>, or a Markdown link's (…)
 REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 # Seconds with no new thread item before a worker counts as stalled, by its thread's status. A
 # waiting worker's background work wakes it when it ends: of 938 such waits upstream measured
@@ -1277,8 +1277,6 @@ def main(argv: list[str]) -> int:
             shown = queue_show(items, answered)
             if head:  # after the response is built, so a failure to build it leaves the file as it was
                 _write(path, "\n".join(lines))
-            # Cards change after rows: a crash between leaves a new item whose card reads as none, or a
-            # closed item's card, which nothing reads since ids are never reused.
             if card is not None:
                 write_card(args.dir, item.id, card)
             if answered:
