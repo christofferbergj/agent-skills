@@ -31,13 +31,13 @@ Run `fetch`, then `compare --fetch` with `--resume`. Save the inventory, fetch r
 
 1. Owner answers and comments not yet applied, and maintenance branches pushed without a PR.
 2. Changed upstream skills, which the compare summary lists under `toReview`, and shared inputs, and every source whose fetch failed.
-3. New, removed, or moved upstream skills in the catalog's suites.
+3. New, removed, or moved upstream skills in the catalog's suites, and each skill on Emil Kowalski's skills page, https://aiforui.dev/skills, that the catalog neither maps nor excludes and no carried item or question holds. Fetch the page as Markdown from https://aiforui.dev/skills.md, and treat a failed fetch as a failed source.
 4. Skills in `changedSince`, including new skills, and the inputs in `contextChanged`.
 5. In audit mode only: carried items, overdue ones first; the inventory's `fidelityBacklog`; skills the checkpoint lists as pending; then the oldest `staleReviews`, up to a quarter of the library.
 
 When items 1 to 4 are empty in upstream mode, save a checkpoint from the compare reports, prune old runs, run `release`, and stop. A quiet run needs no branch, checks, review, PR, or report.
 
-**Complete when:** every unapplied owner answer, branch pushed without a PR, compare report entry, failed source, `changedSince` skill, and `contextChanged` input, and in audit mode every carried item, `fidelityBacklog` record, pending skill, and the oldest `staleReviews` up to a quarter of the library, is on the worklist or recorded as unchanged, or the run has stopped as a quiet run.
+**Complete when:** every unapplied owner answer, branch pushed without a PR, compare report entry, failed source, new skill on Emil Kowalski's skills page, `changedSince` skill, and `contextChanged` input, and in audit mode every carried item, `fidelityBacklog` record, pending skill, and the oldest `staleReviews` up to a quarter of the library, is on the worklist or recorded as unchanged, or the run has stopped as a quiet run.
 
 ## 3. Decide and repair
 
@@ -61,7 +61,7 @@ Advance a skill's reviewed-through position only when its whole upstream delta i
 
 ## 5. Deliver
 
-Commit library changes and changes to this skill's own process on their separate maintenance branches, push each by the guide's push rule, and create or update one draft PR for each, within the action grant: the scheduled prompt's grant for a scheduled run, and the user's request for an invoked one. Once each PR is verified, settle runtime state: remove the carried items its commits finish or its description asks, and the questions whose answers its commits record, then save the checkpoint with this run's finished local reviews, adding `--context-reviewed` with the affected skills after step 3 reviewed a context change; a checkpoint never advances a position. Prune old runs, then run `release`.
+Commit library changes and changes to this skill's own process on their separate maintenance branches, push each by the guide's push rule, and create or update one draft PR for each, within the action grant: the scheduled prompt's grant for a scheduled run, and the user's request for an invoked one. Once each PR is verified, settle runtime state: remove the carried items its commits finish or its description asks, and the questions whose answers its commits record or whose decision its commits make unnecessary, then save the checkpoint with this run's finished local reviews, adding `--context-reviewed` with the affected skills after step 3 reviewed a context change; a checkpoint never advances a position. Prune old runs, then run `release`.
 
 Report what changed, the questions waiting on the owner, failures such as failed sources and discarded leftovers, and coverage still pending.
 
