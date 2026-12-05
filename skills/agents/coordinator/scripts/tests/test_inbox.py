@@ -175,6 +175,19 @@ class Inbox(unittest.TestCase):
         self.assertEqual(skipping("--skip", "alpha#1"), ["beta#1"], "the stack waits whole")
         self.assertEqual(skipping("--skip", "alpha#1", "--skip", "beta#1"), [], "repeated skips add up")
 
+    def test_put_off_takes_next_from_the_put_off_asks_with_the_same_skips(self):
+        for project in ("alpha", "beta", "gamma"):
+            self.ask(project, "call", "approve?", since="2026-12-01 09:00")
+        self.ask("delta", "call", "still open", since="2026-12-02 09:00")
+        for ask in self.show()["asks"][:3]:
+            self.inbox("defer", ask["key"], ask["fingerprint"])
+        def put_off(*skips):
+            return json.loads(self.inbox("show", "--json", "--put-off", *(f"--skip={key}" for key in skips)).stdout)["next"]
+        self.assertEqual(self.show()["next"], ["delta#1"])
+        self.assertEqual((put_off(), put_off("alpha#1"), put_off("alpha#1", "beta#1")),
+                         (["alpha#1"], ["beta#1"], ["gamma#1"]))
+        self.assertEqual(put_off("alpha#1", "beta#1", "gamma#1"), [])
+
     def test_show_names_every_coordinator_read_here_even_with_an_empty_queue(self):
         self.project("alpha", "queue", "show")
         self.assertEqual(self.show()["coordinators"], [{"project": "alpha", "coordinator": "lead-alpha",
