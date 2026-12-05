@@ -444,6 +444,18 @@ class Cards(Fixture, unittest.TestCase):
         self.assertIn("asked keep the v1 export → yes · the user: 'a'", self.text())
         self.assertFalse((self.dir / "cards" / "1.md").exists())
 
+    @unittest.skipIf(os.geteuid() == 0, "root writes into a read-only folder")
+    def test_a_card_that_cant_be_removed_still_reports_the_recorded_answer(self):
+        now = self.fingerprint(self.project("queue", "add", *CARD, "call", "keep the v1 export").stdout)
+        (self.dir / "cards").chmod(0o555)
+        try:
+            done = self.project("queue", "done", "1", "--answer", "yes · the user: 'a'", "--if", now)
+        finally:
+            (self.dir / "cards").chmod(0o755)
+        self.assertEqual(done.stdout, "done 1: call · keep the v1 export\nNothing waits on the user.\n")
+        self.assertIn("card 1 stays in", done.stderr)
+        self.assertIn("asked keep the v1 export → yes · the user: 'a'", self.text())
+
     def test_an_item_without_a_card_file_reads_as_none(self):
         self.project("queue", "add", *CARD, "call", "keep the v1 export")
         self.project("queue", "add", *CARD, "call", "drop the beta flag")

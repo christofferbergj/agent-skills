@@ -1302,8 +1302,11 @@ def main(argv: list[str]) -> int:
                 write_card(args.dir, added.id, card)
             if head:  # after the response is built, so a failure to build it leaves the file as it was
                 _write(path, "\n".join(lines))
-            if answered:
-                card_file(args.dir, answered.id).unlink(missing_ok=True)
+            if answered:  # the answer is recorded, so a card left behind only warns; nothing reads it without its row
+                try:
+                    card_file(args.dir, answered.id).unlink(missing_ok=True)
+                except OSError as error:
+                    _warn(f"card {answered.id} stays in {args.dir / 'cards'} ({error}), with no row to read it")
             print("\n".join([*head, shown, *([note] if note else [])]))
             return 0
         if args.command in ("decide", "learn"):
