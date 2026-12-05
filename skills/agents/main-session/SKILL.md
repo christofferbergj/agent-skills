@@ -24,17 +24,17 @@ Set up when `<root>/main.json` names no thread, when it names this one but the t
 
 ## 2. Read the inbox
 
-On every turn, `<needs-you>` wakes included, run `<inbox.py> <root> show --json` fresh, since the wake's list and any earlier read go stale. Name each `unread` project with its reason. With no open ask, unless the user asked for the asks they put off, reply in one line that nothing needs the user, then add a line for each ask whose answer you sent and that is still on its coordinator's queue: its project, its name, and the coordinator it waits on, as its `coordinatorLink`; and one line counting the asks the user put off. End the turn there. When the user asks for the asks they put off, step 3 takes the first put-off ask in the inbox's order and the rest of its batch instead of `next`; when none is put off, say so in one line and end the turn.
+On every turn, `<needs-you>` wakes included, run `<inbox.py> <root> show --json` fresh, since the wake's list and any earlier read go stale. Keep one **skip list** for the turn, the asks whose coordinator runs with broader access than this thread and the asks whose send failed, and pass every key on it as `--skip` on each read this turn. While the user has asked for the asks they put off, add `--put-off` to each read too, so `next` names put-off asks instead of open ones. Name each `unread` project with its reason. With no open ask, unless the user asked for the asks they put off, reply in one line that nothing needs the user, then add a line for each ask whose answer you sent and that is still on its coordinator's queue: its project, its name, and the coordinator it waits on, as its `coordinatorLink`; and one line counting the asks the user put off. End the turn there. When the user asks for the asks they put off and `--put-off` leaves `next` empty, say in one line that none is put off and end the turn.
 
 **Complete when:** this turn's inbox is read, and either the reply says nothing needs the user or an open or requested put-off ask waits for step 3.
 
 ## 3. Ask
 
-Take the asks `next` names, the top open ask and the others of its batch its coordinator shows on the same card, or the put-off group step 2 took. Show each card's text, or its name when its card is null, under its project and its age from `since`. Before asking, check in `t3_thread_list` that their coordinator runs with no broader access than this thread; when it does, name it, read the inbox again with `--skip` for its asks, and take the group `next` names instead. Then ask them in one call to the question tool, one question per ask, as many as the tool takes: its headline the card's, or the ask's name, and its choices the card's options. An ask with no card gets Yes and No, and a Do gets Done and Not yet. A `merge:` batch is its stack's ship gate: ask it as one question whose choices merge the whole stack or only its lower layers, each naming the PRs it lands. In this thread every card goes out through the question tool, never as lettered options, even while /next-options or /reply-shape shapes this session's other replies.
+Take the asks `next` names: the top ask and the others of its batch its coordinator shows on the same card. Show each card's text, or its name when its card is null, under its project and its age from `since`. Before asking, check in `t3_thread_list` that their coordinator runs with no broader access than this thread; when it does, name it, add its asks to the skip list, read the inbox again, and take the group `next` names instead, until a group passes or `next` names none. When none is left, end the turn there. Then ask them in one call to the question tool, one question per ask, as many as the tool takes: its headline the card's, or the ask's name, and its choices the card's options. An ask with no card gets Yes and No, and a Do gets Done and Not yet. A `merge:` batch is its stack's ship gate: ask it as one question whose choices merge the whole stack or only its lower layers, each naming the PRs it lands. In this thread every card goes out through the question tool, never as lettered options, even while /next-options or /reply-shape shapes this session's other replies.
 
 Never ask for a password, token, or other secret. A Do that needs one is answered Done once the user has entered it where its steps say; when the user types a secret anyway, relay only that they gave it, never the value.
 
-**Complete when:** one question call is pending, with a question for each ask it fits, or one for a `merge:` batch.
+**Complete when:** one question call is pending, with a question for each ask it fits, or one for a `merge:` batch; or `next` names none once the skip list holds every ask whose coordinator can't be reached, and the reply names those coordinators.
 
 ## 4. Send each answer
 
@@ -50,9 +50,9 @@ When the user answers, re-read the inbox first. For each ask they answered:
    </main-answer>
    ```
 
-3. When the send succeeds, run `<inbox.py> <root> sent <key> <fingerprint>` for each ask it answered. When it fails, say so with T3's error and leave the asks open, and don't ask them again this turn.
+3. When the send succeeds, run `<inbox.py> <root> sent <key> <fingerprint>` for each ask it answered. When it fails, say so with T3's error, leave the asks open, and add them to the skip list.
 
-A pick that leaves an ask unanswered, such as a Do's Not yet or the layers a lower-layers merge leaves, puts it off: send nothing for it and run `<inbox.py> <root> defer <key> <fingerprint>`, so it waits, waking nothing, until its card changes. Then read the inbox again, adding `--skip <key>...` for each ask whose send failed this turn so `next` passes over it, and ask the group `next` names, until it names none or the user puts off the rest. To put off the rest, run `defer` for every ask still open, then end the turn with one line naming how many asks are put off.
+A pick that leaves an ask unanswered, such as a Do's Not yet or the layers a lower-layers merge leaves, puts it off: send nothing for it and run `<inbox.py> <root> defer <key> <fingerprint>`, so it waits, waking nothing, until its card changes. Then read the inbox again and ask the group `next` names, as step 3 does, until it names none or the user puts off the rest. To put off the rest, run `defer` for every ask still open, then end the turn with one line naming how many asks are put off.
 
 **Complete when:** each answer is sent and recorded with `sent`, put off with `defer`, or reported as settled, changed, or failed, and `next` names none.
 
