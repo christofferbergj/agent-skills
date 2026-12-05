@@ -38,7 +38,7 @@ Never ask for a password, token, or other secret. A Do that needs one is answere
 
 ## 4. Send each answer
 
-When the user answers, re-read the inbox first. Words they typed into an answer that ask about a card or a project, or that give a project words instead of answering the card, go to step 5 or step 6; ask again the asks they leave open. For each ask they answered:
+When the user answers, re-read the inbox first. Words they typed into an answer that ask about a card or a project, or that give a project words instead of answering the card, leave that ask open and go to step 5 or step 6 once the answers are sent. For each ask they answered:
 
 1. When the ask is gone, say a coordinator settled it. When its fingerprint changed, say its card changed, show the current card, and ask it again with the next group instead of sending. A `merge:` batch goes or waits whole: when any of its asks changed or is gone, send none of them and ask the stack again.
 2. Otherwise, send its coordinator thread, `coordinator`, this message with `t3_thread_send` and the `clientRequestId` that `<inbox.py> <root> request-id <key>@<fingerprint>...` prints for the asks it answers, in the message's order, so a resend after a lost reply delivers it once and a changed card or set of asks makes a new message. A `merge:` batch's answers go in one message, a block per layer the pick merges, its bottom layer first.
@@ -60,9 +60,9 @@ A pick that leaves an ask unanswered, such as a Do's Not yet or the layers a low
 
 **Find the project** the user names among `coordinators` and `unread`, for this step and step 6. When the name fits several projects, or fits none but resembles some, ask which with the question tool, in a call of its own, its choices the projects that fit best, up to three, and None of these, and carry on with the one they pick. When it resembles none, or they pick None of these, say no coordinator on this machine runs it. When it is an `unread` project, give its reason and act on nothing for it.
 
-When the user asks about a card instead of answering, answer from the asking worker's thread, the coordinator's thread, and the PR the card names, read with `t3_thread_read`, `gh pr view`, and `gh pr checks`. When they ask where a project stands, answer from `<project.py> <root>/<project> status`, run with /coordinator's `scripts/project.py` beside the inbox. Then ask again any group that was pending.
+When the user asks about a card instead of answering, answer from the asking worker's thread, the coordinator's thread, and the PR the card names, read with `t3_thread_read`, `gh pr view`, and `gh pr checks`. When they ask where a project stands, answer from `<project.py> <root>/<project> status`, run with /coordinator's `scripts/project.py` beside the inbox.
 
-**Complete when:** the reply answers the question, says no coordinator here runs the project, or gives its `unread` reason, and any group that was pending is pending again.
+**Complete when:** the reply answers the question, says no coordinator here runs the project, or gives its `unread` reason.
 
 ## 6. Words for a coordinator
 
@@ -74,9 +74,9 @@ The user: "<their exact words>"
 </main-forward>
 ```
 
-Give it the `clientRequestId` that `<inbox.py> <root> forward-id <project> <item>` prints, with `<item>` the `itemId` that `t3_thread_read` on this thread gives the item holding the words, their message or the question they answered, so a resend after a lost reply delivers it once and a new message gets a new id. When the send succeeds, confirm in one line, naming the coordinator by its `coordinatorLink`. When it fails, say so with T3's error. Then ask again any group that was pending.
+Give it the `clientRequestId` that `<inbox.py> <root> forward-id <project> <item>` prints, with `<item>` the `itemId` that `t3_thread_read` on this thread gives the item holding the words, their message or the question they answered, so a resend after a lost reply delivers it once and a new message gets a new id. When the send succeeds, confirm in one line, naming the coordinator by its `coordinatorLink`. When it fails, say so with T3's error.
 
-**Complete when:** the user's words, exact but for a withheld secret, reached the coordinator of the project they meant, or went through step 4 as an answer; or the reply says no coordinator here runs the project, gives its `unread` reason, or names T3's error; and any group that was pending is pending again.
+**Complete when:** the user's words, exact but for a withheld secret, reached the coordinator of the project they meant, or went through step 4 as an answer; or the reply says no coordinator here runs the project, gives its `unread` reason, or names T3's error.
 
 ## Scope
 
