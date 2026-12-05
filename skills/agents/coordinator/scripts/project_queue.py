@@ -166,7 +166,8 @@ def queued(lines: list[str], held: Priority | None = None, now: datetime | None 
 
 def rank(item: Item, held: Priority | None) -> tuple:
     """Where an item goes in queued()'s order before ties, which a queue breaks by id and the
-    machine's inbox by age, so it compares items across projects under one priority."""
+    machine's inbox by age. Each project's queue sets its own bands, so the inbox keeps every
+    project in its coordinator's order."""
     if item.band == 0:
         return 0, max(_since(item), held.said), _since(item)
     return item.band, QUEUE_RANK[item.kind]
@@ -278,8 +279,10 @@ def write_card(folder: Path, ident: int, text: str) -> None:
         (folder / CARDS).mkdir(exist_ok=True)
         _write(card_file(folder, ident), text + "\n")
     except OSError as error:
-        raise ProjectError(f"item {ident}'s card can't be written ({error}), so it reads as none: fix that, "
-                           f"then run `queue card {ident} -` with the card") from error
+        raise ProjectError(f"card {ident} can't be written ({error}), so nothing changed") from error
+
+
+FINGERPRINT = re.compile(r"[0-9a-f]{12}\Z")  # what fingerprint() returns
 
 
 def fingerprint(item: Item, card: str | None) -> str:

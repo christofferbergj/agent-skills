@@ -442,12 +442,17 @@ class Cards(Fixture, unittest.TestCase):
         self.project("queue", "done", "2", "--answer", "yes · the user: 'a'", "--if", none)
         self.assertNotIn("drop the beta flag |", self.text())
 
-    def test_a_card_that_cant_be_written_leaves_the_row_to_fall_back_on_its_name(self):
+    def test_a_card_that_cant_be_written_queues_nothing(self):
         cards_is_a_file = self.dir / "cards"
         cards_is_a_file.touch()
+        before = self.text()
         err = self.project("queue", "add", *CARD, "call", "keep the v1 export", code=1).stderr
-        self.assertIn("queue card 1", err)
-        self.assertIn("| 1 | call | keep the v1 export |", self.text())
+        self.assertIn("card 1 can't be written", err)
+        self.assertEqual(self.text(), before)
+        cards_is_a_file.unlink()
+        out = self.project("queue", "add", *CARD, "call", "keep the v1 export").stdout
+        self.assertTrue(out.startswith("queued 1: "), out)
+        self.assertEqual(self.card(1), CARD[1] + "\n")
 
 
 

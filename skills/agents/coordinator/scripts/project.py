@@ -210,11 +210,11 @@ def _queued_units(lines: list[str]) -> list[tuple[str, str, str]]:
             for row in _workers(lines)[0] if row.get(COLUMNS["state"], "").startswith("queued")]
 
 
-def _held(folder: Path) -> Priority | None:
-    """The machine's priority, or None with the reason on standard error when it can't be read,
-    so a broken file never stops a queue."""
+def _held(root: Path) -> Priority | None:
+    """The machine's priority from `root`, the folder that holds every project folder, or None
+    with the reason on standard error when it can't be read, so a broken file never stops a queue."""
     try:
-        return priority(folder.resolve().parent)
+        return priority(root)
     except ProjectError as error:
         print(error, file=sys.stderr)
         return None
@@ -385,6 +385,7 @@ REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 STALL = {"running": 3600, "waiting": 1800}
 REPEAT = 3600  # a finding still true this long after it was sent is sent again
 TIMER_STAMP = ".tick"  # touched in the coordinator folder by scripts/tick.sh on each run
+STALE_TIMER = "the tick timer hasn't run in 20 minutes: install it as references/tick.md says"
 IDLE_DRAFT = 1800  # seconds a draft may sit at one head before it needs a named wait
 TIME = r"(?:\d{4}-\d\d-\d\d(?:[ T]\d{1,2}:\d\d(?::\d\d)?)?|\d{1,2}:\d\d(?::\d\d)?)Z?(?:\s*UTC)?"
 TIME_NOTE = re.compile(rf"(?:[·—–,]\s*)?(?:\(\s*since\b[^()]*\)|\(\s*{TIME}\s*\)|(?:since\s+)?{TIME})", re.I)  # when a wait started
@@ -464,6 +465,25 @@ def this_environment() -> str:
         return path.read_text().strip()
     except OSError:
         return ""
+
+
+def elsewhere(link: re.Match | None, here: str) -> bool:
+    """Whether a thread link names another machine's environment, which T3 here can't read or
+    message; a link or an environment that's unknown counts as this machine's."""
+    return bool(link and here and link["environment"] != here)
+
+
+def timer_stale(root: Path) -> bool:
+    """Whether scripts/tick.sh hasn't stamped `root`, the coordinator folder, in 20 minutes."""
+    stamp = root / TIMER_STAMP
+    return not stamp.exists() or time.time() - stamp.stat().st_mtime > 1200
+
+
+def send_thread(thread: str, text: str) -> None:
+    """Queues `text` as the thread's next turn with `t3 thread send`."""
+    code, out = _run(["t3", "thread", "send", thread, "-"], stdin=text)
+    if code:
+        raise ProjectError(f"t3 thread send failed: {out.strip()[:300]}")
 
 
 def _pr(ref: str) -> dict | None:
@@ -1113,7 +1133,7 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
     # A copy of a project whose coordinator runs on another machine: T3 here can't read or
     # message its thread, and that machine's timer ticks it.
     lead, here = LINK.search(_header(lines, "Coordinator")), this_environment()
-    if lead and here and lead.group(1) != here:
+    if elsewhere(lead, here):
         if not send:
             print(f"its coordinator's thread is on environment {lead.group(1)}, not this machine's {here}, "
                   "so that machine's timer ticks it")
@@ -1123,10 +1143,8 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
         state = json.loads(store.read_text()) if store.exists() else {}
     except ValueError:
         state = {}
-    if not send:
-        stamp = folder.parent / TIMER_STAMP
-        if not stamp.exists() or time.time() - stamp.stat().st_mtime > 1200:
-            print("the tick timer hasn't run in 20 minutes: install it as references/tick.md says")
+    if not send and timer_stale(folder.parent):
+        print(STALE_TIMER)
     result = tick(lines, state, time.time(), hold=send)
     if result is None:
         return 1
@@ -1135,10 +1153,7 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
         print("\n".join(f"- {line}" for _, line in due) or "nothing new")
         return 0
     if due:
-        code, out = _run(["t3", "thread", "send", LINK.search(_header(lines, "Coordinator")).group(2), "-"],
-                         stdin=tick_message(lines, due, folder / "project.md"))
-        if code:
-            raise ProjectError(f"t3 thread send failed: {out.strip()[:300]}")
+        send_thread(lead["thread"], tick_message(lines, due, folder / "project.md"))
     _write(store, json.dumps(after, indent=1) + "\n")
     return 0
 
@@ -1243,23 +1258,24 @@ def main(argv: list[str]) -> int:
         if args.command == "tick":
             return _tick(args.dir, lines, args.send)
         if args.command == "status":
-            data = status_data(lines, live=not args.no_live, held=_held(args.dir))
+            data = status_data(lines, live=not args.no_live, held=_held(args.dir.resolve().parent))
             if args.html:
                 print(status_html(data), end="")
             else:
                 print(json.dumps(data, ensure_ascii=False, indent=2))
             return 0
         if args.command == "queue":
-            head, answered, card = [], None, None
+            head, answered, added = [], None, None
+            if args.action in ("add", "card"):
+                card = card_text(sys.stdin.read() if args.card == "-" else args.card)
             if args.action == "card":
-                item, card = open_item(lines, args.ident), card_text(sys.stdin.read() if args.card == "-" else args.card)
+                item = open_item(lines, args.ident)
                 write_card(args.dir, item.id, card)
                 print(f"card {item.id}: {item.kind} · {item.name} · fingerprint {fingerprint(item, card)}")
                 return 0
             if args.action == "add":
-                card = card_text(sys.stdin.read() if args.card == "-" else args.card)
-                item = queue_add(lines, args.kind, args.name, args.source, batch=args.batch)
-                head = [f"queued {item.id}: {item.kind} · {item.name} · fingerprint {fingerprint(item, card)}"]
+                added = queue_add(lines, args.kind, args.name, args.source, batch=args.batch)
+                head = [f"queued {added.id}: {added.kind} · {added.name} · fingerprint {fingerprint(added, card)}"]
             elif args.action == "batch":
                 head = [f"batched {item.id}: {item.batch} · {item.name}"
                         for item in queue_batch(lines, args.key, args.idents)]
@@ -1271,14 +1287,14 @@ def main(argv: list[str]) -> int:
                                            f"{current}, so the answer is to an older card. Leave the item open")
                 item = resolve(lines, args.ident, sys.stdin.read() if args.answer == "-" else args.answer)
                 head, answered = [f"done {item.id}: {item.kind} · {item.name}"], item
-            held = _held(args.dir)
+            held = _held(args.dir.resolve().parent)
             items = queued(lines, held)
             note = held and priority_note(items or [], held, _queued_units(lines), lambda: _listened(lines, "Priority"))
             shown = queue_show(items, answered)
+            if added:  # the card before its row, so a card that can't be written queues nothing
+                write_card(args.dir, added.id, card)
             if head:  # after the response is built, so a failure to build it leaves the file as it was
                 _write(path, "\n".join(lines))
-            if card is not None:
-                write_card(args.dir, item.id, card)
             if answered:
                 card_file(args.dir, answered.id).unlink(missing_ok=True)
             print("\n".join([*head, shown, *([note] if note else [])]))
