@@ -189,8 +189,10 @@ def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = Fals
     if not lead:
         return Inbox(asks, unread, [], coordinators)
     mine = [ask.item for ask in asks if ask.project == lead.project and waits(ask, lead.deferred is not None)]
-    shows = {item.id for item in card([lead.item, *(item for item in mine if item != lead.item)])}
-    return Inbox(asks, unread, [f"{lead.project}#{item.id}" for item in mine if item.id in shows], coordinators)
+    shows = card([lead.item, *(item for item in mine if item != lead.item)])
+    if lead.item.batch.startswith("merge:"):  # a stack is one question, its layers in queue order
+        shows = [item for item in mine if item in shows]
+    return Inbox(asks, unread, [f"{lead.project}#{item.id}" for item in shows], coordinators)
 
 
 def _age(since: str, now: datetime) -> str:

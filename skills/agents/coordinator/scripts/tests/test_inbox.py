@@ -186,11 +186,14 @@ class Inbox(unittest.TestCase):
         posts = [f"alpha#{n}" for n in range(1, 5)]
         self.assertEqual(first(), posts)
         self.assertEqual(first("--first", "beta#1"), ["beta#1"])
-        self.assertEqual(first("--first", "alpha#2"), posts, "a handed ask brings its card once, in queue order")
+        self.assertEqual(first("--first", "alpha#2"), ["alpha#2", "alpha#1", "alpha#3", "alpha#4"],
+                         "a handed ask leads its card, so a call of four questions holds it, and comes once")
         self.assertEqual(first("--first", "gamma#2"), ["gamma#1", "gamma#2"], "a stack goes whole")
         self.assertEqual(first("--first", "beta#1", "--skip", "beta#1"), posts, "a skipped ask isn't asked")
         self.assertEqual(first("--first", "gamma#1", "beta#1"), ["gamma#1", "gamma#2"], "the handed order wins")
         self.assertEqual(first("--first", "gamma#1", "--first", "beta#1"), ["gamma#1", "gamma#2"], "flags add up")
+        self.inbox("sent", "beta#1", self.show()["asks"][4]["fingerprint"])
+        self.assertEqual(first("--first", "beta#1"), posts, "an answered one still on its queue isn't asked again")
         self.project("beta", "queue", "done", "1", "--answer", "settled in the coordinator's thread")
         self.assertEqual(first("--first", "beta#1", "gamma#1"), ["gamma#1", "gamma#2"],
                          "a settled one passes to the next handed ask")
