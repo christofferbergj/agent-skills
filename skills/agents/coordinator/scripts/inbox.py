@@ -2,12 +2,13 @@
 """The inbox ◉ Main reads: every open Queue item of every coordinator project on this machine,
 in each coordinator's order, with its card and fingerprint (references/tick.md#main).
 
-  inbox.py ROOT show [--json] [--put-off] [--skip KEY...]
+  inbox.py ROOT show [--json] [--put-off] [--skip KEY...] [--first KEY...]
                                     print every ask, the keys of the open ones the next question
                                     shows as `next`, or of the put-off ones with --put-off, leaving
                                     out each skipped KEY and a skipped layer's
-                                    whole stack, each project's coordinator, and each project folder
-                                    it can't read
+                                    whole stack, and taking the card of the first KEY given with
+                                    --first that is still waiting before the queue's order, each
+                                    project's coordinator, and each project folder it can't read
   inbox.py ROOT register THREAD     make THREAD this machine's ◉ Main
   inbox.py ROOT sent KEY FINGERPRINT
                                     record that ◉ Main sent the coordinator the user's answer
@@ -142,11 +143,13 @@ def forward_id(project: str, item: str) -> str:
     return "main-forward:" + hashlib.sha256(f"{project}\n{item}".encode()).hexdigest()[:32]
 
 
-def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = False) -> Inbox:
+def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = False,
+            first: tuple[str, ...] = ()) -> Inbox:
     """Every project's asks in its own order, merged by comparing each project's next ask, so the
     top open ask is always the first open one of its coordinator's queue. `next` takes the open
     asks, or the put-off ones with `put_off`, passing over the keys in `skip`, such as asks
-    whose send failed this turn."""
+    whose send failed this turn, and shows the card of the first key in `first` still waiting,
+    such as an ask the user's words answer, before the top one's."""
     held, here, (_, picks) = _held(root), this_environment(), _picks(root / PICKS)
     queues, unread, coordinators = [], [], []
     for path in sorted(root.glob("*/project.md")):
@@ -178,9 +181,12 @@ def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = Fals
     held_back = {(ask.project, ask.item.batch) for ask in asks if ask.key in skip and ask.item.batch.startswith("merge:")}
     waiting = [ask for ask in asks if (ask.deferred is not None if put_off else ask.open) and ask.key not in skip
                and (ask.project, ask.item.batch) not in held_back]
-    top = waiting[0].project if waiting else None
-    shows = card([ask.item for ask in waiting if ask.project == top]) if waiting else []
-    return Inbox(asks, unread, [f"{top}#{item.id}" for item in shows], coordinators)
+    lead = next((ask for key in first for ask in waiting if ask.key == key), waiting[0] if waiting else None)
+    if not lead:
+        return Inbox(asks, unread, [], coordinators)
+    mine = [ask.item for ask in waiting if ask.project == lead.project]
+    shows = {item.id for item in card([lead.item, *(item for item in mine if item != lead.item)])}
+    return Inbox(asks, unread, [f"{lead.project}#{item.id}" for item in mine if item.id in shows], coordinators)
 
 
 def _age(since: str, now: datetime) -> str:
@@ -305,6 +311,7 @@ def main(argv: list[str]) -> int:
     showing.add_argument("--json", action="store_true")
     showing.add_argument("--skip", action="extend", nargs="+", default=[], metavar="KEY")
     showing.add_argument("--put-off", action="store_true")
+    showing.add_argument("--first", action="extend", nargs="+", default=[], metavar="KEY")
     commands.add_parser("register", allow_abbrev=False).add_argument("thread")
     for name in ("sent", "defer"):
         logging = commands.add_parser(name, allow_abbrev=False)
@@ -319,7 +326,7 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "show":
-            inbox = collect(args.root, frozenset(args.skip), args.put_off)
+            inbox = collect(args.root, frozenset(args.skip), args.put_off, tuple(args.first))
             print(json.dumps({"asks": [ask.as_json() for ask in inbox.asks], "next": inbox.next,
                               "coordinators": inbox.coordinators,
                               "unread": [asdict(entry) for entry in inbox.unread]}, ensure_ascii=False, indent=1)

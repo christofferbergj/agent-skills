@@ -175,6 +175,25 @@ class Inbox(unittest.TestCase):
         self.assertEqual(skipping("--skip", "alpha#1"), ["beta#1"], "the stack waits whole")
         self.assertEqual(skipping("--skip", "alpha#1", "--skip", "beta#1"), [], "repeated skips add up")
 
+    def test_first_puts_a_handed_asks_card_before_the_queue_order(self):
+        for n in range(1, 5):
+            self.ask("alpha", "call", f"post note {n}", batch="post", since="2026-12-01 09:00")
+        self.ask("beta", "call", "release today?", since="2026-12-02 09:00")
+        for n in (1, 2):
+            self.ask("gamma", "call", f"merge layer {n}", batch="merge:export", since="2026-12-03 09:00")
+        def first(*args):
+            return json.loads(self.inbox("show", "--json", *args).stdout)["next"]
+        posts = [f"alpha#{n}" for n in range(1, 5)]
+        self.assertEqual(first(), posts)
+        self.assertEqual(first("--first", "beta#1"), ["beta#1"])
+        self.assertEqual(first("--first", "alpha#2"), posts, "a handed ask brings its card once, in queue order")
+        self.assertEqual(first("--first", "gamma#2"), ["gamma#1", "gamma#2"], "a stack goes whole")
+        self.assertEqual(first("--first", "beta#1", "--skip", "beta#1"), posts, "a skipped ask isn't asked")
+        self.assertEqual(first("--first", "gamma#1", "beta#1"), ["gamma#1", "gamma#2"], "the handed order wins")
+        self.project("beta", "queue", "done", "1", "--answer", "settled in the coordinator's thread")
+        self.assertEqual(first("--first", "beta#1", "gamma#1"), ["gamma#1", "gamma#2"],
+                         "a settled one passes to the next handed ask")
+
     def test_put_off_takes_next_from_the_put_off_asks_with_the_same_skips(self):
         for project in ("alpha", "beta", "gamma"):
             self.ask(project, "call", "approve?", since="2026-12-01 09:00")
