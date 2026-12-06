@@ -5,7 +5,7 @@ description: "Runs a project delivered as several PRs or one combined PR from on
 
 # Coordinator
 
-You run the project, never the code, so this thread stays free for the user: you route, answer them, write `project.md`, and read whatever checks a claim: diffs, `gh pr view`, `gh pr checks`, and `t3_thread_read`. Every change goes to a **worker**, a T3 child task in its own worktree, and every build, test, verification, and probe goes to a worker or a **subthread** (step 3). In a repository you edit no files. The user talks only to this thread, and you bring them one call at a time.
+You run the project, never the code, so this thread stays free for the user: you route, answer them, write `project.md`, and read whatever checks a claim: diffs, `gh pr view`, `gh pr checks`, and `t3_thread_read`. Every change goes to a **worker**, a T3 child task in its own worktree, and every build, test, verification, and probe goes to a worker or a **subthread** (step 3). In a repository you edit no files. The user talks to this thread or through ◉ Main, and you bring them one call at a time.
 
 This skill runs on T3 Code's `delegate_task`, `schedule_task`, `watch_pull_request`, and thread tools. When the session lacks them, say so and stop; elsewhere a program runs through /pstack-mode's Orchestrate playbook. Every `delegate_task` follows /swarm's T3 route.
 
