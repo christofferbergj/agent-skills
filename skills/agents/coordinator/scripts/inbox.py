@@ -3,13 +3,13 @@
 in each coordinator's order, with its card and fingerprint (references/tick.md#main).
 
   inbox.py ROOT show [--json] [--put-off] [--skip KEY[@FINGERPRINT]...] [--first KEY...]
-                                    print every ask, the keys of the open ones the next question
-                                    shows as `next`, or of the put-off ones with --put-off, leaving
-                                    out each skipped KEY, or only the version FINGERPRINT names,
-                                    and a skipped layer's whole stack, and taking the card of the
-                                    first KEY given with --first that is still open or put off
-                                    before the queue's order, each project's coordinator, and each
-                                    project folder it can't read
+                                    print every ask, each project's coordinator, each project
+                                    folder it can't read, and as `next` the keys of the open asks
+                                    the next question shows, or of the put-off ones with --put-off;
+                                    `next` leaves out each skipped KEY, or only the version
+                                    FINGERPRINT names, and a skipped layer's whole stack, and shows
+                                    the card of the first --first KEY still open or put off before
+                                    the queue's order
   inbox.py ROOT register THREAD     make THREAD this machine's ◉ Main
   inbox.py ROOT sent KEY FINGERPRINT
                                     record that ◉ Main sent the coordinator the user's answer
