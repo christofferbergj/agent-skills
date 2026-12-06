@@ -27,7 +27,7 @@
 
 ## Maintenance
 
-Compare future upstream changes against the reviewed-through revision for the listed directory and license. Theo Browne's other tstack skills are not tracked; a new one enters only by the adaptation contract's rule for adopting skills. Recheck the listing-order evidence above when T3 Code changes how `orchestrator_capabilities` orders models. When a driver other than Codex, Claude, and Antigravity first runs a member, check how T3 Code's plan mode treats it: T3's ACP adapter enters plan mode only when the agent advertises one. Record adopted, adapted, and excluded changes before advancing the baseline.
+Compare future upstream changes against the reviewed-through revision for the listed directory and license. Theo Browne's other tstack skills are not tracked; a new one enters only by the adaptation contract's rule for adopting skills. Recheck the listing-order evidence above when T3 Code changes how `orchestrator_capabilities` orders models. When a driver other than Codex, Claude, and Antigravity first runs a member, check how T3 Code's plan mode treats it: T3's ACP adapter enters plan mode only when the agent advertises one. /review-loop's reviewer brief carries upstream's no-deduction and low-value-test line, by the owner's answer on #173, so a change to that line also goes to the brief. Record adopted, adapted, and excluded changes before advancing the baseline.
 
 ## Review history
 
