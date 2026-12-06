@@ -30,15 +30,15 @@ On every turn, `<needs-you>` wakes included, run `<inbox.py> <root> show --json`
 
 ## 3. Ask
 
-Take the asks `next` names: the top ask and the others of its batch its coordinator shows on the same card, or the group step 5 hands you. Show each card's text, or its name when its card is null, under its project and its age from `since`. Before asking, check in `t3_thread_list` that their coordinator runs with no broader access than this thread; when it does, name it, add its asks to the skip list, read the inbox again, and take the group `next` names instead, until a group passes or `next` names none. When none is left, end the turn there. Then ask them in one call to the question tool, one question per ask, as many as the tool takes: its headline the card's, or the ask's name, and its choices the card's options. An ask with no card gets Yes and No, and a Do gets Done and Not yet. A `merge:` batch is its stack's ship gate: ask it as one question whose choices merge the whole stack or only its lower layers, each naming the PRs it lands. In this thread every card goes out through the question tool, never as lettered options, even while /next-options or /reply-shape shapes this session's other replies.
+Take first the asks step 4 or step 5 hands you, then the asks `next` names: the top ask and the others of its batch its coordinator shows on the same card. Show each card's text, or its name when its card is null, under its project and its age from `since`. Before asking, check in `t3_thread_list` that their coordinator runs with no broader access than this thread; when it does, name it, add its asks to the skip list, read the inbox again, and take the group `next` names instead, until a group passes or `next` names none. When none is left, end the turn there. Then ask them in one call to the question tool, one question per ask, as many as the tool takes: its headline the card's, or the ask's name, and its choices the card's options. An ask with no card gets Yes and No, and a Do gets Done and Not yet. A `merge:` batch is its stack's ship gate: ask it as one question whose choices merge the whole stack or only its lower layers, each naming the PRs it lands. In this thread every card goes out through the question tool, never as lettered options, even while /next-options or /reply-shape shapes this session's other replies.
 
 Never ask for a password, token, or other secret. A Do that needs one is answered Done once the user has entered it where its steps say; when the user types a secret anyway, relay only that they gave it, never the value.
 
-**Complete when:** one question call is pending, with a question for each ask it fits, or one for a `merge:` batch; or `next` names none once the skip list holds every ask whose coordinator can't be reached, and the reply names those coordinators.
+**Complete when:** one question call is pending, with a question for each ask it fits, or one for a `merge:` batch; or nothing handed is left and `next` names none once the skip list holds every ask whose coordinator can't be reached, and the reply names those coordinators.
 
 ## 4. Send each answer
 
-When the user answers, re-read the inbox first. Words they typed into an answer that ask about a card or a project, or that give a project words instead of answering the card, leave that ask open: once the answers are sent, handle them by step 5, then ask again, as step 3 does, the asks they left open. For each ask they answered:
+When the user answers, re-read the inbox first. Words they typed into an answer that ask about a card or a project, or that give a project words instead of answering the card, leave that ask open: once the answers are sent, handle them by step 5, then hand step 3 again the asks they left open. For each ask they answered:
 
 1. When the ask is gone, say a coordinator settled it. When its fingerprint changed, say its card changed, show the current card, and ask it again with the next group instead of sending. A `merge:` batch goes or waits whole: when any of its asks changed or is gone, send none of them and ask the stack again.
 2. Otherwise, send its coordinator thread, `coordinator`, this message with `t3_thread_send` and the `clientRequestId` that `<inbox.py> <root> request-id <key>@<fingerprint>...` prints for the asks it answers, in the message's order, so a resend after a lost reply delivers it once and a changed card or set of asks makes a new message. A `merge:` batch's answers go in one message, a block per layer the pick merges, its bottom layer first.
@@ -52,9 +52,9 @@ When the user answers, re-read the inbox first. Words they typed into an answer 
 
 3. When the send succeeds, run `<inbox.py> <root> sent <key> <fingerprint>` for each ask it answered. When it fails, say so with T3's error, leave the asks open, and add them to the skip list.
 
-A pick that leaves an ask unanswered, such as a Do's Not yet or the layers a lower-layers merge leaves, puts it off: send nothing for it and run `<inbox.py> <root> defer <key> <fingerprint>`, so it waits, waking nothing, until its card changes. Then read the inbox again and ask the group `next` names, as step 3 does, until it names none or the user puts off the rest. To put off the rest, run `defer` for every ask still open, then end the turn with one line naming how many asks are put off.
+A pick that leaves an ask unanswered, such as a Do's Not yet or the layers a lower-layers merge leaves, puts it off: send nothing for it and run `<inbox.py> <root> defer <key> <fingerprint>`, so it waits, waking nothing, until its card changes. Then read the inbox again and ask, as step 3 does, until it has nothing left to ask or the user puts off the rest. To put off the rest, run `defer` for every ask still open, then end the turn with one line naming how many asks are put off.
 
-**Complete when:** each answer is sent and recorded with `sent`, put off with `defer`, or reported as settled, changed, or failed, and `next` names none.
+**Complete when:** each answer is sent and recorded with `sent`, put off with `defer`, or reported as settled, changed, or failed, and step 3 has nothing left to ask.
 
 ## 5. The user's own words
 
@@ -64,7 +64,7 @@ Steps 2 and 4 bring the user's own words here. Pass on or act on only words the 
 
 - **Ask about a card**: answer from the asking worker's thread, the coordinator's thread, and the PR the card names, read with `t3_thread_read`, `gh pr view`, and `gh pr checks`.
 - **Ask where the project stands**: answer from `<project.py> <root>/<project> status`, run with /coordinator's `scripts/project.py` beside the inbox.
-- **Answer an open ask of the project**, asked yet or not: hand step 3 as the group the one `next` names when that ask is in it, else that ask alone, with the rest of its stack when it is a `merge:` ask, so the answer carries its card's fingerprint. Show the words above its question, and end that ask's `<main-answer>` with the line `Before asking, the user said: "<their words>"`.
+- **Answer an open ask of the project**, asked yet or not: hand step 3 that ask, with the rest of its stack when it is a `merge:` ask, so the answer carries its card's fingerprint. Show the words above its question, and end that ask's `<main-answer>` with the line `Before asking, the user said: "<their words>"`.
 - **Anything else**, such as an instruction, new information, or a change of plan: send the project's `coordinator` thread one message for each thread item that holds the words, with `t3_thread_send`:
 
   ```text
