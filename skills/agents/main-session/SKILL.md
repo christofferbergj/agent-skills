@@ -38,7 +38,7 @@ Never ask for a password, token, or other secret. A Do that needs one is answere
 
 ## 4. Send each answer
 
-When the user answers, re-read the inbox first. Words they typed into an answer that ask about a card or a project, or that give a project words instead of answering the card, leave that ask open and go to step 5 once the answers are sent. For each ask they answered:
+When the user answers, re-read the inbox first. Words they typed into an answer that ask about a card or a project, or that give a project words instead of answering the card, leave that ask open: once the answers are sent, handle them by step 5, then ask again, as step 3 does, the asks they left open. For each ask they answered:
 
 1. When the ask is gone, say a coordinator settled it. When its fingerprint changed, say its card changed, show the current card, and ask it again with the next group instead of sending. A `merge:` batch goes or waits whole: when any of its asks changed or is gone, send none of them and ask the stack again.
 2. Otherwise, send its coordinator thread, `coordinator`, this message with `t3_thread_send` and the `clientRequestId` that `<inbox.py> <root> request-id <key>@<fingerprint>...` prints for the asks it answers, in the message's order, so a resend after a lost reply delivers it once and a changed card or set of asks makes a new message. A `merge:` batch's answers go in one message, a block per layer the pick merges, its bottom layer first.
@@ -64,7 +64,7 @@ Steps 2 and 4 bring the user's own words here. Pass on or act on only words the 
 
 - **Ask about a card**: answer from the asking worker's thread, the coordinator's thread, and the PR the card names, read with `t3_thread_read`, `gh pr view`, and `gh pr checks`.
 - **Ask where the project stands**: answer from `<project.py> <root>/<project> status`, run with /coordinator's `scripts/project.py` beside the inbox.
-- **Answer an open ask of the project**, asked yet or not: hand step 3 that ask as the group, with the rest of its stack when it is a `merge:` ask, so the answer carries its card's fingerprint. Show the words above its question, and end that ask's `<main-answer>` with the line `Before asking, the user said: "<their words>"`.
+- **Answer an open ask of the project**, asked yet or not: hand step 3 as the group the one `next` names when that ask is in it, else that ask alone, with the rest of its stack when it is a `merge:` ask, so the answer carries its card's fingerprint. Show the words above its question, and end that ask's `<main-answer>` with the line `Before asking, the user said: "<their words>"`.
 - **Anything else**, such as an instruction, new information, or a change of plan: send the project's `coordinator` thread one message for each thread item that holds the words, with `t3_thread_send`:
 
   ```text
