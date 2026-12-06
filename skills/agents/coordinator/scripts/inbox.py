@@ -7,7 +7,7 @@ in each coordinator's order, with its card and fingerprint (references/tick.md#m
                                     shows as `next`, or of the put-off ones with --put-off, leaving
                                     out each skipped KEY and a skipped layer's
                                     whole stack, and taking the card of the first KEY given with
-                                    --first that is still waiting before the queue's order, each
+                                    --first that is still open or put off before the queue's order, each
                                     project's coordinator, and each project folder it can't read
   inbox.py ROOT register THREAD     make THREAD this machine's ◉ Main
   inbox.py ROOT sent KEY FINGERPRINT
@@ -148,8 +148,8 @@ def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = Fals
     """Every project's asks in its own order, merged by comparing each project's next ask, so the
     top open ask is always the first open one of its coordinator's queue. `next` takes the open
     asks, or the put-off ones with `put_off`, passing over the keys in `skip`, such as asks
-    whose send failed this turn, and shows the card of the first key in `first` still waiting,
-    such as an ask the user's words answer, before the top one's."""
+    whose send failed this turn, and shows the card of the first key in `first` still open or put
+    off, such as an ask the user's words answer, before the top one's."""
     held, here, (_, picks) = _held(root), this_environment(), _picks(root / PICKS)
     queues, unread, coordinators = [], [], []
     for path in sorted(root.glob("*/project.md")):
@@ -179,12 +179,16 @@ def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = Fals
     asks = list(heapq.merge(*queues, key=lambda ask: (*rank(ask.item, held), _since(ask.item), ask.project)))
     # a skipped stack layer holds back its whole stack, which goes or waits whole
     held_back = {(ask.project, ask.item.batch) for ask in asks if ask.key in skip and ask.item.batch.startswith("merge:")}
-    waiting = [ask for ask in asks if (ask.deferred is not None if put_off else ask.open) and ask.key not in skip
-               and (ask.project, ask.item.batch) not in held_back]
-    lead = next((ask for key in first for ask in waiting if ask.key == key), waiting[0] if waiting else None)
+    def waits(ask: Ask, deferred: bool) -> bool:
+        return ((ask.deferred is not None if deferred else ask.open) and ask.key not in skip
+                and (ask.project, ask.item.batch) not in held_back)
+    waiting = [ask for ask in asks if waits(ask, put_off)]
+    # a handed ask comes first, open or put off, with the card of the asks in its state
+    lead = next((ask for key in first for ask in asks if ask.key == key and (waits(ask, False) or waits(ask, True))),
+                waiting[0] if waiting else None)
     if not lead:
         return Inbox(asks, unread, [], coordinators)
-    mine = [ask.item for ask in waiting if ask.project == lead.project]
+    mine = [ask.item for ask in asks if ask.project == lead.project and waits(ask, lead.deferred is not None)]
     shows = {item.id for item in card([lead.item, *(item for item in mine if item != lead.item)])}
     return Inbox(asks, unread, [f"{lead.project}#{item.id}" for item in mine if item.id in shows], coordinators)
 

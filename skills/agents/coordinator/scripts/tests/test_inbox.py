@@ -190,9 +190,19 @@ class Inbox(unittest.TestCase):
         self.assertEqual(first("--first", "gamma#2"), ["gamma#1", "gamma#2"], "a stack goes whole")
         self.assertEqual(first("--first", "beta#1", "--skip", "beta#1"), posts, "a skipped ask isn't asked")
         self.assertEqual(first("--first", "gamma#1", "beta#1"), ["gamma#1", "gamma#2"], "the handed order wins")
+        self.assertEqual(first("--first", "gamma#1", "--first", "beta#1"), ["gamma#1", "gamma#2"], "flags add up")
         self.project("beta", "queue", "done", "1", "--answer", "settled in the coordinator's thread")
         self.assertEqual(first("--first", "beta#1", "gamma#1"), ["gamma#1", "gamma#2"],
                          "a settled one passes to the next handed ask")
+
+    def test_first_takes_a_handed_ask_open_or_put_off_whichever_asks_next_reads(self):
+        self.ask("alpha", "call", "release today?", since="2026-12-01 09:00")
+        self.inbox("defer", "beta#1", self.ask("beta", "do", "publish the preview?", since="2026-12-02 09:00"))
+        def first(*args):
+            return json.loads(self.inbox("show", "--json", *args).stdout)["next"]
+        self.assertEqual(first("--put-off"), ["beta#1"])
+        self.assertEqual(first("--put-off", "--first", "alpha#1"), ["alpha#1"], "an open ask the user answered")
+        self.assertEqual(first("--first", "beta#1"), ["beta#1"], "a put-off ask handed back")
 
     def test_put_off_takes_next_from_the_put_off_asks_with_the_same_skips(self):
         for project in ("alpha", "beta", "gamma"):
