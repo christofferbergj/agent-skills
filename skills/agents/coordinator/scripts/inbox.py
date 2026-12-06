@@ -2,13 +2,14 @@
 """The inbox ◉ Main reads: every open Queue item of every coordinator project on this machine,
 in each coordinator's order, with its card and fingerprint (references/tick.md#main).
 
-  inbox.py ROOT show [--json] [--put-off] [--skip KEY...] [--first KEY...]
+  inbox.py ROOT show [--json] [--put-off] [--skip KEY[@FINGERPRINT]...] [--first KEY...]
                                     print every ask, the keys of the open ones the next question
                                     shows as `next`, or of the put-off ones with --put-off, leaving
-                                    out each skipped KEY and a skipped layer's
-                                    whole stack, and taking the card of the first KEY given with
-                                    --first that is still open or put off before the queue's order, each
-                                    project's coordinator, and each project folder it can't read
+                                    out each skipped KEY, or only the version FINGERPRINT names,
+                                    and a skipped layer's whole stack, and taking the card of the
+                                    first KEY given with --first that is still open or put off
+                                    before the queue's order, each project's coordinator, and each
+                                    project folder it can't read
   inbox.py ROOT register THREAD     make THREAD this machine's ◉ Main
   inbox.py ROOT sent KEY FINGERPRINT
                                     record that ◉ Main sent the coordinator the user's answer
@@ -148,7 +149,7 @@ def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = Fals
     """Every project's asks in its own order, merged by comparing each project's next ask, so the
     top open ask is always the first open one of its coordinator's queue. `next` takes the open
     asks, or the put-off ones with `put_off`, passing over the keys in `skip`, such as asks
-    whose send failed this turn, and shows the card of the first key in `first` still open or put
+    whose send failed this turn, and each `<key>@<fingerprint>` there while its card is unchanged, and shows the card of the first key in `first` still open or put
     off, such as an ask the user's words answer, before the top one's."""
     held, here, (_, picks) = _held(root), this_environment(), _picks(root / PICKS)
     queues, unread, coordinators = [], [], []
@@ -177,10 +178,12 @@ def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = Fals
         reopened = {ask.item.batch for ask in queue if ask.open and ask.item.batch.startswith("merge:")}
         queues.append([replace(ask, sent=None, deferred=None) if ask.item.batch in reopened else ask for ask in queue])
     asks = list(heapq.merge(*queues, key=lambda ask: (*rank(ask.item, held), _since(ask.item), ask.project)))
+    def skipped(ask: Ask) -> bool:  # a KEY skips the ask, a KEY@FINGERPRINT only that version of it
+        return ask.key in skip or f"{ask.key}@{ask.fingerprint}" in skip
     # a skipped stack layer holds back its whole stack, which goes or waits whole
-    held_back = {(ask.project, ask.item.batch) for ask in asks if ask.key in skip and ask.item.batch.startswith("merge:")}
+    held_back = {(ask.project, ask.item.batch) for ask in asks if skipped(ask) and ask.item.batch.startswith("merge:")}
     def waits(ask: Ask, deferred: bool) -> bool:
-        return ((ask.deferred is not None if deferred else ask.open) and ask.key not in skip
+        return ((ask.deferred is not None if deferred else ask.open) and not skipped(ask)
                 and (ask.project, ask.item.batch) not in held_back)
     waiting = [ask for ask in asks if waits(ask, put_off)]
     # a handed ask comes first, open or put off, with the card of the asks in its state
@@ -191,7 +194,8 @@ def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = Fals
     mine = [ask.item for ask in asks if ask.project == lead.project and waits(ask, lead.deferred is not None)]
     shows = card([lead.item, *(item for item in mine if item != lead.item)])
     if lead.item.batch.startswith("merge:"):  # a stack is one question, its layers in queue order
-        shows = [item for item in mine if item in shows]
+        layers = {item.id for item in shows}
+        shows = [item for item in mine if item.id in layers]
     return Inbox(asks, unread, [f"{lead.project}#{item.id}" for item in shows], coordinators)
 
 
@@ -315,7 +319,7 @@ def main(argv: list[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     showing = commands.add_parser("show", allow_abbrev=False)
     showing.add_argument("--json", action="store_true")
-    showing.add_argument("--skip", action="extend", nargs="+", default=[], metavar="KEY")
+    showing.add_argument("--skip", action="extend", nargs="+", default=[], metavar="KEY[@FINGERPRINT]")
     showing.add_argument("--put-off", action="store_true")
     showing.add_argument("--first", action="extend", nargs="+", default=[], metavar="KEY")
     commands.add_parser("register", allow_abbrev=False).add_argument("thread")

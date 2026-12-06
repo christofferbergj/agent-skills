@@ -164,6 +164,16 @@ class Inbox(unittest.TestCase):
         self.assertEqual((skipped["next"], len(skipped["asks"])), (["beta#1"], 2), "skipping isn't putting off")
         self.assertEqual(json.loads(self.inbox("show", "--json", "--skip", "alpha#1", "beta#1").stdout)["next"], [])
 
+    def test_a_skipped_version_comes_back_once_its_card_changes(self):
+        fingerprint = self.ask("alpha", "do", "publish the preview?")
+        self.inbox("defer", "alpha#1", fingerprint)
+        def review(*args):
+            return json.loads(self.inbox("show", "--json", "--put-off", *args).stdout)["next"]
+        self.assertEqual(review(f"--skip=alpha#1@{fingerprint}"), [], "the version the user put off in this review")
+        self.project("alpha", "queue", "card", "1", "Publish the corrected preview?")
+        self.assertEqual(json.loads(self.inbox("show", "--json", f"--skip=alpha#1@{fingerprint}").stdout)["next"],
+                         ["alpha#1"], "a revised card is a new version")
+
     def test_a_skipped_stack_layer_holds_back_its_stack_and_skips_add_up(self):
         for n in (1, 2):
             self.ask("alpha", "call", f"merge layer {n}", batch="merge:export")
