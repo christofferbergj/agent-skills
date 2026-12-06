@@ -14,7 +14,7 @@ Configure agents, coordinate work, maintain skills, and learn from completed ses
 | [figure-it-out](figure-it-out/SKILL.md)                         | Coordinate large tasks without an existing playbook.          |
 | [git-guardrails](git-guardrails/SKILL.md)                       | Block dangerous Git commands with Codex or Claude Code hooks. |
 | [learn-taste](learn-taste/SKILL.md)                             | Turn design corrections into written rules.                   |
-| [main-session](main-session/SKILL.md)                           | Answer every coordinator's calls from one pinned T3 thread.   |
+| [main-session](main-session/SKILL.md)                           | Answer and steer every coordinator from one pinned T3 thread. |
 | [maintain-skills](maintain-skills/SKILL.md)                     | Adopt upstream changes and audit the library.                 |
 | [org-assistant](org-assistant/SKILL.md)                         | Keep up with one organisation from a pinned T3 thread.        |
 | [principles](principles/SKILL.md)                               | Apply shared principles inside Matt or Pstack flows.          |

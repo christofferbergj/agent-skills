@@ -164,6 +164,16 @@ class Inbox(unittest.TestCase):
         self.assertEqual((skipped["next"], len(skipped["asks"])), (["beta#1"], 2), "skipping isn't putting off")
         self.assertEqual(json.loads(self.inbox("show", "--json", "--skip", "alpha#1", "beta#1").stdout)["next"], [])
 
+    def test_a_skipped_version_comes_back_once_its_card_changes(self):
+        fingerprint = self.ask("alpha", "do", "publish the preview?")
+        self.inbox("defer", "alpha#1", fingerprint)
+        def review(*args):
+            return json.loads(self.inbox("show", "--json", "--put-off", *args).stdout)["next"]
+        self.assertEqual(review(f"--skip=alpha#1@{fingerprint}"), [], "the version the user put off in this review")
+        self.project("alpha", "queue", "card", "1", "Publish the corrected preview?")
+        self.assertEqual(json.loads(self.inbox("show", "--json", f"--skip=alpha#1@{fingerprint}").stdout)["next"],
+                         ["alpha#1"], "a revised card is a new version")
+
     def test_a_skipped_stack_layer_holds_back_its_stack_and_skips_add_up(self):
         for n in (1, 2):
             self.ask("alpha", "call", f"merge layer {n}", batch="merge:export")
@@ -174,6 +184,38 @@ class Inbox(unittest.TestCase):
             return json.loads(self.inbox("show", "--json", *args).stdout)["next"]
         self.assertEqual(skipping("--skip", "alpha#1"), ["beta#1"], "the stack waits whole")
         self.assertEqual(skipping("--skip", "alpha#1", "--skip", "beta#1"), [], "repeated skips add up")
+
+    def test_first_puts_a_handed_asks_card_before_the_queue_order(self):
+        for n in range(1, 5):
+            self.ask("alpha", "call", f"post note {n}", batch="post", since="2026-12-01 09:00")
+        self.ask("beta", "call", "release today?", since="2026-12-02 09:00")
+        for n in (1, 2):
+            self.ask("gamma", "call", f"merge layer {n}", batch="merge:export", since="2026-12-03 09:00")
+        def first(*args):
+            return json.loads(self.inbox("show", "--json", *args).stdout)["next"]
+        posts = [f"alpha#{n}" for n in range(1, 5)]
+        self.assertEqual(first(), posts)
+        self.assertEqual(first("--first", "beta#1"), ["beta#1"])
+        self.assertEqual(first("--first", "alpha#2"), ["alpha#2", "alpha#1", "alpha#3", "alpha#4"],
+                         "a handed ask leads its card, so a call of four questions holds it, and comes once")
+        self.assertEqual(first("--first", "gamma#2"), ["gamma#1", "gamma#2"], "a stack goes whole")
+        self.assertEqual(first("--first", "beta#1", "--skip", "beta#1"), posts, "a skipped ask isn't asked")
+        self.assertEqual(first("--first", "gamma#1", "beta#1"), ["gamma#1", "gamma#2"], "the handed order wins")
+        self.assertEqual(first("--first", "gamma#1", "--first", "beta#1"), ["gamma#1", "gamma#2"], "flags add up")
+        self.inbox("sent", "beta#1", self.show()["asks"][4]["fingerprint"])
+        self.assertEqual(first("--first", "beta#1"), posts, "an answered one still on its queue isn't asked again")
+        self.project("beta", "queue", "done", "1", "--answer", "settled in the coordinator's thread")
+        self.assertEqual(first("--first", "beta#1", "gamma#1"), ["gamma#1", "gamma#2"],
+                         "a settled one passes to the next handed ask")
+
+    def test_first_takes_a_handed_ask_open_or_put_off_whichever_asks_next_reads(self):
+        self.ask("alpha", "call", "release today?", since="2026-12-01 09:00")
+        self.inbox("defer", "beta#1", self.ask("beta", "do", "publish the preview?", since="2026-12-02 09:00"))
+        def first(*args):
+            return json.loads(self.inbox("show", "--json", *args).stdout)["next"]
+        self.assertEqual(first("--put-off"), ["beta#1"])
+        self.assertEqual(first("--put-off", "--first", "alpha#1"), ["alpha#1"], "an open ask the user answered")
+        self.assertEqual(first("--first", "beta#1"), ["beta#1"], "a put-off ask handed back")
 
     def test_put_off_takes_next_from_the_put_off_asks_with_the_same_skips(self):
         for project in ("alpha", "beta", "gamma"):
@@ -203,6 +245,17 @@ class Inbox(unittest.TestCase):
         self.assertNotEqual(ident(*stack), ident(stack[0]), "a lower-layers pick is another message")
         self.assertEqual(len(ident(*(f"a long project name#{n}@0123456789ab" for n in range(40)))), 44)
         self.assertIn("isn't an ask's key", self.inbox("request-id", "app#1", code=1).stderr)
+
+    def test_forward_id_is_fixed_in_length_and_new_for_each_thread_item_and_project(self):
+        def ident(project, item):
+            return self.inbox("forward-id", project, item).stdout.strip()
+        item = "turn-item:message:main-1:7"
+        self.assertEqual(ident("export tool #2", item), ident("export tool #2", item), "a resend reuses it")
+        self.assertRegex(ident("export tool #2", item), r"^main-forward:[0-9a-f]{32}$")
+        self.assertNotEqual(ident("export tool #2", item), ident("export tool #2", item + "8"))
+        self.assertNotEqual(ident("export tool #2", item), ident("release-notes", item))
+        self.assertIn("takes a project and a thread item", self.inbox("forward-id", "", item, code=1).stderr)
+        self.assertIn("takes a project and a thread item", self.inbox("forward-id", "release-notes", "", code=1).stderr)
 
     def test_an_answer_sent_after_the_user_put_an_ask_off_settles_it(self):
         fingerprint = self.ask("alpha", "do", "sign in to the console")

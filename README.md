@@ -31,7 +31,7 @@ For a feature or a bug, start with `pstack-mode` and give it the goal and how yo
 | Shape replies for skimming and action            | `reply-shape`                                         |
 | Coordinate separate PRs or one combined PR in T3 | `coordinator`                                         |
 | Keep up with one organisation from a T3 thread   | `org-assistant`                                       |
-| Answer all coordinators' calls in one T3 thread  | `main-session`                                        |
+| Answer and steer coordinators in one T3 thread   | `main-session`                                        |
 | Tune the workflow from measured usage            | `usage-review`                                        |
 | Maintain this library                            | `maintain-skills`                                     |
 

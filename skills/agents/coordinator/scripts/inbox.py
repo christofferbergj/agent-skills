@@ -2,12 +2,14 @@
 """The inbox ◉ Main reads: every open Queue item of every coordinator project on this machine,
 in each coordinator's order, with its card and fingerprint (references/tick.md#main).
 
-  inbox.py ROOT show [--json] [--put-off] [--skip KEY...]
+  inbox.py ROOT show [--json] [--put-off] [--skip KEY[@FINGERPRINT]...] [--first KEY...]
                                     print every ask, the keys of the open ones the next question
                                     shows as `next`, or of the put-off ones with --put-off, leaving
-                                    out each skipped KEY and a skipped layer's
-                                    whole stack, each project's coordinator, and each project folder
-                                    it can't read
+                                    out each skipped KEY, or only the version FINGERPRINT names,
+                                    and a skipped layer's whole stack, and taking the card of the
+                                    first KEY given with --first that is still open or put off
+                                    before the queue's order, each project's coordinator, and each
+                                    project folder it can't read
   inbox.py ROOT register THREAD     make THREAD this machine's ◉ Main
   inbox.py ROOT sent KEY FINGERPRINT
                                     record that ◉ Main sent the coordinator the user's answer
@@ -18,6 +20,9 @@ in each coordinator's order, with its card and fingerprint (references/tick.md#m
   inbox.py ROOT request-id KEY@FINGERPRINT...
                                     print the clientRequestId for one message answering these asks,
                                     in its order, the same on every resend
+  inbox.py ROOT forward-id PROJECT ITEM
+                                    print the clientRequestId for the message passing the user's
+                                    words in Main's thread item ITEM to PROJECT's coordinator
   inbox.py ROOT tick [--send]       print the <needs-you> message ◉ Main is due, and a warning while
                                     the tick timer is stale; --send sends it with `t3 thread send`
                                     and saves ROOT/main-wake.json
@@ -131,11 +136,21 @@ def request_id(answered: list[str]) -> str:
     return "main-answer:" + hashlib.sha256("\n".join(answered).encode()).hexdigest()[:32]
 
 
-def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = False) -> Inbox:
+def forward_id(project: str, item: str) -> str:
+    """The clientRequestId of the message passing the user's words in Main's thread item `item` to
+    `project`'s coordinator: fixed in length, the same on a resend, and new for each item."""
+    if not (project and item):
+        raise ProjectError("forward-id takes a project and a thread item's id")
+    return "main-forward:" + hashlib.sha256(f"{project}\n{item}".encode()).hexdigest()[:32]
+
+
+def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = False,
+            first: tuple[str, ...] = ()) -> Inbox:
     """Every project's asks in its own order, merged by comparing each project's next ask, so the
     top open ask is always the first open one of its coordinator's queue. `next` takes the open
     asks, or the put-off ones with `put_off`, passing over the keys in `skip`, such as asks
-    whose send failed this turn."""
+    whose send failed this turn, and each `<key>@<fingerprint>` there while its card is unchanged, and shows the card of the first key in `first` still open or put
+    off, such as an ask the user's words answer, before the top one's."""
     held, here, (_, picks) = _held(root), this_environment(), _picks(root / PICKS)
     queues, unread, coordinators = [], [], []
     for path in sorted(root.glob("*/project.md")):
@@ -163,13 +178,25 @@ def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = Fals
         reopened = {ask.item.batch for ask in queue if ask.open and ask.item.batch.startswith("merge:")}
         queues.append([replace(ask, sent=None, deferred=None) if ask.item.batch in reopened else ask for ask in queue])
     asks = list(heapq.merge(*queues, key=lambda ask: (*rank(ask.item, held), _since(ask.item), ask.project)))
+    def skipped(ask: Ask) -> bool:  # a KEY skips the ask, a KEY@FINGERPRINT only that version of it
+        return ask.key in skip or f"{ask.key}@{ask.fingerprint}" in skip
     # a skipped stack layer holds back its whole stack, which goes or waits whole
-    held_back = {(ask.project, ask.item.batch) for ask in asks if ask.key in skip and ask.item.batch.startswith("merge:")}
-    waiting = [ask for ask in asks if (ask.deferred is not None if put_off else ask.open) and ask.key not in skip
-               and (ask.project, ask.item.batch) not in held_back]
-    top = waiting[0].project if waiting else None
-    shows = card([ask.item for ask in waiting if ask.project == top]) if waiting else []
-    return Inbox(asks, unread, [f"{top}#{item.id}" for item in shows], coordinators)
+    held_back = {(ask.project, ask.item.batch) for ask in asks if skipped(ask) and ask.item.batch.startswith("merge:")}
+    def waits(ask: Ask, deferred: bool) -> bool:
+        return ((ask.deferred is not None if deferred else ask.open) and not skipped(ask)
+                and (ask.project, ask.item.batch) not in held_back)
+    waiting = [ask for ask in asks if waits(ask, put_off)]
+    # a handed ask comes first, open or put off, with the card of the asks in its state
+    lead = next((ask for key in first for ask in asks if ask.key == key and (waits(ask, False) or waits(ask, True))),
+                waiting[0] if waiting else None)
+    if not lead:
+        return Inbox(asks, unread, [], coordinators)
+    mine = [ask.item for ask in asks if ask.project == lead.project and waits(ask, lead.deferred is not None)]
+    shows = card([lead.item, *(item for item in mine if item != lead.item)])
+    if lead.item.batch.startswith("merge:"):  # a stack is one question, its layers in queue order
+        layers = {item.id for item in shows}
+        shows = [item for item in mine if item.id in layers]
+    return Inbox(asks, unread, [f"{lead.project}#{item.id}" for item in shows], coordinators)
 
 
 def _age(since: str, now: datetime) -> str:
@@ -292,8 +319,9 @@ def main(argv: list[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     showing = commands.add_parser("show", allow_abbrev=False)
     showing.add_argument("--json", action="store_true")
-    showing.add_argument("--skip", action="extend", nargs="+", default=[], metavar="KEY")
+    showing.add_argument("--skip", action="extend", nargs="+", default=[], metavar="KEY[@FINGERPRINT]")
     showing.add_argument("--put-off", action="store_true")
+    showing.add_argument("--first", action="extend", nargs="+", default=[], metavar="KEY")
     commands.add_parser("register", allow_abbrev=False).add_argument("thread")
     for name in ("sent", "defer"):
         logging = commands.add_parser(name, allow_abbrev=False)
@@ -301,11 +329,14 @@ def main(argv: list[str]) -> int:
         logging.add_argument("fingerprint")
     commands.add_parser("request-id", allow_abbrev=False).add_argument("answered", nargs="+",
                                                                         metavar="KEY@FINGERPRINT")
+    forwarding = commands.add_parser("forward-id", allow_abbrev=False)
+    forwarding.add_argument("project")
+    forwarding.add_argument("item")
     commands.add_parser("tick", allow_abbrev=False).add_argument("--send", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.command == "show":
-            inbox = collect(args.root, frozenset(args.skip), args.put_off)
+            inbox = collect(args.root, frozenset(args.skip), args.put_off, tuple(args.first))
             print(json.dumps({"asks": [ask.as_json() for ask in inbox.asks], "next": inbox.next,
                               "coordinators": inbox.coordinators,
                               "unread": [asdict(entry) for entry in inbox.unread]}, ensure_ascii=False, indent=1)
@@ -316,6 +347,8 @@ def main(argv: list[str]) -> int:
             record(args.root / PICKS, args.key, args.fingerprint, "sent" if args.command == "sent" else "deferred")
         elif args.command == "request-id":
             print(request_id(args.answered))
+        elif args.command == "forward-id":
+            print(forward_id(args.project, args.item))
         else:
             return tick(args.root, args.send)
     except ProjectError as error:

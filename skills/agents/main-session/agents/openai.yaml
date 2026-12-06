@@ -1,4 +1,4 @@
 interface:
   display_name: "Main Session"
-  short_description: "Answer every coordinator's calls from one pinned T3 thread"
+  short_description: "Answer and steer every coordinator from one pinned T3 thread"
   default_prompt: "Use $main-session in this ◉ Main thread."
