@@ -213,6 +213,7 @@ class Inbox(unittest.TestCase):
         self.assertNotEqual(ident("export tool #2", item), ident("export tool #2", item + "8"))
         self.assertNotEqual(ident("export tool #2", item), ident("release-notes", item))
         self.assertIn("takes a project and a thread item", self.inbox("forward-id", "", item, code=1).stderr)
+        self.assertIn("takes a project and a thread item", self.inbox("forward-id", "release-notes", "", code=1).stderr)
 
     def test_an_answer_sent_after_the_user_put_an_ask_off_settles_it(self):
         fingerprint = self.ask("alpha", "do", "sign in to the console")
