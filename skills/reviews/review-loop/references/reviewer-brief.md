@@ -15,7 +15,7 @@ Smell baseline: <pasted from /code-review>
 Review checks: <the asks of /code-review's Standards and Spec briefs, pasted from its step 4>
 Principles: <selected owners' resolved rules>
 Checks already run: <command → result, one per line>. Rerun none of these, and leave long or credentialed runs alone.
-Verification proof: <the author's proof that the change works, such as a repro run before and after, a deleted test's run, or a screenshot by absolute path, or none>
+Verification proof: <the author's proof that the change works, such as a repro run before and after, a throwaway test's run before it was deleted, or a screenshot by absolute path, or none>
 <Round 2 and later: Previous findings and their fixes: <number · finding · fix commit>. Settled, each with why: <every dropped, skipped, or follow-up finding>. Check each fix, then review the delta and the code that calls it for regressions and anything new. A settled finding stays settled.>
 
 Code: review the whole change independently. Trace each changed path as the rubric at <absolute path to /thermo-nuclear-review's SKILL.md> describes. Apply the review checks to the intent and the standards, and cite the rule. Name a simpler design when it removes code.

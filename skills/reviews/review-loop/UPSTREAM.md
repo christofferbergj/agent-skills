@@ -9,7 +9,7 @@
 - Imported from commit: `e8db4fa3e2468a0b9e0297955367ff6efde28dee`, in the earlier repository: [olivercederborg/skills at `e8db4fa`](https://github.com/olivercederborg/skills/tree/e8db4fa3e2468a0b9e0297955367ff6efde28dee).
 - Reviewed through commit: `c4121f00a272a39446db527c04a8a1d3eb18ad75`.
 - Fidelity checked through: `c4121f00a272a39446db527c04a8a1d3eb18ad75`.
-- Last upstream review: 2026-12-03.
+- Last upstream review: 2026-12-07.
 - Moved from: [olivercederborg/skills](https://github.com/olivercederborg/skills) on 2026-11-08, when Oliver's kit restarted in addystack at v0.1.0 (`bcf7d16`). The old repository is now his private workshop and isn't tracked. The import and the decisions through `ed7f6da` name its commits.
 - Attribution-only source: https://gist.github.com/olivercederborg/92236670065aaa661db221f22203ded5 is Oliver's handover gist. Its `review-loop-SKILL.md` matches the tracked file at the imported commit, so the repository is tracked instead. The gist's `t3-delegation.md` is tracked by /swarm's record.
 - License: [MIT, copyright 2026 Oliver Cederborg](LICENSE). Retain this notice with derived material.

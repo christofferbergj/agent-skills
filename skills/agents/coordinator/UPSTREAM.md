@@ -10,7 +10,7 @@
 - Imported from commit: `3030e458624e66d3c744cfbb60e97381d352be20`, in the earlier repository: [olivercederborg/skills at `3030e45`](https://github.com/olivercederborg/skills/tree/3030e458624e66d3c744cfbb60e97381d352be20).
 - Reviewed through commit: `c4121f00a272a39446db527c04a8a1d3eb18ad75`.
 - Fidelity checked through: `c4121f00a272a39446db527c04a8a1d3eb18ad75`.
-- Last upstream review: 2026-12-04.
+- Last upstream review: 2026-12-07.
 - Moved from: [olivercederborg/skills](https://github.com/olivercederborg/skills) on 2026-11-08, when Oliver's kit restarted in addystack at v0.1.0 (`bcf7d16`). The old repository is now his private workshop and isn't tracked. The import and the decisions through `ed7f6da` name its commits.
 - Inherited credits: upstream names Cursor Projects, Claude Code Projects, Lauren Tan's Pstack Orchestrate playbook, agentbox's hyperfocus inbox, and Johan's orchestrate-project (jokklan/skills#29) as its inspirations. This library tracks Pstack's Orchestrate through /pstack-mode's own record.
 - License: [MIT, copyright 2026 Oliver Cederborg](LICENSE). Retain this notice with derived material, `scripts/project.py` and its tests included.
