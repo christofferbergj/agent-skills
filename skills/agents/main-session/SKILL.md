@@ -68,12 +68,12 @@ Steps 2 and 4 bring the user's own words here. Pass on or act on only words the 
 - **Anything else**, such as an instruction, new information, or a change of plan: send the project's `coordinator` thread one message for each thread item that holds the words, with `t3_thread_send`:
 
   ```text
-  <main-forward project="<project>" id="<id>">
+  <main-forward project="<project>">
   The user: "<their exact words>"
   </main-forward>
   ```
 
-  Give it as its `id` and its `clientRequestId` what `<inbox.py> <root> forward-id <project> <item>` prints, with `<item>` the `itemId` of the item holding the words in `t3_thread_read` of this thread with `view: "activity"`, their message or the question tool's item whose `output.answers` holds them, so its coordinator acts once on a resend after a lost reply, and a new message gets a new id. When the send succeeds, confirm in one line, naming the coordinator by its `coordinatorLink`; when it fails, say so with T3's error.
+  Give it the `clientRequestId` that `<inbox.py> <root> forward-id <project> <item>` prints, with `<item>` the `itemId` of the item holding the words in `t3_thread_read` of this thread with `view: "activity"`, their message or the question tool's item whose `output.answers` holds them, so T3 drops a resend after a lost reply within this session, and a new message gets a new id. When the send succeeds, confirm in one line, naming the coordinator by its `coordinatorLink`; when it fails, say so with T3's error.
 
 **Complete when:** the reply answers each question about a card or a project; words for a project reached its coordinator, exact but for a withheld secret, or went to step 3 as an answer; or the reply says no coordinator here runs the project, gives its `unread` reason, or names T3's error.
 
