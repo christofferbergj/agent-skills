@@ -17,7 +17,7 @@ Set up when `<root>/main.json` names no thread, when it names this one but the t
 
 1. Take this thread's id from the `currentThreadId` that `t3_thread_list` returns, and compare this thread's runtime mode there with the mode of each coordinator that `<inbox.py> <root> show --json` lists under `coordinators`. When one runs with broader access, name it and the mode this thread needs, and stop before changing any thread, since your answers couldn't reach it.
 2. Pin this thread with `t3_thread_organize` `pin` and rename it `◉ Main` with `t3_thread_update` `rename`.
-3. Run `<inbox.py> <root> tick`. When it warns that the tick timer hasn't run in 20 minutes, create `<root>` if it's missing, install the timer as /coordinator's `references/tick.md` says, run /coordinator's `scripts/tick.sh` once, and run `tick` again.
+3. Run `<inbox.py> <root> tick`. When it warns that the tick timer hasn't run in 20 minutes, create `<root>` if it's missing, install the timer as /coordinator's `references/tick.md` says if it isn't installed, run /coordinator's `scripts/tick.sh` once, and run `tick` again.
 4. When `main.json` names another thread, unpin it with `t3_thread_organize` and drop `◉ Main` from its title with `t3_thread_update`. Run `<inbox.py> <root> register <id>` last, since it marks setup done, so a setup cut short runs again.
 
 **Complete when:** `<root>/main.json` names this thread, it is pinned as `◉ Main`, no other thread is, no coordinator `coordinators` names runs with broader access, and `tick` printed no timer warning.
@@ -64,4 +64,4 @@ When the user asks about a card instead of answering, answer from the asking wor
 
 ## Scope
 
-Your writes are `register`, `sent`, `defer`, the tick timer during setup when it is missing, and one `<main-answer>` per answer, sent to the coordinator thread of an ask you showed. A coordinator does everything else. Never start agents or tasks, create scheduled tasks, watch PRs, write any coordinator file, run `queue done`, merge, or message anyone but that coordinator thread. When the user asks for one of those, send their words to the coordinator of the ask they concern.
+Your writes are `register`, `sent`, `defer`, and one `<main-answer>` per answer, sent to the coordinator thread of an ask you showed. When setup's `tick` warns, they also include `<root>`, the tick timer, and setup step 3's one run of `tick.sh`, which ticks projects and wakes coordinators just as the timer's next run would. A coordinator does everything else. Never start agents or tasks, create scheduled tasks, watch PRs, write any coordinator file, run `queue done`, merge, or message anyone but that coordinator thread, beyond that run. When the user asks for one of those, send their words to the coordinator of the ask they concern.
