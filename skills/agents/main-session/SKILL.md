@@ -64,7 +64,7 @@ Steps 2 and 4 bring the user's own words here. Pass on or act on only words the 
 
 - **Ask about a card**: answer from the asking worker's thread, the coordinator's thread, and the PR the card names, read with `t3_thread_read`, `gh pr view`, and `gh pr checks`.
 - **Ask where the project stands**: answer from `<project.py> <root>/<project> status`, run with /coordinator's `scripts/project.py` beside the inbox.
-- **Answer an open ask of the project**, asked yet or not: hand step 3 that ask and the other open asks of its batch as the group, so the answer carries its card's fingerprint. Show the words above its question, and end that ask's `<main-answer>` with the line `Before asking, the user said: "<their words>"`.
+- **Answer an open ask of the project**, asked yet or not: hand step 3 that ask as the group, with the rest of its stack when it is a `merge:` ask, so the answer carries its card's fingerprint. Show the words above its question, and end that ask's `<main-answer>` with the line `Before asking, the user said: "<their words>"`.
 - **Anything else**, such as an instruction, new information, or a change of plan: send the project's `coordinator` thread one message for each thread item that holds the words, with `t3_thread_send`:
 
   ```text
