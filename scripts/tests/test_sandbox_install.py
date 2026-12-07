@@ -18,7 +18,7 @@ FAKE_NPX = textwrap.dedent('''\
     import json, os, sys
     from pathlib import Path
     args = sys.argv[1:]
-    Path(RECORD).write_text(json.dumps({'args': args, 'env': dict(os.environ)}))
+    Path(RECORD).write_text(json.dumps({'args': args, 'env': dict(os.environ), 'cwd': os.getcwd()}))
     shared = Path(os.environ['HOME'], '.agents', 'skills')
     claude = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path(os.environ['HOME'], '.claude'), 'skills')
     report = []
@@ -142,13 +142,15 @@ class SandboxInstall(unittest.TestCase):
 
         record = json.loads(self.record.read_text())
         self.assertEqual(record['env']['HOME'], str(sandbox))
-        self.assertNotIn('CLAUDE_CONFIG_DIR', record['env'])
-        self.assertNotIn('CODEX_HOME', record['env'])
+        self.assertEqual(record['cwd'], str(sandbox))
+        for variable in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_STATE_HOME'):
+            self.assertNotIn(variable, record['env'])
         self.assertEqual(record['args'][record['args'].index('--agent') + 1:], ['claude-code', 'codex', '--json'])
 
     def test_fails_and_names_each_real_path_an_install_changes(self):
         leaks = {
             self.home / '.claude_seat/skills/leaked': 'absent -> file ',
+            self.home / '.claude/skills/leaked': 'absent -> file ',
             self.home / '.agents/skills/old/SKILL.md': 'file ',
             self.home / '.agents/.skill-lock.json': 'link ',
             self.base / 'state/skills/.skill-lock.json': 'absent -> file ',

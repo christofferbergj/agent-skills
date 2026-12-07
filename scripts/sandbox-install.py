@@ -33,20 +33,23 @@ def guarded(home):
     """The real skill folders and lock an install for AGENTS could write, by default and by variable."""
     # Codex's global skills share .agents/skills.
     paths = {home / '.agents/skills', home / '.agents/.skill-lock.json', home / '.claude/skills'}
-    for variable in ('CLAUDE_CONFIG_DIR', 'XDG_STATE_HOME'):
-        if value := os.environ.get(variable, '').strip():
+    # The CLI trims CLAUDE_CONFIG_DIR but takes XDG_STATE_HOME as it is.
+    for value in (os.environ.get('CLAUDE_CONFIG_DIR', '').strip(), os.environ.get('XDG_STATE_HOME', '')):
+        if value:
             paths.add(Path(value) / 'skills')
     return paths
 
 
 def describe(path):
-    """What is at path: a link with its target and what that holds, a folder, a file's hash, or nothing."""
+    """What is at path: a link with its target and what that holds, a folder, a file's mode and hash, or nothing."""
     if path.is_symlink():
-        return f'link {os.readlink(path)} to {describe(Path(os.path.realpath(path)))}'
+        target = Path(os.path.realpath(path))
+        # realpath leaves a link loop unresolved; describe it as absent rather than recurse.
+        return f'link {os.readlink(path)} to {ABSENT if target.is_symlink() else describe(target)}'
     if path.is_dir():
         return 'dir'
     if path.is_file():
-        return f'file {hashlib.sha256(path.read_bytes()).hexdigest()}'
+        return f'file {path.stat().st_mode & 0o777:o} {hashlib.sha256(path.read_bytes()).hexdigest()}'
     return ABSENT
 
 
@@ -92,8 +95,9 @@ def main():
     sandbox = tempfile.mkdtemp(prefix='skills-sandbox-')
     env = {name: os.environ[name] for name in KEEP if name in os.environ}
     env['HOME'] = sandbox
-    # npx starts node through its shebang, so node must come from npx's own folder.
-    env['PATH'] = os.pathsep.join([str(npx.parent), env.get('PATH', '')])
+    # npx starts node through its shebang, so node must come from npx's own folder, and the install
+    # runs in the sandbox, so PATH entries relative to the caller's folder are made absolute.
+    env['PATH'] = os.pathsep.join([str(npx.parent), *map(os.path.abspath, env.get('PATH', '').split(os.pathsep))])
     failures = check_installs.install(check_installs.install_command(str(source), AGENTS), env=env, cwd=sandbox)
     after = snapshot(paths)
 
