@@ -93,6 +93,7 @@ test("warns only past the hook limit", () => {
 test("offers each UI chain's skills", () => {
   const context: string = run().hookSpecificOutput.additionalContext;
   for (const skill of [
+    "prototype",
     "design-prototype",
     "animate",
     "break-ui",

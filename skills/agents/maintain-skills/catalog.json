@@ -350,6 +350,11 @@
           "directory": "skills/planning/pick-ui-library"
         },
         {
+          "upstream": "skills/prototype",
+          "local": "prototype",
+          "directory": "skills/planning/prototype"
+        },
+        {
           "upstream": "skills/remove-animations",
           "local": "remove-animations",
           "directory": "skills/engineering/remove-animations"
@@ -364,7 +369,6 @@
         "animate-expo": "Wrong stack: React Native and Expo animation, which none of the owner's projects use",
         "ask-emil": "A router whose situations repeat each skill's own description, which agents already match on, and which names four skills this library excludes",
         "apple-design": "Its gesture and spring sections repeat gestures and animate, its typography and materials sections fall outside this suite's motion and interaction scope, and no adopted skill refers to it",
-        "prototype": "design-prototype already builds UI variants behind a picker",
         "write-swift": "Wrong stack: Swift, which none of the owner's projects use"
       },
       "sharedRoot": ".",
