@@ -102,9 +102,10 @@ test("offers each UI chain in Emil Kowalski's order", () => {
       "/break-ui → /fix-layout-shift → /mobile-native → /review-animations → /emil-design-eng",
   };
   for (const [label, expected] of Object.entries(chains)) {
-    // A chain runs from its label to the next semicolon or full stop; notes in parentheses aren't steps.
-    const chain = new RegExp(`${label} (/[^;.]*)`).exec(context)?.[1].replace(/ \([^)]*\)/g, "");
-    assert.equal(chain, expected, label);
+    // A chain runs from its label to the next semicolon or full stop, and each → starts a step.
+    const chain = new RegExp(`${label} (/[^;.]*)`).exec(context)?.[1] ?? "";
+    const steps = chain.split("→").map((step) => step.match(/\/[a-z][a-z0-9-]*/g)?.join(" or "));
+    assert.equal(steps.join(" → "), expected, label);
   }
 });
 
