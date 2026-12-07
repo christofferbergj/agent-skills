@@ -119,8 +119,12 @@ test("offers each UI chain's skills in Emil Kowalski's order", () => {
   };
   for (const [label, skills] of Object.entries(chains)) {
     // A chain runs from its label to the next semicolon or full stop.
-    const steps = skills.map((skill) => `/${skill}(?![\\w-])`).join("[^;.]*");
-    assert.match(context, new RegExp(`${label} ${steps}`), label);
+    const chain = new RegExp(`${label} (/[^;.]*)`).exec(context)?.[1] ?? "";
+    assert.deepEqual(
+      [...chain.matchAll(/\/([a-z][a-z0-9-]*)/g)].map((m) => m[1]),
+      skills,
+      label,
+    );
   }
 });
 
