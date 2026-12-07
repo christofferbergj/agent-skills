@@ -13,7 +13,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'sandbox-install.py'
 # Stands in for the Skills CLI. It records its arguments and environment to
 # RECORD, then resolves folders as the real CLI does: the shared copy under
 # $HOME/.agents/skills and Claude's link under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}.
-# It reports FAIL as failed and links LEAK to the shared folder, whatever HOME is.
+# It reports FAIL as failed and writes to LEAK, whatever HOME is.
 FAKE_NPX = textwrap.dedent('''\
     import json, os, sys
     from pathlib import Path
@@ -33,7 +33,8 @@ FAKE_NPX = textwrap.dedent('''\
         else:
             report.append({'name': name, 'status': 'installed'})
     if LEAK:
-        Path(LEAK).symlink_to(shared)
+        Path(LEAK).parent.mkdir(parents=True, exist_ok=True)
+        Path(LEAK).write_text('leaked')
     print(json.dumps(report))
 ''')
 
@@ -64,11 +65,15 @@ class SandboxInstall(unittest.TestCase):
         self.home = self.base / 'home'
         (self.home / '.agents/skills/old').mkdir(parents=True)
         (self.home / '.agents/skills/old/SKILL.md').write_text('installed\n')
-        (self.home / '.agents/.skill-lock.json').write_text('{"skills": {"old": {}}}\n')
+        # A lock kept elsewhere and linked in, and a seat whose skills live outside the other folders.
+        (self.base / 'dotfiles').mkdir()
+        (self.base / 'dotfiles/skill-lock.json').write_text('{"skills": {"old": {}}}\n')
+        (self.home / '.agents/.skill-lock.json').symlink_to(self.base / 'dotfiles/skill-lock.json')
         (self.home / '.claude/skills').mkdir(parents=True)
         (self.home / '.claude/skills/old').symlink_to(self.home / '.agents/skills/old')
         (self.home / '.claude_seat').mkdir()
-        (self.home / '.claude_seat/skills').symlink_to(self.home / '.claude/skills')
+        (self.base / 'seat-skills').mkdir()
+        (self.home / '.claude_seat/skills').symlink_to(self.base / 'seat-skills')
         (self.home / '.codex/skills').mkdir(parents=True)
         self.tmp = self.base / 'tmp'
         self.tmp.mkdir()
@@ -84,6 +89,7 @@ class SandboxInstall(unittest.TestCase):
             'TMPDIR': str(self.tmp),
             'CLAUDE_CONFIG_DIR': str(self.home / '.claude_seat'),
             'CODEX_HOME': str(self.home / '.codex'),
+            'XDG_STATE_HOME': str(self.base / 'state'),
         }
 
     def tearDown(self):
@@ -95,15 +101,15 @@ class SandboxInstall(unittest.TestCase):
         if shim:
             self.add_mise_shim()
         # The real Skills CLI must never run here, since it writes into the real agent folders.
-        found = Path(shutil.which('npx', path=self.env['PATH'])).resolve()
-        self.assertEqual(found, self.mise if shim else self.npx)
+        search = os.pathsep.join(str(self.base / entry) for entry in self.env['PATH'].split(os.pathsep))
+        self.assertEqual(Path(shutil.which('npx', path=search)).resolve(), self.mise if shim else self.npx)
         return subprocess.run(
             [sys.executable, str(SCRIPT), str(self.library)],
-            env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            cwd=self.base, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
 
     def add_mise_shim(self):
-        """Put a mise-style npx shim first on PATH: a link to mise, which knows no version under the sandbox home."""
+        """Make PATH only a mise-style npx shim: a link to mise, which knows no version under the sandbox home."""
         tools, shims = self.base / 'mise', self.base / 'shims'
         tools.mkdir()
         shims.mkdir()
@@ -119,7 +125,7 @@ class SandboxInstall(unittest.TestCase):
         '''))
         self.mise.chmod(0o755)
         (shims / 'npx').symlink_to(self.mise)
-        self.env['PATH'] = os.pathsep.join([str(shims), str(tools), os.environ['PATH']])
+        self.env['PATH'] = str(shims)
 
     def test_installs_into_a_sandbox_home_without_the_callers_agent_folders(self):
         real = listing(self.home)
@@ -140,12 +146,30 @@ class SandboxInstall(unittest.TestCase):
         self.assertNotIn('CODEX_HOME', record['env'])
         self.assertEqual(record['args'][record['args'].index('--agent') + 1:], ['claude-code', 'codex', '--json'])
 
-    def test_fails_and_names_the_path_when_a_real_install_changes(self):
-        leak = self.home / '.claude/skills/leaked'
-        result = self.run_script(leak=str(leak))
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn(f'{leak}: absent -> link ', result.stderr)
-        self.assertIn(str(self.tmp), result.stderr)
+    def test_fails_and_names_each_real_path_an_install_changes(self):
+        leaks = {
+            self.home / '.claude_seat/skills/leaked': 'absent -> file ',
+            self.home / '.agents/skills/old/SKILL.md': 'file ',
+            self.home / '.agents/.skill-lock.json': 'link ',
+            self.base / 'state/skills/.skill-lock.json': 'absent -> file ',
+        }
+        for leak, change in leaks.items():
+            with self.subTest(leak=leak):
+                result = self.run_script(leak=str(leak))
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f'{leak}: {change}', result.stderr)
+                self.assertIn(str(self.tmp), result.stderr)
+
+    def test_ignores_files_beside_the_skill_folders(self):
+        result = self.run_script(leak=str(self.home / '.agents/AGENTS.md'))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_accepts_paths_relative_to_the_callers_folder(self):
+        self.env['PATH'] = os.pathsep.join(['bin', os.environ['PATH']])
+        self.env['CLAUDE_CONFIG_DIR'] = 'home/.claude_seat'
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Installed 2 skills in ', result.stdout)
 
     def test_runs_the_real_npx_behind_a_mise_shim(self):
         result = self.run_script(shim=True)

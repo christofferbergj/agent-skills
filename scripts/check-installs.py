@@ -75,13 +75,13 @@ def outdated(problems):
     return [problem.name for problem in problems if problem.kind in OUTDATED]
 
 
-def install(command, env=None):
+def install(command, env=None, cwd=None):
     """Run the install, print its failures, and return them as (skill or None, reason) pairs."""
     # Skills CLI records a skill once any agent's target succeeds and, without --json,
     # exits 0 when other targets fail; the --json report names each failed skill.
     command = [*command, '--json']
     print(f'Running: {shlex.join(command)}', flush=True)
-    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, cwd=cwd)
     try:
         report = json.loads(result.stdout)
     except ValueError:

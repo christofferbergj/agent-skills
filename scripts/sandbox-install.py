@@ -2,10 +2,11 @@
 """Install the skill library into a throwaway home and fail if any real install changed.
 
 Skills CLI finds each agent's folder from HOME and from variables such as
-CLAUDE_CONFIG_DIR, CODEX_HOME, and XDG_STATE_HOME, so the install runs with a
-new temporary HOME and only the variables in KEEP. The real folders it could
-reach are snapshotted before and after; a difference is printed and exits 1,
-as does a failure in the install's report. The sandbox stays for inspection.
+CLAUDE_CONFIG_DIR and XDG_STATE_HOME, so the install runs with a
+new temporary HOME and only the variables in KEEP. Every real skill folder and
+lock it could reach for AGENTS is snapshotted before and after, file contents
+included; a difference is printed and exits 1, as does a failure in the
+install's report. The sandbox stays for inspection.
 """
 
 import argparse
@@ -19,6 +20,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+AGENTS = ['claude-code', 'codex']
 # An allowlist, since any other inherited variable may point the CLI back at a real folder.
 KEEP = (
     'PATH', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'NODE_EXTRA_CA_CERTS',
@@ -26,24 +28,21 @@ KEEP = (
 )
 ABSENT = 'absent'
 
-Snapshot = dict[str, str]
-
 
 def guarded(home):
-    """The real folders an install could write to."""
-    paths = {home / '.agents', home / '.agents/skills', home / '.local/state/skills'}
-    paths.update(home.glob('.*/skills'))
-    paths.update(home.glob('.config/*/skills'))
-    for variable in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_STATE_HOME'):
-        if os.environ.get(variable, '').strip():
-            paths.add(Path(os.environ[variable].strip()) / 'skills')
+    """The real skill folders and lock an install for AGENTS could write, by default and by variable."""
+    # Codex's global skills share .agents/skills.
+    paths = {home / '.agents/skills', home / '.agents/.skill-lock.json', home / '.claude/skills'}
+    for variable in ('CLAUDE_CONFIG_DIR', 'XDG_STATE_HOME'):
+        if value := os.environ.get(variable, '').strip():
+            paths.add(Path(value) / 'skills')
     return paths
 
 
 def describe(path):
-    """What is at path: a link and its target, a folder, a file and its hash, or nothing."""
+    """What is at path: a link with its target and what that holds, a folder, a file's hash, or nothing."""
     if path.is_symlink():
-        return f'link {os.readlink(path)}'
+        return f'link {os.readlink(path)} to {describe(Path(os.path.realpath(path)))}'
     if path.is_dir():
         return 'dir'
     if path.is_file():
@@ -51,21 +50,24 @@ def describe(path):
     return ABSENT
 
 
-def snapshot(home: Path) -> Snapshot:
-    """Each guarded path and each of its children, following a linked folder to list its target."""
+def snapshot(paths):
+    """Each path and everything under it, following a linked path but no link below it."""
     state = {}
-    for path in guarded(home):
+    for path in paths:
         state[str(path)] = describe(path)
-        if path.is_dir():
-            state.update((str(child), describe(child)) for child in path.iterdir())
+        for folder, folders, files in os.walk(path):
+            state.update((str(Path(folder, name)), describe(Path(folder, name))) for name in folders + files)
     return state
 
 
 def real_npx():
-    """npx's own path, since a mise shim, a link to mise, can't find its version under the sandbox home."""
+    """npx's absolute path, asking mise past its shim, which can't find its version under the sandbox home."""
     npx = shutil.which('npx')
-    if npx and Path(npx).resolve().name == 'mise':
-        npx = subprocess.run(['mise', 'which', 'npx'], stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
+    if not npx:
+        return None
+    npx = Path(npx).absolute()
+    if (mise := npx.resolve()).name == 'mise':
+        return Path(subprocess.run([mise, 'which', 'npx'], stdout=subprocess.PIPE, text=True, check=True).stdout.strip())
     return npx
 
 
@@ -79,24 +81,21 @@ def load_check_installs():
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('source', nargs='?', type=Path, default=ROOT, help='library checkout to install (default: this repository)')
-    parser.add_argument('--agent', nargs='+', default=['claude-code', 'codex'], help='agents to install for (default: claude-code codex)')
-    arguments = parser.parse_args()
-    source = arguments.source.resolve()
+    source = parser.parse_args().source.resolve()
     npx = real_npx()
     if not npx:
         parser.error('npx is not on PATH')
     check_installs = load_check_installs()
 
-    home = Path.home()
-    before = snapshot(home)
+    paths = guarded(Path.home())
+    before = snapshot(paths)
     sandbox = tempfile.mkdtemp(prefix='skills-sandbox-')
     env = {name: os.environ[name] for name in KEEP if name in os.environ}
     env['HOME'] = sandbox
-    env['PATH'] = os.pathsep.join([str(Path(npx).parent), env.get('PATH', '')])
-    os.chdir(sandbox)
-    command = [npx, *check_installs.install_command(str(source), arguments.agent)[1:]]
-    failures = check_installs.install(command, env=env)
-    after = snapshot(home)
+    # npx starts node through its shebang, so node must come from npx's own folder.
+    env['PATH'] = os.pathsep.join([str(npx.parent), env.get('PATH', '')])
+    failures = check_installs.install(check_installs.install_command(str(source), AGENTS), env=env, cwd=sandbox)
+    after = snapshot(paths)
 
     states = {path: (before.get(path, ABSENT), after.get(path, ABSENT)) for path in sorted(before.keys() | after.keys())}
     changed = [(path, old, new) for path, (old, new) in states.items() if old != new]
