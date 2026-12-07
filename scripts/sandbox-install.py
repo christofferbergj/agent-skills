@@ -64,11 +64,11 @@ def snapshot(paths):
 
 
 def real_npx():
-    """npx's absolute path, asking mise past its shim, which can't find its version under the sandbox home."""
+    """npx's path, asking mise past its shim, which can't find its version under the sandbox home."""
     npx = shutil.which('npx')
     if not npx:
         return None
-    npx = Path(npx).absolute()
+    npx = Path(npx)
     if (mise := npx.resolve()).name == 'mise':
         return Path(subprocess.run([mise, 'which', 'npx'], stdout=subprocess.PIPE, text=True, check=True).stdout.strip())
     return npx
@@ -95,9 +95,10 @@ def main():
     sandbox = tempfile.mkdtemp(prefix='skills-sandbox-')
     env = {name: os.environ[name] for name in KEEP if name in os.environ}
     env['HOME'] = sandbox
-    # npx starts node through its shebang, so node must come from npx's own folder, and the install
-    # runs in the sandbox, so PATH entries relative to the caller's folder are made absolute.
-    env['PATH'] = os.pathsep.join([str(npx.parent), *map(os.path.abspath, env.get('PATH', '').split(os.pathsep))])
+    # npx starts node through its shebang, so node must come from npx's own folder. The install runs in
+    # the sandbox, so each entry is anchored to the caller's folder; join, unlike abspath, keeps '..' after a link.
+    entries = [str(npx.parent), *env.get('PATH', '').split(os.pathsep)]
+    env['PATH'] = os.pathsep.join(os.path.join(os.getcwd(), entry) for entry in entries)
     failures = check_installs.install(check_installs.install_command(str(source), AGENTS), env=env, cwd=sandbox)
     after = snapshot(paths)
 
