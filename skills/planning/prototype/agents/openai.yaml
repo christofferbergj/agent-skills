@@ -1,0 +1,4 @@
+interface:
+  display_name: "Prototype"
+  short_description: "Compare working versions of one UI piece"
+  default_prompt: "Use $prototype to build several versions of this UI piece behind a picker."
