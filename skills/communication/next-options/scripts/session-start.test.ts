@@ -90,41 +90,21 @@ test("warns only past the hook limit", () => {
   assert.match(sized(8_501).systemMessage, /over the 8,500-character hook limit/);
 });
 
-test("offers each UI chain's skills in Emil Kowalski's order", () => {
+test("offers each UI chain in Emil Kowalski's order", () => {
   const context: string = run().hookSpecificOutput.additionalContext;
   const chains = {
-    "new UI": [
-      "prototype",
-      "design-prototype",
-      "animate",
-      "break-ui",
-      "review-animations",
-      "learn-taste",
-    ],
-    "app motion": [
-      "remove-animations",
-      "improve-animations",
-      "find-animation-opportunities",
-      "animate",
-      "animation-performance",
-    ],
-    mobile: ["pick-ui-library", "gestures", "mobile-native", "animation-performance"],
-    "app polish": [
-      "break-ui",
-      "fix-layout-shift",
-      "mobile-native",
-      "review-animations",
-      "emil-design-eng",
-    ],
+    "new UI":
+      "/prototype or /design-prototype → /animate → /break-ui → /review-animations → /learn-taste",
+    "app motion":
+      "/remove-animations → /improve-animations → /find-animation-opportunities → /animate → /animation-performance",
+    mobile: "/pick-ui-library → /gestures → /mobile-native → /animation-performance",
+    "app polish":
+      "/break-ui → /fix-layout-shift → /mobile-native → /review-animations → /emil-design-eng",
   };
-  for (const [label, skills] of Object.entries(chains)) {
-    // A chain runs from its label to the next semicolon or full stop.
-    const chain = new RegExp(`${label} (/[^;.]*)`).exec(context)?.[1] ?? "";
-    assert.deepEqual(
-      [...chain.matchAll(/\/([a-z][a-z0-9-]*)/g)].map((m) => m[1]),
-      skills,
-      label,
-    );
+  for (const [label, expected] of Object.entries(chains)) {
+    // A chain runs from its label to the next semicolon or full stop; notes in parentheses aren't steps.
+    const chain = new RegExp(`${label} (/[^;.]*)`).exec(context)?.[1].replace(/ \([^)]*\)/g, "");
+    assert.equal(chain, expected, label);
   }
 });
 
