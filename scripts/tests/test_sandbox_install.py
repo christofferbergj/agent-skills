@@ -82,10 +82,10 @@ class SandboxInstall(unittest.TestCase):
         self.npx = self.bin / 'npx'
         (self.bin / 'node').write_text(textwrap.dedent(f'''\
             #!{sys.executable}
-            import sys
+            import os, sys
             if sys.argv[1:] != ['-p', 'process.execPath']:
                 sys.exit('this fake node only reports its own path')
-            print({str(self.bin / 'node')!r})
+            print(os.path.abspath(sys.argv[0]))
         '''))
         (self.bin / 'node').chmod(0o755)
         self.record = self.base / 'record.json'
@@ -166,7 +166,9 @@ class SandboxInstall(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_accepts_paths_relative_to_the_callers_folder(self):
-        self.env['PATH'] = 'bin'
+        (self.base / 'node-bin').mkdir()
+        (self.bin / 'node').rename(self.base / 'node-bin/node')
+        self.env['PATH'] = os.pathsep.join(['node-bin', 'bin'])
         self.env['CLAUDE_CONFIG_DIR'] = 'home/.claude_seat'
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

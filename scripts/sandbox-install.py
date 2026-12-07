@@ -86,15 +86,19 @@ def main():
     folder = node_folder()
     if not folder:
         parser.error('node is not on PATH')
+    env = {name: os.environ[name] for name in KEEP if name in os.environ}
+    # npx starts node through its shebang, so node's folder goes first. The install runs in the sandbox,
+    # so each entry is anchored to the caller's folder; join, unlike abspath, keeps '..' after a link.
+    entries = [str(folder), *env.get('PATH', '').split(os.pathsep)]
+    env['PATH'] = os.pathsep.join(os.path.join(os.getcwd(), entry) for entry in entries)
+    if not shutil.which('npx', path=env['PATH']):
+        parser.error('npx is not on PATH')
     check_installs = load_check_installs()
 
     paths = guarded(Path.home())
     before = snapshot(paths)
     sandbox = tempfile.mkdtemp(prefix='skills-sandbox-')
-    env = {name: os.environ[name] for name in KEEP if name in os.environ}
     env['HOME'] = sandbox
-    # npx sits beside node and starts it through its shebang, so node's folder goes first.
-    env['PATH'] = os.pathsep.join([str(folder), env.get('PATH', '')])
     failures = check_installs.install(check_installs.install_command(str(source), AGENTS), env=env, cwd=sandbox)
     after = snapshot(paths)
 
