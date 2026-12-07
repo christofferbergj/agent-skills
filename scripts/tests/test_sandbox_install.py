@@ -1,7 +1,6 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -81,10 +80,19 @@ class SandboxInstall(unittest.TestCase):
         self.bin = self.base / 'bin'
         self.bin.mkdir()
         self.npx = self.bin / 'npx'
+        (self.bin / 'node').write_text(textwrap.dedent(f'''\
+            #!{sys.executable}
+            import sys
+            if sys.argv[1:] != ['-p', 'process.execPath']:
+                sys.exit('this fake node only reports its own path')
+            print({str(self.bin / 'node')!r})
+        '''))
+        (self.bin / 'node').chmod(0o755)
         self.record = self.base / 'record.json'
+        # PATH holds only fake folders, so the real Skills CLI, which writes into the real agent folders, can't run.
         self.env = {
             **os.environ,
-            'PATH': f'{self.bin}{os.pathsep}{os.environ["PATH"]}',
+            'PATH': str(self.bin),
             'HOME': str(self.home),
             'TMPDIR': str(self.tmp),
             'CLAUDE_CONFIG_DIR': str(self.home / '.claude_seat'),
@@ -95,36 +103,27 @@ class SandboxInstall(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
-    def run_script(self, leak=None, fail=None, shim=False):
+    def run_script(self, leak=None, fail=None):
         self.npx.write_text(f'#!{sys.executable}\nRECORD, LEAK, FAIL = {str(self.record)!r}, {leak!r}, {fail!r}\n{FAKE_NPX}')
         self.npx.chmod(0o755)
-        if shim:
-            self.add_mise_shim()
-        # The real Skills CLI must never run here, since it writes into the real agent folders.
-        search = os.pathsep.join(str(self.base / entry) for entry in self.env['PATH'].split(os.pathsep))
-        self.assertEqual(Path(shutil.which('npx', path=search)).resolve(), self.mise if shim else self.npx)
         return subprocess.run(
             [sys.executable, str(SCRIPT), str(self.library)],
             cwd=self.base, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
 
-    def add_mise_shim(self):
-        """Make PATH only a mise-style npx shim: a link to mise, which knows no version under the sandbox home."""
-        tools, shims = self.base / 'mise', self.base / 'shims'
-        tools.mkdir()
+    def add_shims(self):
+        """Make PATH only a version manager's node and npx shims, which find their versions under the caller's HOME alone."""
+        shims = self.base / 'shims'
         shims.mkdir()
-        self.mise = tools / 'mise'
-        self.mise.write_text(textwrap.dedent(f'''\
-            #!{sys.executable}
-            import sys
-            from pathlib import Path
-            if Path(sys.argv[0]).name == 'mise' and sys.argv[1:] == ['which', 'npx']:
-                print({str(self.npx)!r})
-            else:
-                sys.exit('mise ERROR No version is set for shim: npx')
-        '''))
-        self.mise.chmod(0o755)
-        (shims / 'npx').symlink_to(self.mise)
+        for name in ('node', 'npx'):
+            (shims / name).write_text(textwrap.dedent(f'''\
+                #!{sys.executable}
+                import os, sys
+                if os.environ['HOME'] != {str(self.home)!r}:
+                    sys.exit('No version is set for shim: {name}')
+                os.execv({str(self.bin / name)!r}, [{str(self.bin / name)!r}, *sys.argv[1:]])
+            '''))
+            (shims / name).chmod(0o755)
         self.env['PATH'] = str(shims)
 
     def test_installs_into_a_sandbox_home_without_the_callers_agent_folders(self):
@@ -167,14 +166,15 @@ class SandboxInstall(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_accepts_paths_relative_to_the_callers_folder(self):
-        self.env['PATH'] = os.pathsep.join(['bin', os.environ['PATH']])
+        self.env['PATH'] = 'bin'
         self.env['CLAUDE_CONFIG_DIR'] = 'home/.claude_seat'
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('Installed 2 skills in ', result.stdout)
 
-    def test_runs_the_real_npx_behind_a_mise_shim(self):
-        result = self.run_script(shim=True)
+    def test_runs_npx_beside_the_node_a_shim_finds(self):
+        self.add_shims()
+        result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('Installed 2 skills in ', result.stdout)
 

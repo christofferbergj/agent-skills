@@ -20,6 +20,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# guarded() lists these agents' folders; change the two together.
 AGENTS = ['claude-code', 'codex']
 # An allowlist, since any other inherited variable may point the CLI back at a real folder.
 KEEP = (
@@ -63,15 +64,12 @@ def snapshot(paths):
     return state
 
 
-def real_npx():
-    """npx's path, asking mise past its shim, which can't find its version under the sandbox home."""
-    npx = shutil.which('npx')
-    if not npx:
+def node_folder():
+    """The folder of the node PATH runs, asked of node itself, since a version manager's shim may need the caller's HOME."""
+    node = shutil.which('node')
+    if not node:
         return None
-    npx = Path(npx)
-    if (mise := npx.resolve()).name == 'mise':
-        return Path(subprocess.run([mise, 'which', 'npx'], stdout=subprocess.PIPE, text=True, check=True).stdout.strip())
-    return npx
+    return Path(subprocess.run([node, '-p', 'process.execPath'], stdout=subprocess.PIPE, text=True, check=True).stdout.strip()).parent
 
 
 def load_check_installs():
@@ -85,9 +83,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('source', nargs='?', type=Path, default=ROOT, help='library checkout to install (default: this repository)')
     source = parser.parse_args().source.resolve()
-    npx = real_npx()
-    if not npx:
-        parser.error('npx is not on PATH')
+    folder = node_folder()
+    if not folder:
+        parser.error('node is not on PATH')
     check_installs = load_check_installs()
 
     paths = guarded(Path.home())
@@ -95,10 +93,8 @@ def main():
     sandbox = tempfile.mkdtemp(prefix='skills-sandbox-')
     env = {name: os.environ[name] for name in KEEP if name in os.environ}
     env['HOME'] = sandbox
-    # npx starts node through its shebang, so node must come from npx's own folder. The install runs in
-    # the sandbox, so each entry is anchored to the caller's folder; join, unlike abspath, keeps '..' after a link.
-    entries = [str(npx.parent), *env.get('PATH', '').split(os.pathsep)]
-    env['PATH'] = os.pathsep.join(os.path.join(os.getcwd(), entry) for entry in entries)
+    # npx sits beside node and starts it through its shebang, so node's folder goes first.
+    env['PATH'] = os.pathsep.join([str(folder), env.get('PATH', '')])
     failures = check_installs.install(check_installs.install_command(str(source), AGENTS), env=env, cwd=sandbox)
     after = snapshot(paths)
 
