@@ -12,6 +12,7 @@ Understand a codebase, research a problem, clarify requirements, and choose a de
 | [codebase-design](codebase-design/SKILL.md)                             | Reason about module boundaries and interfaces.         |
 | [design-prototype](design-prototype/SKILL.md)                           | Test a design with a throwaway prototype.              |
 | [domain-modeling](domain-modeling/SKILL.md)                             | Define shared vocabulary and domain relationships.     |
+| [first-principles](first-principles/SKILL.md)                           | Find where a tool's apparent limit is enforced.        |
 | [grill-me](grill-me/SKILL.md)                                           | Stress-test an idea through questions.                 |
 | [grill-with-docs](grill-with-docs/SKILL.md)                             | Explore a design and record accepted decisions.        |
 | [grilling](grilling/SKILL.md)                                           | Run a rigorous planning interview.                     |
