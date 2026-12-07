@@ -90,26 +90,37 @@ test("warns only past the hook limit", () => {
   assert.match(sized(8_501).systemMessage, /over the 8,500-character hook limit/);
 });
 
-test("offers each UI chain's skills", () => {
+test("offers each UI chain's skills in Emil Kowalski's order", () => {
   const context: string = run().hookSpecificOutput.additionalContext;
-  for (const skill of [
-    "prototype",
-    "design-prototype",
-    "animate",
-    "break-ui",
-    "review-animations",
-    "learn-taste",
-    "remove-animations",
-    "improve-animations",
-    "find-animation-opportunities",
-    "animation-performance",
-    "pick-ui-library",
-    "gestures",
-    "mobile-native",
-    "fix-layout-shift",
-    "emil-design-eng",
-  ]) {
-    assert.match(context, new RegExp(`(?<![\\w-])/${skill}(?![\\w-])`), `/${skill}`);
+  const chains = {
+    "new UI": [
+      "prototype",
+      "design-prototype",
+      "animate",
+      "break-ui",
+      "review-animations",
+      "learn-taste",
+    ],
+    "app motion": [
+      "remove-animations",
+      "improve-animations",
+      "find-animation-opportunities",
+      "animate",
+      "animation-performance",
+    ],
+    mobile: ["pick-ui-library", "gestures", "mobile-native", "animation-performance"],
+    "app polish": [
+      "break-ui",
+      "fix-layout-shift",
+      "mobile-native",
+      "review-animations",
+      "emil-design-eng",
+    ],
+  };
+  for (const [label, skills] of Object.entries(chains)) {
+    // A chain runs from its label to the next semicolon or full stop.
+    const steps = skills.map((skill) => `/${skill}(?![\\w-])`).join("[^;.]*");
+    assert.match(context, new RegExp(`${label} ${steps}`), label);
   }
 });
 
