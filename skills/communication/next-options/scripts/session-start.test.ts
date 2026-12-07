@@ -106,6 +106,8 @@ test("offers each UI chain's skills", () => {
     "pick-ui-library",
     "gestures",
     "mobile-native",
+    "fix-layout-shift",
+    "emil-design-eng",
   ]) {
     assert.match(context, new RegExp(`(?<![\\w-])/${skill}(?![\\w-])`), `/${skill}`);
   }
