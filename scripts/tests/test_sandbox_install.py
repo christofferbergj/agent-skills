@@ -89,15 +89,37 @@ class SandboxInstall(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
-    def run_script(self, leak=None, fail=None):
+    def run_script(self, leak=None, fail=None, shim=False):
         self.npx.write_text(f'#!{sys.executable}\nRECORD, LEAK, FAIL = {str(self.record)!r}, {leak!r}, {fail!r}\n{FAKE_NPX}')
         self.npx.chmod(0o755)
+        if shim:
+            self.add_mise_shim()
         # The real Skills CLI must never run here, since it writes into the real agent folders.
-        self.assertEqual(shutil.which('npx', path=self.env['PATH']), str(self.npx))
+        found = Path(shutil.which('npx', path=self.env['PATH'])).resolve()
+        self.assertEqual(found, self.mise if shim else self.npx)
         return subprocess.run(
             [sys.executable, str(SCRIPT), str(self.library)],
             env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
+
+    def add_mise_shim(self):
+        """Put a mise-style npx shim first on PATH: a link to mise, which knows no version under the sandbox home."""
+        tools, shims = self.base / 'mise', self.base / 'shims'
+        tools.mkdir()
+        shims.mkdir()
+        self.mise = tools / 'mise'
+        self.mise.write_text(textwrap.dedent(f'''\
+            #!{sys.executable}
+            import sys
+            from pathlib import Path
+            if Path(sys.argv[0]).name == 'mise' and sys.argv[1:] == ['which', 'npx']:
+                print({str(self.npx)!r})
+            else:
+                sys.exit('mise ERROR No version is set for shim: npx')
+        '''))
+        self.mise.chmod(0o755)
+        (shims / 'npx').symlink_to(self.mise)
+        self.env['PATH'] = os.pathsep.join([str(shims), str(tools), os.environ['PATH']])
 
     def test_installs_into_a_sandbox_home_without_the_callers_agent_folders(self):
         real = listing(self.home)
@@ -124,6 +146,11 @@ class SandboxInstall(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(f'{leak}: absent -> link ', result.stderr)
         self.assertIn(str(self.tmp), result.stderr)
+
+    def test_runs_the_real_npx_behind_a_mise_shim(self):
+        result = self.run_script(shim=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Installed 2 skills in ', result.stdout)
 
     def test_fails_when_the_install_reports_a_failed_skill(self):
         result = self.run_script(fail='beta')

@@ -12,6 +12,8 @@ import argparse
 import hashlib
 import importlib.util
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -32,7 +34,7 @@ def guarded(home):
     paths = {home / '.agents', home / '.agents/skills', home / '.local/state/skills'}
     paths.update(home.glob('.*/skills'))
     paths.update(home.glob('.config/*/skills'))
-    for variable in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME'):
+    for variable in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_STATE_HOME'):
         if os.environ.get(variable, '').strip():
             paths.add(Path(os.environ[variable].strip()) / 'skills')
     return paths
@@ -59,6 +61,14 @@ def snapshot(home: Path) -> Snapshot:
     return state
 
 
+def real_npx():
+    """npx's own path, since a mise shim, a link to mise, can't find its version under the sandbox home."""
+    npx = shutil.which('npx')
+    if npx and Path(npx).resolve().name == 'mise':
+        npx = subprocess.run(['mise', 'which', 'npx'], stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
+    return npx
+
+
 def load_check_installs():
     spec = importlib.util.spec_from_file_location('check_installs', Path(__file__).with_name('check-installs.py'))
     module = importlib.util.module_from_spec(spec)
@@ -72,6 +82,9 @@ def main():
     parser.add_argument('--agent', nargs='+', default=['claude-code', 'codex'], help='agents to install for (default: claude-code codex)')
     arguments = parser.parse_args()
     source = arguments.source.resolve()
+    npx = real_npx()
+    if not npx:
+        parser.error('npx is not on PATH')
     check_installs = load_check_installs()
 
     home = Path.home()
@@ -79,8 +92,10 @@ def main():
     sandbox = tempfile.mkdtemp(prefix='skills-sandbox-')
     env = {name: os.environ[name] for name in KEEP if name in os.environ}
     env['HOME'] = sandbox
+    env['PATH'] = os.pathsep.join([str(Path(npx).parent), env.get('PATH', '')])
     os.chdir(sandbox)
-    failures = check_installs.install(check_installs.install_command(str(source), arguments.agent), env=env)
+    command = [npx, *check_installs.install_command(str(source), arguments.agent)[1:]]
+    failures = check_installs.install(command, env=env)
     after = snapshot(home)
 
     states = {path: (before.get(path, ABSENT), after.get(path, ABSENT)) for path in sorted(before.keys() | after.keys())}
