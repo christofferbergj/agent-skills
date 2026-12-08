@@ -11,9 +11,8 @@ claudeAgent=claudeAgent or codex=codex, and must include the home when one is gi
 --order when a standing rule gives one, else `instanceOrder` from /swarm's personal
 configuration (PSTACK_CONFIG or ~/.config/pstack/config.json), then the other listed instances
 of the home's driver, then the listed instances of the counterpart vendor: Codex for a Claude
-home, Claude for a Codex home. Without --home, as for a delegate whose target names no
-instance, the order is --order or `instanceOrder`, then the other listed instances in the order
---listed gives them.
+home, Claude for a Codex home. Without --home, the order is --order or `instanceOrder`, then
+the other listed instances in the order --listed gives them.
 
 --model names the model a task would run on each instance in the order, as
 claude_work=claude-opus-5-5. A window T3 scopes to one model, such as seven_day_fable, limits
