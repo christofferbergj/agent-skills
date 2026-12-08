@@ -188,12 +188,12 @@ class Picker(unittest.TestCase):
         self.assertEqual((result["pick"], self.states(result)["work"]), ("own", "held"))
 
     def test_a_notice_older_than_the_longest_window_no_longer_holds(self):
-        _, result = self.run_picker("--unread", "--held", f"work={stamp(-timedelta(days=8))}")
+        _, result = self.run_picker("--unread", "--held", f"work={stamp(-timedelta(days=7, minutes=1))}")
         self.assertEqual((result["pick"], self.states(result)["work"]), ("work", "unknown"))
 
     def test_unread_sets_the_readings_aside_and_keeps_the_notices(self):
         self.out("work")
-        _, result = self.run_picker("--unread", "--held", f"own={stamp(-timedelta(hours=1))}")
+        _, result = self.run_picker("--unread", "--held", f"own={stamp(-timedelta(days=7) + timedelta(minutes=1))}")
         self.assertEqual((result["pick"], self.states(result)["own"]), ("work", "held"))
 
     def test_a_reading_newer_than_the_notice_replaces_it(self):
