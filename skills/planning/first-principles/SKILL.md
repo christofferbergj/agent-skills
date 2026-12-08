@@ -19,7 +19,7 @@ Through /swarm's execution contract, start one read-only delegate for each of th
 - **Prior art**: projects that solved the same problem, and issues where users request it.
 - **Mechanism**: the path the data takes toward the outcome, followed to every line that can stop it.
 
-Complete when you can point at every file and line, spec clause, or paper section that stops the outcome, can show that nothing stops it, or can name the deciding evidence that no delegate could reach. In the last two cases, go to step 5.
+Complete when you can point at every file and line, spec clause, or paper section that stops the outcome, can show that nothing stops it, or can name the deciding evidence that neither you nor any delegate can reach. In the last two cases, go to step 5.
 
 ## 3. List the ways through
 
