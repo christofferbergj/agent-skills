@@ -7,7 +7,7 @@ account's usage, so no launch or send starts on an account that is out of usage.
                [--order ID [ID...]] [--held ID=TIME [--held ID=TIME...]] [--unread]
 
 --listed names each instance a task may run on, with its driverKind, such as
-claudeAgent=claudeAgent or codex=codex, and must include the home. The order is the home, then
+claudeAgent=claudeAgent or codex=codex, and must include the home when one is given. The order is the home, then
 --order when a standing rule gives one, else `instanceOrder` from /swarm's personal
 configuration (PSTACK_CONFIG or ~/.config/pstack/config.json), then the other listed instances
 of the home's driver, then the listed instances of the counterpart vendor: Codex for a Claude
@@ -173,7 +173,7 @@ def main() -> None:
     parser.add_argument("--home", help="the project's home instance")
     parser.add_argument("--listed", required=True, nargs="+", type=_pair, metavar="ID=DRIVER")
     parser.add_argument("--model", required=True, action="append", type=_pair, metavar="ID=MODEL")
-    parser.add_argument("--order", nargs="+", metavar="ID", help="a standing rule's order, in place of instanceOrder")
+    parser.add_argument("--order", nargs="+", metavar="ID", help="an order in place of instanceOrder: a standing rule's, or the listing's own to set a broken configuration aside")
     parser.add_argument("--held", action="append", default=[], type=_notice, metavar="ID=TIME")
     parser.add_argument("--unread", action="store_true", help="set T3's readings aside, for another machine")
     args = parser.parse_args()
