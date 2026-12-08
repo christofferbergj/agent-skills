@@ -10,6 +10,7 @@ NOW = datetime.now(timezone.utc)
 DRIVERS = {"codex": "codex", "team": "claudeAgent", "work": "claudeAgent", "own": "claudeAgent",
            "gemini": "antigravity"}
 ORDER = ["work", "own", "team"]  # the user's order: work and own fall back to each other, then team
+LISTING = {"team": "claudeAgent", "own": "claudeAgent", "work": "claudeAgent"}  # T3's Claude listing, not the user's order
 
 
 def models(claude: str = "claude-opus-5-5", **chosen: str) -> tuple:
@@ -53,7 +54,8 @@ class Picker(unittest.TestCase):
 
     def run_picker(self, *args, home="work", listed=DRIVERS, model=models()):
         env = {**os.environ, "T3CODE_HOME": str(self.caches.parent), "PSTACK_CONFIG": str(self.config)}
-        command = [sys.executable, str(SCRIPT), "--home", home, "--listed", *(f"{i}={d}" for i, d in listed.items())]
+        command = [sys.executable, str(SCRIPT), *(["--home", home] if home else []),
+                   "--listed", *(f"{i}={d}" for i, d in listed.items())]
         for value in model:
             command += ["--model", value]
         done = subprocess.run([*command, *args], capture_output=True, text=True, env=env)
@@ -282,6 +284,30 @@ class Picker(unittest.TestCase):
         code, error = self.run_picker(model=tuple(m for m in models() if not m.startswith("codex=")))
         self.assertEqual(code, 2)
         self.assertIn("codex", error)
+
+    def test_without_a_home_the_first_free_account_in_the_users_order_runs(self):
+        _, result = self.run_picker(home=None, listed=LISTING)
+        self.assertEqual((result["pick"], [row["instance"] for row in result["order"]]), ("work", ["work", "own", "team"]))
+        self.out("work")
+        self.assertEqual(self.run_picker(home=None, listed=LISTING)[1]["pick"], "own")
+
+    def test_without_a_home_an_order_entry_that_isnt_listed_is_skipped(self):
+        listed = {i: d for i, d in LISTING.items() if i != "work"}
+        _, result = self.run_picker(home=None, listed=listed)
+        self.assertEqual((result["pick"], [row["instance"] for row in result["order"]]), ("own", ["own", "team"]))
+
+    def test_without_a_home_or_a_configured_order_the_listing_decides(self):
+        self.config.unlink()
+        self.assertEqual(self.run_picker(home=None, listed=LISTING)[1]["pick"], "team")
+        self.out("team")
+        self.assertEqual(self.run_picker(home=None, listed=LISTING)[1]["pick"], "own")
+
+    def test_without_a_home_every_account_out_waits_for_the_earliest_reset(self):
+        self.out("work", resets=timedelta(hours=9))
+        self.out("own", resets=timedelta(hours=20))
+        self.out("team", resets=timedelta(hours=5))
+        _, result = self.run_picker(home=None, listed=LISTING)
+        self.assertEqual((result["pick"], result["nextReset"]), (None, stamp(timedelta(hours=5)).replace("Z", "+00:00")))
 
     def test_a_home_no_longer_listed_is_a_usage_error(self):
         code, error = self.run_picker(home="retired")

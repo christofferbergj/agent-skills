@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Picks the provider instance a coordinator task runs on, from T3 Code's own reading of each
+"""Picks the provider instance a task runs on, from T3 Code's own reading of each
 account's usage, so no launch or send starts on an account that is out of usage.
 /coordinator's references/usage-limits.md says when to run it.
 
-  instances.py --home ID --listed ID=DRIVER [ID=DRIVER...] --model ID=MODEL [...]
+  instances.py [--home ID] --listed ID=DRIVER [ID=DRIVER...] --model ID=MODEL [...]
                [--order ID [ID...]] [--held ID=TIME ...] [--unread]
 
 --listed names each instance a task may run on, with its driverKind, such as
@@ -11,7 +11,9 @@ claudeAgent=claudeAgent or codex=codex, and must include the home. The order is 
 --order when a standing rule gives one, else `instanceOrder` from /swarm's personal
 configuration (PSTACK_CONFIG or ~/.config/pstack/config.json), then the other listed instances
 of the home's driver, then the listed instances of the counterpart vendor: Codex for a Claude
-home, Claude for a Codex home.
+home, Claude for a Codex home. Without --home, as for a delegate whose target names no
+instance, the order is --order or `instanceOrder`, then the other listed instances in the order
+--listed gives them.
 
 --model names the model a task would run on each instance in the order, as
 claude_work=claude-opus-5-5. A window T3 scopes to one model, such as seven_day_fable, limits
@@ -106,7 +108,9 @@ def state(reading: tuple[datetime | None, list[Window]], model: str, held: datet
     return ("free" if fresh else "unknown"), None
 
 
-def order(home: str, preferred: list[str], drivers: dict[str, str]) -> list[str]:
+def order(home: str | None, preferred: list[str], drivers: dict[str, str]) -> list[str]:
+    if home is None:
+        return list(dict.fromkeys(i for i in [*preferred, *drivers] if i in drivers))
     driver = drivers[home]
     rest = [i for i, d in drivers.items() if d == driver]
     counterpart = [i for i, d in drivers.items() if d == COUNTERPART.get(driver)]
@@ -164,7 +168,7 @@ def _notice(value: str) -> tuple[str, datetime]:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="instances.py", description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--home", required=True, help="the project's home instance")
+    parser.add_argument("--home", help="the project's home instance")
     parser.add_argument("--listed", required=True, nargs="+", type=_pair, metavar="ID=DRIVER")
     parser.add_argument("--model", required=True, action="append", type=_pair, metavar="ID=MODEL")
     parser.add_argument("--order", nargs="+", metavar="ID", help="a standing rule's order, in place of instanceOrder")
@@ -172,7 +176,7 @@ def main() -> None:
     parser.add_argument("--unread", action="store_true", help="set T3's readings aside, for another machine")
     args = parser.parse_args()
     drivers, models = dict(args.listed), dict(args.model)
-    if args.home not in drivers:
+    if args.home is not None and args.home not in drivers:
         parser.error(f"the home {args.home} isn't among --listed, so no order starts from it")
     config = Path(os.environ.get("PSTACK_CONFIG") or "~/.config/pstack/config.json").expanduser()
     try:
