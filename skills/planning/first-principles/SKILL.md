@@ -19,7 +19,7 @@ Through /swarm's execution contract, start one read-only delegate for each of th
 - **Prior art**: projects that solved the same problem, and issues where users request it.
 - **Mechanism**: the path the data takes toward the outcome, followed to every line that can stop it.
 
-Complete when you can point at every check that stops the outcome, by file and line, spec clause, or paper section, or can show that nothing stops it. When nothing does, go to step 5.
+Complete when you can point at every file and line, spec clause, or paper section that stops the outcome, can show that nothing stops it, or can name the deciding evidence that no delegate could reach. In the last two cases, go to step 5.
 
 ## 3. List the ways through
 
@@ -37,7 +37,7 @@ Choose the measured check that decides go or no-go, such as an eval, a benchmark
 
 ## 5. Report
 
-Tell the user what the evidence settled:
+Tell the user what the evidence settled, and name any evidence still missing that would change it. Most reports take one of these outcomes:
 
 - **No limit**: a working example and its evidence.
 - **A hard limit**: the bound, its evidence, and the requirement that would have to change.
