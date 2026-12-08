@@ -1,6 +1,6 @@
 ---
 name: first-principles
-description: "Test an apparent tool, API, or library limit before settling for a workaround. Use when a tool, API, or library seems unable to do what the task needs and the next move would be a workaround, a smaller goal, or giving up, or when asked to reason from first principles about such a limit."
+description: "Test a limit that a tool, API, or library seems to impose before settling for a workaround. Use when a tool, API, or library seems unable to do what the task needs and the next move would be a workaround, a smaller goal, or giving up, or when asked to reason from first principles about such a limit."
 ---
 
 # First principles
