@@ -1,6 +1,6 @@
 """instances.py against fake T3 caches and a fake personal configuration. The rule under test: a
 task takes the first account in the user's order that T3 doesn't read as out of usage.
-Run: python3 -m unittest discover -s skills/agents/coordinator/scripts/tests"""
+Run: python3 -m unittest discover -s skills/agents/swarm/scripts/tests"""
 from __future__ import annotations
 import json, os, pathlib, subprocess, sys, tempfile, unittest
 from datetime import datetime, timedelta, timezone
@@ -10,6 +10,7 @@ NOW = datetime.now(timezone.utc)
 DRIVERS = {"codex": "codex", "team": "claudeAgent", "work": "claudeAgent", "own": "claudeAgent",
            "gemini": "antigravity"}
 ORDER = ["work", "own", "team"]  # the user's order: work and own fall back to each other, then team
+LISTING = {"team": "claudeAgent", "own": "claudeAgent", "work": "claudeAgent"}  # T3's Claude listing, not the user's order
 
 
 def models(claude: str = "claude-opus-5-5", **chosen: str) -> tuple:
@@ -53,7 +54,8 @@ class Picker(unittest.TestCase):
 
     def run_picker(self, *args, home="work", listed=DRIVERS, model=models()):
         env = {**os.environ, "T3CODE_HOME": str(self.caches.parent), "PSTACK_CONFIG": str(self.config)}
-        command = [sys.executable, str(SCRIPT), "--home", home, "--listed", *(f"{i}={d}" for i, d in listed.items())]
+        command = [sys.executable, str(SCRIPT), *(["--home", home] if home else []),
+                   "--listed", *(f"{i}={d}" for i, d in listed.items())]
         for value in model:
             command += ["--model", value]
         done = subprocess.run([*command, *args], capture_output=True, text=True, env=env)
@@ -185,9 +187,13 @@ class Picker(unittest.TestCase):
         _, result = self.run_picker("--held", f"work={stamp(-timedelta(hours=1))}")
         self.assertEqual((result["pick"], self.states(result)["work"]), ("own", "held"))
 
+    def test_a_notice_older_than_the_longest_window_no_longer_holds(self):
+        _, result = self.run_picker("--unread", "--held", f"work={stamp(-timedelta(days=7, minutes=1))}")
+        self.assertEqual((result["pick"], self.states(result)["work"]), ("work", "unknown"))
+
     def test_unread_sets_the_readings_aside_and_keeps_the_notices(self):
         self.out("work")
-        _, result = self.run_picker("--unread", "--held", f"own={stamp(-timedelta(hours=1))}")
+        _, result = self.run_picker("--unread", "--held", f"own={stamp(-timedelta(days=7) + timedelta(minutes=1))}")
         self.assertEqual((result["pick"], self.states(result)["own"]), ("work", "held"))
 
     def test_a_reading_newer_than_the_notice_replaces_it(self):
@@ -282,6 +288,28 @@ class Picker(unittest.TestCase):
         code, error = self.run_picker(model=tuple(m for m in models() if not m.startswith("codex=")))
         self.assertEqual(code, 2)
         self.assertIn("codex", error)
+
+    def test_without_a_home_the_first_free_account_in_the_users_order_runs(self):
+        _, result = self.run_picker(home=None, listed=LISTING)
+        self.assertEqual((result["pick"], [row["instance"] for row in result["order"]]), ("work", ["work", "own", "team"]))
+        self.out("work")
+        self.assertEqual(self.run_picker(home=None, listed=LISTING)[1]["pick"], "own")
+
+    def test_without_a_home_an_order_entry_that_isnt_listed_is_skipped(self):
+        listed = {i: d for i, d in LISTING.items() if i != "work"}
+        _, result = self.run_picker(home=None, listed=listed)
+        self.assertEqual((result["pick"], [row["instance"] for row in result["order"]]), ("own", ["own", "team"]))
+
+    def test_without_a_home_or_a_configured_order_the_listing_decides(self):
+        self.config.unlink()
+        self.assertEqual(self.run_picker(home=None, listed=LISTING)[1]["pick"], "team")
+        self.out("team")
+        self.assertEqual(self.run_picker(home=None, listed=LISTING)[1]["pick"], "own")
+
+    def test_without_a_home_accounts_a_partial_order_leaves_out_follow_it_in_listing_order(self):
+        self.out("own")
+        _, result = self.run_picker("--order", "own", home=None, listed=LISTING)
+        self.assertEqual((result["pick"], [row["instance"] for row in result["order"]]), ("team", ["own", "team", "work"]))
 
     def test_a_home_no_longer_listed_is_a_usage_error(self):
         code, error = self.run_picker(home="retired")
