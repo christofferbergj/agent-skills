@@ -2,7 +2,7 @@
 
 A **usage limit** stops every thread on one provider instance, one of the user's accounts, until the reset time its notice names, as in `You've hit your 5-hour limit · resets 3pm`. The limited instance is the `providerInstanceId` of the run that ended on the notice, which `t3_thread_read` lists. A limit on this thread's own instance stops you too, so you next wake once the user moves this thread to another instance or the limit resets.
 
-Record each limit notice with `scripts/project.py <folder> learn "<instance>: usage limit notice at <time>"`, with the time the stopped run ended in ISO 8601, as `t3_thread_read` gives it. Pass every notice from the last seven days to /swarm's `scripts/instances.py` as `--held <instance>=<time>`.
+Record each limit notice with `scripts/project.py <folder> learn "<instance>: usage limit notice at <time>"`, with the time the stopped run ended in ISO 8601, as `t3_thread_read` gives it. Pass every recorded notice to /swarm's `scripts/instances.py` as `--held <instance>=<time>`.
 
 ## Pick an instance
 

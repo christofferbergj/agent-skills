@@ -18,7 +18,8 @@ instance, the order is --order or `instanceOrder`, then the other listed instanc
 --model names the model a task would run on each instance in the order, as
 claude_work=claude-opus-5-5. A window T3 scopes to one model, such as seven_day_fable, limits
 only that model, by T3's own rule; every other window limits every model. --held names an
-instance whose usage-limit notice arrived at TIME (ISO 8601); the newest per instance counts.
+instance whose usage-limit notice arrived at TIME (ISO 8601); the newest per instance counts, and
+a notice older than seven days, the longest usage window, no longer does.
 --unread sets T3's readings aside, for a task on another machine whose accounts T3 here
 doesn't read.
 
@@ -48,6 +49,7 @@ from pathlib import Path
 
 STALE = timedelta(minutes=30)
 RECHECK = timedelta(hours=1)
+NOTICE_LIFE = timedelta(days=7)  # the longest usage window, so any limit has reset by then
 COUNTERPART = {"claudeAgent": "codex", "codex": "claudeAgent"}
 SCOPED = "seven_day_"  # T3's prefix for a window scoped to one model, as seven_day_fable
 
@@ -187,12 +189,13 @@ def main() -> None:
     missing = [i for i in sequence if i not in models]
     if missing:
         parser.error(f"--model names no model for {', '.join(missing)}")
+    now = datetime.now(timezone.utc)
     held: dict[str, datetime] = {}
     for instance, moment in args.held:
-        held[instance] = max(moment, held.get(instance, moment))
+        if now - moment <= NOTICE_LIFE:
+            held[instance] = max(moment, held.get(instance, moment))
     caches = Path(os.environ.get("T3CODE_HOME") or "~/.t3").expanduser() / "caches"
-    print(json.dumps(pick(sequence, models, held, caches, datetime.now(timezone.utc), args.unread),
-                     indent=1))
+    print(json.dumps(pick(sequence, models, held, caches, now, args.unread), indent=1))
 
 
 if __name__ == "__main__":
