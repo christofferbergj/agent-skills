@@ -18,8 +18,8 @@ A review or computerUse "model" may instead be a table keyed like its "effort", 
 kind; a kind the table leaves out runs as if no model were set.
 
 "instanceOrder", such as ["claudeAgent", "claude_work", "claude_team"], lists the
-accounts scripts/instances.py walks: after a project's home for /coordinator, and from the
-start for a T3 child whose target names no instance. This script doesn't read it.
+accounts in the order scripts/instances.py tries them; its --help gives that order. This script
+doesn't read it.
 
 A Codex target runs at serviceTier "priority" unless configured otherwise while every usage
 window keeps its lines. Even pace: its percent left is at least the share of the window still
