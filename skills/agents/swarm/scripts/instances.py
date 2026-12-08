@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Picks the provider instance a task runs on, from T3 Code's own reading of each
 account's usage, so no launch or send starts on an account that is out of usage.
-/coordinator's references/usage-limits.md says when to run it.
+/coordinator's references/usage-limits.md and references/t3.md say when to run it.
 
   instances.py [--home ID] --listed ID=DRIVER [ID=DRIVER...] --model ID=MODEL [...]
                [--order ID [ID...]] [--held ID=TIME ...] [--unread]
