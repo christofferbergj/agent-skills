@@ -19,7 +19,7 @@ Through /swarm, start a worker for each of these angles the claim needs:
 - **Prior art**: projects that solved the same problem, and issues where users request it.
 - **Mechanism**: the path the data takes, followed to the exact line that enforces the limit.
 
-Complete when you can point at the enforcing file and line, spec clause, or paper section, or can show that nothing enforces the limit. In that second case, give the user a working example and its evidence, and stop.
+Complete when you can point at the enforcing file and line, spec clause, or paper section, or can show that nothing enforces the limit. When nothing does, go to step 5.
 
 ## 3. List the ways through
 
@@ -29,12 +29,18 @@ Check these questions in order:
 2. Below the wrapper, is there a layer you control, such as the decode loop, the raw buffers, the protocol, or the build, where the goal becomes simple?
 3. Could a small implementation written for this one job outperform the general-purpose one? Say what it would do differently and estimate how large a first version would be.
 
-Complete when there are two or three candidate approaches and at least one bypasses or rebuilds the layer that blocks.
+Complete when there are two or three candidate approaches and at least one bypasses or rebuilds the layer that blocks, or when the evidence shows that no layer you can change lifts the limit. In that second case, go to step 5.
 
 ## 4. Set the gate and the spike
 
-Choose the measured check that decides go or no-go, such as an eval, a benchmark, or a test. Define it and read its result through /principle-explain-the-number. Plan the work in phases that begin with a brief spike aimed at the assumption most likely to fail. Complete when the plan names its gate, its first spike, and the evidence that favors the chosen approach.
+Choose the measured check that decides go or no-go, such as an eval, a benchmark, or a test. Define it through /principle-explain-the-number before the spike runs, and judge the spike's result through it once it runs. Plan the work in phases that begin with a brief spike aimed at the assumption most likely to fail. Complete when the plan names its gate, its first spike, and the evidence that favors the chosen approach.
 
 ## 5. Report
 
-Tell the user the limit, what enforces it, the approach the evidence favors, and the gate. Then build the spike, or bring it to the user, as /principle-never-block-on-the-human decides. Complete when the user has those four facts and the spike is built or waits on their go.
+Tell the user what the evidence settled:
+
+- **No limit**: a working example and its evidence.
+- **A hard limit**: the bound, its evidence, and the requirement that would have to change.
+- **A way through**: the limit, what enforces it, the approach the evidence favors, and the gate.
+
+If the accepted task covers the spike, run it yourself, as /principle-never-block-on-the-human describes. Otherwise, propose it. Complete when the user has the report for their case and any spike is built or proposed.
