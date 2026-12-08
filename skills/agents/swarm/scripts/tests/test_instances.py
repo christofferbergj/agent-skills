@@ -1,6 +1,6 @@
 """instances.py against fake T3 caches and a fake personal configuration. The rule under test: a
 task takes the first account in the user's order that T3 doesn't read as out of usage.
-Run: python3 -m unittest discover -s skills/agents/coordinator/scripts/tests"""
+Run: python3 -m unittest discover -s skills/agents/swarm/scripts/tests"""
 from __future__ import annotations
 import json, os, pathlib, subprocess, sys, tempfile, unittest
 from datetime import datetime, timedelta, timezone
