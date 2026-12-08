@@ -69,7 +69,7 @@ End with /next-options' yes-or-no options.
 
 ## Before sending
 
-Delete an announcing opener, a recap, and a sign-off. Read only the headline, the table or items, and the ending: they alone must say what happened, what it means for the user, and what comes next, with no "what's X?" left. On a card, they must let the user answer yes or no. Cut each row that doesn't change that, then check the limits and that each not, only, except, and unit stays.
+Delete an announcing opener, a recap, and a sign-off. Read only the headline, the table or items, and the ending: they alone must say what happened, what it means for the user, and what comes next, with no "what's X?" left. An option offering new work they don't explain, such as a found follow-up, gets a Why row naming its letter, or a line under the item it follows from: what's wrong now, the work's effect, and whether it's needed. On a card, they must let the user answer yes or no. Cut each row that doesn't change that, then check the limits and that each not, only, except, and unit stays.
 
 ## Setup
 
