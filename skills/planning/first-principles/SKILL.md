@@ -1,40 +1,40 @@
 ---
 name: first-principles
-description: "Find where an apparent tool, API, or library limit is enforced before working around it. Use when a dependency seems unable to do what the task needs and the next move would be a workaround, a smaller goal, or giving up, or when asked to reason from first principles about such a limit."
+description: "Test an apparent tool, API, or library limit before settling for a workaround. Use when a tool, API, or library seems unable to do what the task needs and the next move would be a workaround, a smaller goal, or giving up, or when asked to reason from first principles about such a limit."
 ---
 
 # First principles
 
-A "can't" is a hypothesis. Find the layer that enforces the limit, then choose from evidence: work within it, go under it, or replace that layer. The method is Kit Langton's, from his `first-principles` skill, in this library's words.
+Treat a claim that a tool, API, or library cannot do something as a hypothesis to test. Locate the code, spec, or design decision that imposes the limit. Then let the evidence decide whether to stay inside the limit, bypass it from a layer below, or rebuild that layer. Kit Langton's `first-principles` skill is the source of this method.
 
-## 1. State the claim
+## 1. Write the claim down
 
-Write one line: what we want, what blocks it, and who says so. The source can be the docs, an error, an agent's assumption, or folklore. Complete when the blocker is a claim someone could check.
+In one sentence, name the outcome you want, the thing in the way, and where the claim comes from: documentation, an error message, an agent's guess, or something people repeat. Complete when someone could prove or disprove that sentence.
 
-## 2. Find what enforces the limit
+## 2. Locate the limit
 
-Fan out through /swarm with one worker for each angle below, and put the claim in every brief:
+Through /swarm, start a worker for each of these angles the claim needs:
 
-- **Primary sources**: the source code, specs, release notes, and papers both recent and decades old.
-- **Prior art**: how other projects solved it, and what users ask for in its issues.
-- **Mechanism**: the data path, traced to the line that enforces the limit.
+- **Sources**: the implementation's code, its specs and changelogs, and papers on the problem, new and old.
+- **Prior art**: projects that solved the same problem, and issues where users request it.
+- **Mechanism**: the path the data takes, followed to the exact line that enforces the limit.
 
-Complete when you can cite the file and line, spec clause, or paper section that enforces the limit, or show that nothing does.
+Complete when you can point at the enforcing file and line, spec clause, or paper section, or can show that nothing enforces the limit. In that second case, give the user a working example and its evidence, and stop.
 
-## 3. Find the seam
+## 3. List the ways through
 
-Ask in order:
+Check these questions in order:
 
-1. Does the limit live only in the wrapper or API in use?
-2. Is there a lower layer we control, such as a decoder loop, raw buffers, a protocol, or a build step, where the goal is easy?
-3. Would a small purpose-built implementation beat the general one? Name what it would do differently and how big a first version is. Agents make a rewrite cheap, so count it as a real option.
+1. Does the limit exist below the wrapper or API you call, or only in it?
+2. Below the wrapper, is there a layer you control, such as the decode loop, the raw buffers, the protocol, or the build, where the goal becomes simple?
+3. Could a small implementation written for this one job outperform the general-purpose one? Say what it would do differently and estimate how large a first version would be.
 
-Complete when you have two or three candidates, at least one of which goes under or replaces the blocking layer.
+Complete when there are two or three candidate approaches and at least one bypasses or rebuilds the layer that blocks.
 
-## 4. Plan from evidence
+## 4. Set the gate and the spike
 
-Write a phased plan whose go or no-go gate is a measured check: an eval, a benchmark, or a test. Open it with a short spike that proves or kills the riskiest assumption. Judge a measured result through /principle-explain-the-number. Complete when the plan names the gate, the spike, and the evidence behind the recommendation.
+Choose the measured check that decides go or no-go, such as an eval, a benchmark, or a test. Define it and read its result through /principle-explain-the-number. Plan the work in phases that begin with a brief spike aimed at the assumption most likely to fail. Complete when the plan names its gate, its first spike, and the evidence that favors the chosen approach.
 
-## 5. Recommend
+## 5. Report
 
-Report the limit, what enforces it, the approach you recommend with its evidence, and the gate. Build the spike when it is reversible and inside the task's scope. Bring anything outward-facing or costly to the user first.
+Tell the user the limit, what enforces it, the approach the evidence favors, and the gate. Then build the spike, or bring it to the user, as /principle-never-block-on-the-human decides. Complete when the user has those four facts and the spike is built or waits on their go.
