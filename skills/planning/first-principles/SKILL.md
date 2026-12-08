@@ -41,6 +41,6 @@ Tell the user what the evidence settled:
 
 - **No limit**: a working example and its evidence.
 - **A hard limit**: the bound, its evidence, and the requirement that would have to change.
-- **A way through**: the limit, what enforces it, the approach the evidence favors, and the gate.
+- **A way through**: the limit, what enforces it, the approach the evidence favors, and the gate. If the accepted task covers the spike, run it yourself, as /principle-never-block-on-the-human describes. Otherwise, propose it.
 
-If the accepted task covers the spike, run it yourself, as /principle-never-block-on-the-human describes. Otherwise, propose it. Complete when the user has the report for their case and any spike is built or proposed.
+Complete when the user has the report for their case, with the spike built or proposed when there is a way through.
