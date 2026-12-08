@@ -13,13 +13,13 @@ In one sentence, name the outcome you want, the thing in the way, and where the 
 
 ## 2. Locate the limit
 
-Through /swarm, start a read-only worker for each of these angles the claim needs. Each worker reports the limit as enforced, not enforced, or partly enforced, with its evidence:
+Through /swarm's execution contract, start one read-only delegate for each of these angles the claim needs. Each reports the limit as enforced, not enforced, or partly enforced, with its evidence, or names the source it could not reach:
 
 - **Sources**: the implementation's code, its specs and changelogs, and papers on the problem, new and old.
 - **Prior art**: projects that solved the same problem, and issues where users request it.
-- **Mechanism**: the path the data takes, followed to the exact line that enforces the limit.
+- **Mechanism**: the path the data takes toward the outcome, followed to every line that can stop it.
 
-Complete when you can point at every file and line, spec clause, or paper section that enforces the limit, or can show that nothing enforces it. When nothing does, go to step 5.
+Complete when you can point at every check that stops the outcome, by file and line, spec clause, or paper section, or can show that nothing stops it. When nothing does, go to step 5.
 
 ## 3. List the ways through
 
