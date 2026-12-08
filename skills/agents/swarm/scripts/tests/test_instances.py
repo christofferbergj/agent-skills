@@ -302,12 +302,10 @@ class Picker(unittest.TestCase):
         self.out("team")
         self.assertEqual(self.run_picker(home=None, listed=LISTING)[1]["pick"], "own")
 
-    def test_without_a_home_every_account_out_waits_for_the_earliest_reset(self):
-        self.out("work", resets=timedelta(hours=9))
-        self.out("own", resets=timedelta(hours=20))
-        self.out("team", resets=timedelta(hours=5))
-        _, result = self.run_picker(home=None, listed=LISTING)
-        self.assertEqual((result["pick"], result["nextReset"]), (None, stamp(timedelta(hours=5)).replace("Z", "+00:00")))
+    def test_without_a_home_accounts_a_partial_order_leaves_out_follow_it_in_listing_order(self):
+        self.out("own")
+        _, result = self.run_picker("--order", "own", home=None, listed=LISTING)
+        self.assertEqual((result["pick"], [row["instance"] for row in result["order"]]), ("team", ["own", "team", "work"]))
 
     def test_a_home_no_longer_listed_is_a_usage_error(self):
         code, error = self.run_picker(home="retired")
