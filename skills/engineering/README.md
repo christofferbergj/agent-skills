@@ -20,6 +20,7 @@ Build and debug software, configure development tools, and verify behavior.
 | [gestures](gestures/SKILL.md)                                                     | Build drag, swipe, and sheet interactions.                     |
 | [implement](implement/SKILL.md)                                                   | Implement an agreed piece of work.                             |
 | [implement-spec](implement-spec/SKILL.md)                                         | Execute a complete spec and its ticket graph.                  |
+| [interrupt-ui](interrupt-ui/SKILL.md)                                             | Make every web animation interruptible.                        |
 | [linting-alignment](linting-alignment/SKILL.md)                                   | Align linting and formatting tools.                            |
 | [maintain-formal-verification-skill](maintain-formal-verification-skill/SKILL.md) | Reconcile formal checks with changed code.                     |
 | [maintain-verification-skill](maintain-verification-skill/SKILL.md)               | Keep a verification skill and feature map current.             |
