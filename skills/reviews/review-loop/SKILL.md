@@ -15,11 +15,11 @@ Inside an implementation workflow, such as /implement, /implement-spec, or a Pst
 
 ## 1. Pin the target
 
-Resolve one target: a PR, branch, commit range, or file set the user names; a plan or spec; the current branch against its stack parent or its merge-base with the default branch; or the working changes: staged, unstaged, and untracked files that aren't gitignored or build output. Read the intent from the spec and tickets, the PR description, or the accepted request. List the repository's standards documents, and invoke /principles in review mode for the applicable owners.
+Resolve one target: a PR, branch, commit range, or file set the user names; a plan or spec; the current branch against its stack parent or its merge-base with the default branch; or the working changes: staged, unstaged, and untracked files that aren't gitignored or build output. Read the intent from the spec and tickets, the PR description, or the accepted request, and the author's verification proof for the brief from the PR description's Evidence or the runs that proved the change in this session. List the repository's standards documents, and invoke /principles in review mode for the applicable owners.
 
 For a code target, build the packet from this skill's directory with `node scripts/packet.ts --repo <repo>`, adding `--base <ref>`, `--since <ref>`, `--head <ref>`, or `--working` as the target needs, `--only <path>` for each file or folder of a file set the user names, and `--keep <path>` for a left-out file that the change's intent names or that was edited by hand (`--help` explains each; Bun also runs it). It prints the packet as one JSON line; read the whole line, since each run creates a new packet directory. The packet pins immutable revisions, snapshots working changes into a commit without touching the index or stash, and lists lockfiles, binaries, and generated or vendored files while leaving them out of the diff. A bad ref or an empty diff stops here. Record the packet's `size` as the loop's **baseline** and its `tier` for round 1.
 
-**Complete when:** the target, intent, standards documents, selected principles, and either the packet's base, head, baseline, and tier or the plan's path are known.
+**Complete when:** the target, intent, verification proof or its absence, standards documents, selected principles, and either the packet's base, head, baseline, and tier or the plan's path are known.
 
 ## 2. Review
 
@@ -29,7 +29,7 @@ Round 1 is a full review by both models. A plan target gets only the counterpart
 2. When Codex is the counterpart and the diff changes code that runs, not only prose, docs, or skill text, dispatch the **Codex correctness** pass beside it: its own asynchronous task with the full review's model, effort, and speed and the brief's Codex correctness line, under its own `clientRequestId` in T3 Code, or its own prompt and output files through the CLI. It runs beside passes the round already waits for. Retry it once on its route when /swarm's execution contract allows a retry, and take no other route, since the same-model correctness critic already covers that ground; skip it when /swarm resolves the counterpart to `fallback`.
 3. Meanwhile, run both same-model passes in parallel on the packet's revisions, passing the resolved intent and standards. Skip a pass when equivalent evidence already covers this head and scope. A same-model /thermo-nuclear-review pass on an earlier head of this change, such as the correctness reviewer of a /thermos run the user named, covers the correctness critic when every commit since only fixes that review's findings and a counterpart pass runs this round, since the counterpart reviews the fixed lines.
    - Invoke /code-review, with its Standards and Spec axes run by same-model critics.
-   - Dispatch a same-model correctness and security critic through /swarm with /thermo-nuclear-review's rubric and the brief's Prove each finding paragraph and report lines.
+   - Dispatch a same-model correctness and security critic through /swarm with /thermo-nuclear-review's rubric and the brief's Verification proof line, Prove each finding paragraph, and report lines.
 
 4. Collect the counterpart's reports. Every reviewer belongs to the round, so wait for each one before reporting.
 

@@ -247,7 +247,7 @@
         ".out-of-scope"
       ],
       "sharedRoot": ".",
-      "sharedReviewedThrough": "3e16bfae7f8810fc16e49adce5e7fe0773c79762"
+      "sharedReviewedThrough": "9169c92c5e536f285f006f878095963b4afc675e"
     },
     "thermos": {
       "repository": "https://github.com/cursor/plugins.git",
@@ -335,6 +335,11 @@
           "directory": "skills/reviews/improve-animations"
         },
         {
+          "upstream": "skills/interrupt-ui",
+          "local": "interrupt-ui",
+          "directory": "skills/engineering/interrupt-ui"
+        },
+        {
           "upstream": "skills/learn-taste",
           "local": "learn-taste",
           "directory": "skills/agents/learn-taste"
@@ -372,7 +377,7 @@
         "write-swift": "Wrong stack: Swift, which none of the owner's projects use"
       },
       "sharedRoot": ".",
-      "sharedReviewedThrough": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf"
+      "sharedReviewedThrough": "fba220cc17cf5699e925e6b7eac006c36eed0d00"
     }
   },
   "owners": {
