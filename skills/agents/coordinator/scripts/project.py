@@ -48,7 +48,9 @@ Result. Every edit leaves the rest of the file byte for byte and replaces the fi
 
 TEXT, VALUE, C, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
 and a label. State starts with one of STATES; detail may follow, as in
-`done: #12 MERGED`. Exits 2 on a usage error and 1 on a file it can't edit."""
+`done: #12 MERGED`. While ◉ Main holds a question for the user, or its thread can't be read,
+`queue card`, `queue batch`, and `queue done` also print a line naming its thread and the keys of
+the items they changed or took off. Exits 2 on a usage error and 1 on a file it can't edit."""
 from __future__ import annotations
 
 import argparse
@@ -67,8 +69,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 from project_queue import (FINGERPRINT, PR_RANGE, PR_REF, PRIORITY_FILE, QUEUE_RANK, Item, Priority, ProjectError, _cells,
-                           _end, _line, _pr_refs, _ranges, _row, _section, _unlabel, _write, card_file, card_text,
-                           card_note, fingerprint, open_item, priority, priority_note, queue_add, queue_batch, queue_done, queue_show, queued, read_card,
+                           _end, _line, _pr_refs, _ranges, _row, _section, _unlabel, _write, ask_key, card_file,
+                           card_text, card_note, fingerprint, main_thread, open_item, priority, priority_note, queue_add, queue_batch, queue_done, queue_show, queued, read_card,
                            set_priority, write_card)
 
 STATES = ("queued", "overdue", "unknown", "running", "waiting", "stuck", "done", "dropped",
@@ -423,12 +425,12 @@ def _reason(out: str) -> str:
     return (out.strip().splitlines() or [""])[-1][:200]
 
 
-def show_thread(thread: str) -> dict | None:
+def show_thread(thread: str, caller: str = "tick") -> dict | None:
     """The thread's state from `t3 thread show`, or None when it can't be read, with the
-    CLI's reason in the log."""
+    CLI's reason in the log under `caller`."""
     code, out = _run(["t3", "thread", "show", thread, "--json", "--messages", "0", "--log-level", "error"])
     if code != 0:
-        _warn(f"tick: `t3 thread show {thread}` exited {code}: {_reason(out)}")
+        _warn(f"{caller}: `t3 thread show {thread}` exited {code}: {_reason(out)}")
         return None
     # A t3 CLI older than the server can still log a multi-line warning to stdout ahead of
     # the JSON, so parse from the first line that opens an object holding the thread.
@@ -439,7 +441,7 @@ def show_thread(thread: str) -> dict | None:
             continue
         if isinstance(state, dict) and isinstance(state.get("status"), str):  # what every wake reads
             return state
-    _warn(f"tick: `t3 thread show {thread}` printed no thread with a status")
+    _warn(f"{caller}: `t3 thread show {thread}` printed no thread with a status")
     return None
 
 
@@ -1174,25 +1176,54 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
     return 0
 
 
+def main_note(folder: Path, ids: list[int]) -> str | None:
+    """The line telling the coordinator that ◉ Main may be asking the user about items `ids`, whose
+    version this queue just changed or which it took off: while Main holds a question, or while its
+    thread can't be read. A check it can't make only warns, since the queue change stands. The
+    folder keeps the name the inbox found it by, even when it links elsewhere."""
+    folder = Path(os.path.abspath(folder))
+    try:
+        main = main_thread(folder.parent) if ids else None
+    except ProjectError as error:
+        _warn(f"queue: {error}")
+        return None
+    if not main:
+        return None
+    thread, keys = show_thread(main, "queue"), " ".join(f"[{ask_key(folder.name, i)}]" for i in ids)
+    if thread is None:
+        return f"◉ Main's thread {main} can't be read, so it may be asking the user about {keys}"
+    return f"◉ Main is asking the user a question in thread {main}, which may show {keys}" \
+        if thread.get("pendingRequestCount") else None
+
+
 def _queue(args: argparse.Namespace, path: Path, lines: list[str]) -> str:
     """One `queue` action's reply. A new card is written before its row, so a card that can't
     be written queues nothing; project.md after the reply is built, so a failure to build it
     leaves the file as it was; and a taken item's card after its answer is recorded."""
-    folder, head, taken = args.dir, [], []
+    folder, head, taken, changed = args.dir, [], [], []
     if args.action == "card":
         card = card_text(sys.stdin.read() if args.card == "-" else args.card)
         item = open_item(lines, args.ident)
+        try:
+            before = fingerprint(item, read_card(folder, item.id))
+        except ProjectError:  # an unreadable card is what this rewrite replaces
+            before = None
         write_card(folder, item.id, card)
-        return f"card {item.id}: {item.kind} · {item.name} · fingerprint {fingerprint(item, card)}"
+        after = fingerprint(item, card)
+        reply = f"card {item.id}: {item.kind} · {item.name} · fingerprint {after}"
+        return "\n".join(filter(None, [reply, main_note(folder, [item.id] if after != before else [])]))
     if args.action == "add":
         card = card_text(sys.stdin.read() if args.card == "-" else args.card)
         added = queue_add(lines, args.kind, args.name, args.source, batch=args.batch)
         write_card(folder, added.id, card)
         head = [f"queued {added.id}: {added.kind} · {added.name} · fingerprint {fingerprint(added, card)}"]
     elif args.action == "batch":
-        head = [f"batched {item.id}: {item.batch} · {item.name}" for item in queue_batch(lines, args.key, args.idents)]
+        before = {item.id: item.batch for item in queued(lines) or []}
+        batched = queue_batch(lines, args.key, args.idents)
+        changed = [item for item in batched if item.batch != before.get(item.id)]
+        head = [f"batched {item.id}: {item.batch} · {item.name}" for item in batched]
     elif args.action == "done":
-        taken = resolve(lines, folder, args.answered, sys.stdin.read() if args.answer == "-" else args.answer)
+        changed = taken = resolve(lines, folder, args.answered, sys.stdin.read() if args.answer == "-" else args.answer)
         head = [f"done {item.id}: {item.kind} · {item.name}" for item in taken]
     held = _held(folder.resolve().parent)
     items = queued(lines, held)
@@ -1206,7 +1237,7 @@ def _queue(args: argparse.Namespace, path: Path, lines: list[str]) -> str:
             card_file(folder, item.id).unlink(missing_ok=True)
         except OSError as error:
             _warn(f"card {item.id} stays in {folder / 'cards'} ({error}), with no row to read it")
-    return reply
+    return "\n".join(filter(None, [reply, main_note(folder, [item.id for item in changed])]))
 
 
 def main(argv: list[str]) -> int:

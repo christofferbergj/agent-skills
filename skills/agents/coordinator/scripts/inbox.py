@@ -45,10 +45,9 @@ from pathlib import Path
 
 from project import (ACTIVE, LINK, STALE_TIMER, _header, _held, _warn, elsewhere, send_thread, show_thread,
                      this_environment, timer_stale)
-from project_queue import (FINGERPRINT, STAMP, Item, ProjectError, _since, _write, card, fingerprint, queued,
-                           rank, read_card)
+from project_queue import (FINGERPRINT, MAIN_THREAD, STAMP, THREAD_ID, Item, ProjectError, _json, _since, _write,
+                           ask_key, card, fingerprint, main_thread, queued, rank, read_card)
 
-MAIN = "main.json"
 PICKS = "main-picks.jsonl"  # what became of each ask's version: its answer sent, or put off
 WAKE = "main-wake.json"
 UNFINISHED_RUN = {"failed", "interrupted", "cancelled"}
@@ -169,7 +168,7 @@ def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = Fals
         coordinators.append({"project": folder.name, "coordinator": lead["thread"], "coordinatorLink": lead.group(0)})
         queue = []
         for item, text in found:
-            key, fp = f"{folder.name}#{item.id}", fingerprint(item, text)
+            key, fp = ask_key(folder.name, item.id), fingerprint(item, text)
             outcome, at = picks.get((key, fp), ("", None))
             queue.append(Ask(key=key, project=folder.name, item=item, card=text, fingerprint=fp,
                              coordinator=lead["thread"], coordinator_link=lead.group(0),
@@ -196,7 +195,7 @@ def collect(root: Path, skip: frozenset[str] = frozenset(), put_off: bool = Fals
     if lead.item.batch.startswith("merge:"):  # a stack is one question, its layers in queue order
         layers = {item.id for item in shows}
         shows = [item for item in mine if item.id in layers]
-    return Inbox(asks, unread, [f"{lead.project}#{item.id}" for item in shows], coordinators)
+    return Inbox(asks, unread, [ask_key(lead.project, item.id) for item in shows], coordinators)
 
 
 def _age(since: str, now: datetime) -> str:
@@ -245,38 +244,22 @@ def message(asks: list[Ask], now: datetime, root: Path) -> str:
                       f"Read the inbox with {read} and handle it with /main-session."])
 
 
-def _json(path: Path) -> dict | None:
-    try:
-        data = json.loads(path.read_text())
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError) as error:
-        raise ProjectError(f"{path} can't be read ({error})") from error
-    if not isinstance(data, dict):
-        raise ProjectError(f"{path} holds no JSON object")
-    return data
-
-
-def _main_thread(root: Path) -> str | None:
-    return (_json(root / MAIN) or {}).get("thread")
-
-
 def register(root: Path, thread: str) -> None:
-    if not thread or re.search(r"\s", thread):
+    if not THREAD_ID.fullmatch(thread):
         raise ProjectError("register takes ◉ Main's thread id, from t3_thread_list's currentThreadId")
     try:
-        current = _main_thread(root)
+        current = main_thread(root)
     except ProjectError:
         current = None
     if current != thread:
         root.mkdir(parents=True, exist_ok=True)
-        _write(root / MAIN, json.dumps({"thread": thread}) + "\n")
+        _write(root / MAIN_THREAD, json.dumps({"thread": thread}) + "\n")
 
 
 def tick(root: Path, send: bool) -> int:
     if not send and timer_stale(root):
         print(STALE_TIMER)
-    main = _main_thread(root)
+    main = main_thread(root)
     if not main:
         if not send:
             print(f"no ◉ Main is registered: run `inbox.py {root} register <thread id>` from its thread")

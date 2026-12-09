@@ -72,6 +72,33 @@ def _write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def _json(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, RecursionError) as error:
+        raise ProjectError(f"{path} can't be read ({error})") from error
+    if not isinstance(data, dict):
+        raise ProjectError(f"{path} holds no JSON object")
+    return data
+
+
+MAIN_THREAD = "main.json"  # ◉ Main's thread, which `inbox.py register` writes beside the project folders
+THREAD_ID = re.compile(r"[!-~]+")  # printable ASCII with no space, as every T3 thread id is
+
+
+def main_thread(root: Path) -> str | None:
+    """◉ Main's thread id from ROOT/main.json, or None when it holds none `inbox.py register` takes."""
+    thread = (_json(root / MAIN_THREAD) or {}).get("thread")
+    return thread if isinstance(thread, str) and THREAD_ID.fullmatch(thread) else None
+
+
+def ask_key(project: str, ident: int) -> str:
+    """The key ◉ Main's inbox and its questions give a project's Queue item."""
+    return f"{project}#{ident}"
+
+
 QUEUE_HEADER = ["#", "Kind", "Name", "From", "Since"]
 QUEUE_BATCHED = [*QUEUE_HEADER, "Batch"]
 QUEUE_RANK = {"stuck": 0, "call": 1, "do": 2}  # step 5's order; oldest first within a kind
