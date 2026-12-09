@@ -454,7 +454,8 @@ class Inbox(unittest.TestCase):
         self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it?"), "no Main is registered")
         self.inbox("register", "main")
         self.threads["main"] = thread("running", 2)
-        self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it?"), "Main asks nothing yet")
+        self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it for now?"),
+                         "Main asks nothing yet")
         self.threads["main"] = thread("waiting", 2, asked=1)
         self.assertIn(asking("[alpha#1]"), queue("card", "1", "Keep it for two releases?"))
         self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it for two releases?"),
