@@ -247,7 +247,7 @@
         ".out-of-scope"
       ],
       "sharedRoot": ".",
-      "sharedReviewedThrough": "3e16bfae7f8810fc16e49adce5e7fe0773c79762"
+      "sharedReviewedThrough": "9169c92c5e536f285f006f878095963b4afc675e"
     },
     "thermos": {
       "repository": "https://github.com/cursor/plugins.git",
