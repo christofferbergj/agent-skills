@@ -114,7 +114,7 @@ def main():
     parser.add_argument('--repo', type=Path, required=True)
     parser.add_argument('--prompt-file', type=Path)
     parser.add_argument('--output', type=Path)
-    parser.add_argument('--timeout', type=int, default=1800, help='Seconds before the reviewer is stopped (default: 1800)')
+    parser.add_argument('--timeout', type=int, default=1800, help='Seconds before the reviewer is stopped (default: %(default)s)')
     parser.add_argument('--model', help="The counterpart's model (default: latest Opus for Claude, configured CLI model for Codex)")
     parser.add_argument('--effort', help="The counterpart's reasoning effort, such as xhigh or high")
     parser.add_argument('--service-tier', help="Codex's speed, such as priority or default")
