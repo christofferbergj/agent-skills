@@ -48,7 +48,8 @@ Result. Every edit leaves the rest of the file byte for byte and replaces the fi
 
 TEXT, VALUE, C, or A `-` reads standard input. A row's Worker cell is SLUG, or SLUG followed by ` (`
 and a label. State starts with one of STATES; detail may follow, as in
-`done: #12 MERGED`. Exits 2 on a usage error and 1 on a file it can't edit."""
+`done: #12 MERGED`. While ◉ Main holds a question for the user, or its thread can't be read,
+`queue card`, `queue batch`, and `queue done` also print a line naming its thread. Exits 2 on a usage error and 1 on a file it can't edit."""
 from __future__ import annotations
 
 import argparse
@@ -1174,6 +1175,31 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
     return 0
 
 
+MAIN_THREAD = "main.json"  # ◉ Main's thread, which `inbox.py register` writes beside the project folders
+
+
+def main_thread(root: Path) -> str | None:
+    try:
+        thread = json.loads((root / MAIN_THREAD).read_text()).get("thread")
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, AttributeError) as error:
+        raise ProjectError(f"{root / MAIN_THREAD} can't be read ({error})") from error
+    return thread if isinstance(thread, str) and thread else None
+
+
+def main_asking(root: Path) -> str | None:
+    """The line naming ◉ Main's thread while it holds a question for the user, or while its state
+    can't be read, since that question may show a card this queue just changed or took off."""
+    main = main_thread(root)
+    if not main:
+        return None
+    thread = show_thread(main)
+    if thread is None:
+        return f"◉ Main's thread {main} can't be read, so it may be asking the user a question"
+    return f"◉ Main is asking the user a question: thread {main}" if thread.get("pendingRequestCount") else None
+
+
 def _queue(args: argparse.Namespace, path: Path, lines: list[str]) -> str:
     """One `queue` action's reply. A new card is written before its row, so a card that can't
     be written queues nothing; project.md after the reply is built, so a failure to build it
@@ -1316,6 +1342,14 @@ def main(argv: list[str]) -> int:
             return 0
         if args.command == "queue":
             print(_queue(args, path, lines))
+            if args.action in ("card", "batch", "done"):
+                try:
+                    asking = main_asking(args.dir.resolve().parent)
+                except ProjectError as error:  # the queue changed, so only warn
+                    _warn(f"queue: {error}")
+                    asking = None
+                if asking:
+                    print(asking)
             return 0
         if args.command in ("decide", "learn"):
             body = sys.stdin.read() if args.text == "-" else args.text

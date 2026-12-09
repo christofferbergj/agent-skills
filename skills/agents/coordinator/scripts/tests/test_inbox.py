@@ -1,7 +1,7 @@
 """inbox.py and tick.sh against coordinator projects made with project.py and a fake `t3` on
 PATH. The rule under test: ◉ Main sees every open ask in its coordinator's order, and the tick
 wakes it once for each ask it hasn't seen, never while its turn runs, and never for an ask the
-user put off until its card changes.
+user put off until its card changes. A queue change names Main's thread while it holds a question.
 Run: python3 -m unittest discover -s skills/agents/coordinator/scripts/tests"""
 import json, os, pathlib, re, subprocess, sys, tempfile, time, unittest
 
@@ -30,6 +30,7 @@ class Inbox(unittest.TestCase):
             subprocess.run([sys.executable, str(PROJECT), str(folder), "init", "--project", name,
                             "--coordinator", f"<t3-thread://v2/{env}/lead-{name}>", "--checkout", "/tmp",
                             "--goal", "g", "--proof", "p"], check=True, capture_output=True)
+        (self.fake / "threads.json").write_text(json.dumps(self.threads))  # a queue command reads ◉ Main's
         result = subprocess.run([sys.executable, str(PROJECT), str(folder), *args], capture_output=True, text=True,
                                 input=stdin, env=self.env)
         self.assertEqual(result.returncode, code, result.stderr)
@@ -438,6 +439,34 @@ class Inbox(unittest.TestCase):
         self.threads["main"] = thread("completed", 2)
         self.inbox("tick", "--send")
         self.assertIn('<needs-you count="2">', self.woken(), "its turn ended without showing or deferring beta")
+
+    def test_a_queue_change_names_mains_thread_while_it_holds_a_question_or_cant_be_read(self):
+        asking = "◉ Main is asking the user a question: thread main"
+        self.ask("alpha", "call", "keep the v1 export")
+        self.ask("alpha", "call", "drop the beta flag")
+        self.ask("alpha", "call", "rename the export")
+        self.threads["main"] = thread("waiting", 2, asked=1)
+        self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it?"), "no Main is registered")
+        self.inbox("register", "main")
+        self.threads["main"] = thread("running", 2)
+        self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it?"), "Main asks nothing yet")
+        self.threads["main"] = thread("waiting", 2, asked=1)
+        self.assertIn(asking, self.project("alpha", "queue", "card", "1", "Keep it for two releases?"))
+        self.assertIn(asking, self.project("alpha", "queue", "batch", "post", "2"))
+        self.assertIn(asking, self.project("alpha", "queue", "done", "1", "--answer", "yes · the user: 'a'"))
+        self.assertNotIn(asking, self.project("alpha", "queue", "show"))
+        del self.threads["main"]
+        self.assertIn("◉ Main's thread main can't be read, so it may be asking the user a question",
+                      self.project("alpha", "queue", "done", "2", "--answer", "no · the user: 'b'"))
+        (self.root / "main.json").write_text("{")
+        self.assertIn("done 3:", self.project("alpha", "queue", "done", "3", "--answer", "no · the user: 'b'"),
+                      "a check it can't make leaves the committed change's exit code alone")
+
+    def test_a_main_json_naming_no_thread_id_registers_no_main(self):
+        self.ask("alpha", "call", "keep the v1 export")
+        (self.root / "main.json").write_text(json.dumps({"thread": 7}))
+        self.assertIn("no ◉ Main is registered", self.inbox("tick").stdout)
+        self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it?"))
 
     def test_asks_the_user_put_off_leave_next_and_wake_nothing_until_their_card_changes(self):
         self.inbox("register", "main")

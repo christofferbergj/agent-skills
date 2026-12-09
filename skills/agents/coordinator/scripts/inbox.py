@@ -43,12 +43,11 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
-from project import (ACTIVE, LINK, STALE_TIMER, _header, _held, _warn, elsewhere, send_thread, show_thread,
-                     this_environment, timer_stale)
+from project import (ACTIVE, LINK, MAIN_THREAD as MAIN, STALE_TIMER, _header, _held, _warn, elsewhere, send_thread, show_thread,
+                     main_thread, this_environment, timer_stale)
 from project_queue import (FINGERPRINT, STAMP, Item, ProjectError, _since, _write, card, fingerprint, queued,
                            rank, read_card)
 
-MAIN = "main.json"
 PICKS = "main-picks.jsonl"  # what became of each ask's version: its answer sent, or put off
 WAKE = "main-wake.json"
 UNFINISHED_RUN = {"failed", "interrupted", "cancelled"}
@@ -257,15 +256,11 @@ def _json(path: Path) -> dict | None:
     return data
 
 
-def _main_thread(root: Path) -> str | None:
-    return (_json(root / MAIN) or {}).get("thread")
-
-
 def register(root: Path, thread: str) -> None:
     if not thread or re.search(r"\s", thread):
         raise ProjectError("register takes ◉ Main's thread id, from t3_thread_list's currentThreadId")
     try:
-        current = _main_thread(root)
+        current = main_thread(root)
     except ProjectError:
         current = None
     if current != thread:
@@ -276,7 +271,7 @@ def register(root: Path, thread: str) -> None:
 def tick(root: Path, send: bool) -> int:
     if not send and timer_stale(root):
         print(STALE_TIMER)
-    main = _main_thread(root)
+    main = main_thread(root)
     if not main:
         if not send:
             print(f"no ◉ Main is registered: run `inbox.py {root} register <thread id>` from its thread")
