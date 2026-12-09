@@ -1,7 +1,8 @@
 """inbox.py and tick.sh against coordinator projects made with project.py and a fake `t3` on
 PATH. The rule under test: ◉ Main sees every open ask in its coordinator's order, and the tick
 wakes it once for each ask it hasn't seen, never while its turn runs, and never for an ask the
-user put off until its card changes. A queue change names Main's thread while it holds a question.
+user put off until its card changes. A queue change names Main's thread and the items it changed
+while Main holds a question.
 Run: python3 -m unittest discover -s skills/agents/coordinator/scripts/tests"""
 import json, os, pathlib, re, subprocess, sys, tempfile, time, unittest
 
@@ -440,33 +441,36 @@ class Inbox(unittest.TestCase):
         self.inbox("tick", "--send")
         self.assertIn('<needs-you count="2">', self.woken(), "its turn ended without showing or deferring beta")
 
-    def test_a_queue_change_names_mains_thread_while_it_holds_a_question_or_cant_be_read(self):
-        asking = "◉ Main is asking the user a question: thread main"
-        self.ask("alpha", "call", "keep the v1 export")
-        self.ask("alpha", "call", "drop the beta flag")
-        self.ask("alpha", "call", "rename the export")
+    def test_a_queue_change_names_mains_thread_and_its_items_while_main_holds_a_question_or_cant_be_read(self):
+        def asking(keys):
+            return f"◉ Main is asking the user a question in thread main, which may show {keys}"
+
+        for title in ("keep the v1 export", "drop the beta flag", "rename the export", "post the notes"):
+            self.ask("alpha", "call", title)
         self.threads["main"] = thread("waiting", 2, asked=1)
         self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it?"), "no Main is registered")
         self.inbox("register", "main")
         self.threads["main"] = thread("running", 2)
         self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it?"), "Main asks nothing yet")
         self.threads["main"] = thread("waiting", 2, asked=1)
-        self.assertIn(asking, self.project("alpha", "queue", "card", "1", "Keep it for two releases?"))
-        self.assertIn(asking, self.project("alpha", "queue", "batch", "post", "2"))
-        self.assertIn(asking, self.project("alpha", "queue", "done", "1", "--answer", "yes · the user: 'a'"))
-        self.assertNotIn(asking, self.project("alpha", "queue", "show"))
+        self.assertIn(asking("[alpha#1]"), self.project("alpha", "queue", "card", "1", "Keep it for two releases?"))
+        self.assertIn(asking("[alpha#2] [alpha#3]"), self.project("alpha", "queue", "batch", "post", "2", "3"))
+        self.assertIn(asking("[alpha#1] [alpha#2]"),
+                      self.project("alpha", "queue", "done", "1", "2", "--answer", "yes · the user: 'a'"))
+        self.assertNotIn("◉ Main", self.project("alpha", "queue", "add", "call", "tag it", "--card", "Tag it?"))
         del self.threads["main"]
-        self.assertIn("◉ Main's thread main can't be read, so it may be asking the user a question",
-                      self.project("alpha", "queue", "done", "2", "--answer", "no · the user: 'b'"))
+        self.assertIn("◉ Main's thread main can't be read, so it may be asking the user about [alpha#3]",
+                      self.project("alpha", "queue", "done", "3", "--answer", "no · the user: 'b'"))
         (self.root / "main.json").write_text("{")
-        self.assertIn("done 3:", self.project("alpha", "queue", "done", "3", "--answer", "no · the user: 'b'"),
+        self.assertIn("done 4:", self.project("alpha", "queue", "done", "4", "--answer", "no · the user: 'b'"),
                       "a check it can't make leaves the committed change's exit code alone")
 
     def test_a_main_json_naming_no_thread_id_registers_no_main(self):
         self.ask("alpha", "call", "keep the v1 export")
-        (self.root / "main.json").write_text(json.dumps({"thread": 7}))
-        self.assertIn("no ◉ Main is registered", self.inbox("tick").stdout)
-        self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it?"))
+        for thread_id in (7, "main\u0000other"):
+            (self.root / "main.json").write_text(json.dumps({"thread": thread_id}))
+            self.assertIn("no ◉ Main is registered", self.inbox("tick").stdout)
+            self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it?"))
 
     def test_asks_the_user_put_off_leave_next_and_wake_nothing_until_their_card_changes(self):
         self.inbox("register", "main")
