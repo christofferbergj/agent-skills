@@ -80,7 +80,7 @@ Keep temporary proof files outside the delivered product. A requested starter is
 
 This is the completion criterion for the whole skill: a config that doesn't fail on a violation is worthless.
 
-1. Run `lint:boundaries`. It must **pass** on the clean proof package and report the expected source modules and dependencies across the chosen roots. Zero scanned files or a missing-transpiler warning is a failed setup even with exit code zero.
+1. Run `lint:boundaries`. It must **pass** on the clean proof package and report the expected source modules and dependencies across the chosen roots. Zero scanned files or a missing-transpiler warning is a failed setup even with exit code zero. If the run reports 0 modules cruised, dependency-cruiser can't parse the project's TypeScript version: `npx depcruise --info` shows the supported range.
 2. Temporarily add a deep import to the proof package's test (e.g. `import { thing } from "../lib/impl"`). Run `lint:boundaries`; it must **fail** with `tests-through-entrypoints`. Restore the test, run again, and require a pass.
 3. Temporarily add a deep import from a source file outside the packages root to the proof package's internal file. Use an existing app importer or a disposable fixture within a chosen scanned source root. Run `lint:boundaries`; it must **fail** with `entrypoint-boundary-from-app`, and the output must include that importer. Restore or remove the fixture, run again, and require a pass.
 
