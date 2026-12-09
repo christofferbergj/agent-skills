@@ -445,6 +445,9 @@ class Inbox(unittest.TestCase):
         def asking(keys):
             return f"◉ Main is asking the user a question in thread main, which may show {keys}"
 
+        def queue(*args):
+            return self.project("alpha", "queue", *args).splitlines()
+
         for title in ("keep the v1 export", "drop the beta flag", "rename the export", "post the notes"):
             self.ask("alpha", "call", title)
         self.threads["main"] = thread("waiting", 2, asked=1)
@@ -453,17 +456,33 @@ class Inbox(unittest.TestCase):
         self.threads["main"] = thread("running", 2)
         self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it?"), "Main asks nothing yet")
         self.threads["main"] = thread("waiting", 2, asked=1)
-        self.assertIn(asking("[alpha#1]"), self.project("alpha", "queue", "card", "1", "Keep it for two releases?"))
-        self.assertIn(asking("[alpha#2] [alpha#3]"), self.project("alpha", "queue", "batch", "post", "2", "3"))
-        self.assertIn(asking("[alpha#1] [alpha#2]"),
-                      self.project("alpha", "queue", "done", "1", "2", "--answer", "yes · the user: 'a'"))
+        self.assertIn(asking("[alpha#1]"), queue("card", "1", "Keep it for two releases?"))
+        self.assertNotIn("◉ Main", self.project("alpha", "queue", "card", "1", "Keep it for two releases?"),
+                         "a rewrite to the same card changes no version")
+        self.assertIn(asking("[alpha#2] [alpha#3]"), queue("batch", "post", "2", "3"))
+        self.assertIn(asking("[alpha#1]"), queue("batch", "post", "1", "2"),
+                      "only the item the batch moved")
+        self.assertIn(asking("[alpha#1] [alpha#2]"), queue("done", "1", "2", "--answer", "yes · the user: 'a'"))
         self.assertNotIn("◉ Main", self.project("alpha", "queue", "add", "call", "tag it", "--card", "Tag it?"))
         del self.threads["main"]
         self.assertIn("◉ Main's thread main can't be read, so it may be asking the user about [alpha#3]",
                       self.project("alpha", "queue", "done", "3", "--answer", "no · the user: 'b'"))
-        (self.root / "main.json").write_text("{")
-        self.assertIn("done 4:", self.project("alpha", "queue", "done", "4", "--answer", "no · the user: 'b'"),
-                      "a check it can't make leaves the committed change's exit code alone")
+        self.ask("alpha", "call", "pin it")  # 6, beside 4 and 5, one for each main.json it can't use
+        for ident, broken in zip("456", ("{", "[" * 1100 + "]" * 1100, json.dumps({"thread": chr(0xD800)}))):
+            (self.root / "main.json").write_text(broken)
+            self.assertIn(f"done {ident}:", self.project("alpha", "queue", "done", ident, "--answer", "no"),
+                          "a check it can't make leaves the committed change's exit code alone")
+
+    def test_a_project_folder_linked_elsewhere_names_its_items_as_the_inbox_does(self):
+        self.ask("alpha", "call", "keep the v1 export")
+        stored = self.root.parent / "stored-alpha"
+        (self.root / "alpha").rename(stored)
+        (self.root / "alpha").symlink_to(stored, target_is_directory=True)
+        self.inbox("register", "main")
+        self.threads["main"] = thread("waiting", 2, asked=1)
+        self.assertEqual(self.show()["next"], ["alpha#1"])
+        self.assertIn("◉ Main is asking the user a question in thread main, which may show [alpha#1]",
+                      self.project("alpha", "queue", "done", "1", "--answer", "yes · the user: 'a'"))
 
     def test_a_main_json_naming_no_thread_id_registers_no_main(self):
         self.ask("alpha", "call", "keep the v1 export")

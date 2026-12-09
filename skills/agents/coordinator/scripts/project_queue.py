@@ -77,7 +77,7 @@ def _json(path: Path) -> dict | None:
         data = json.loads(path.read_text())
     except FileNotFoundError:
         return None
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         raise ProjectError(f"{path} can't be read ({error})") from error
     if not isinstance(data, dict):
         raise ProjectError(f"{path} holds no JSON object")
@@ -85,7 +85,7 @@ def _json(path: Path) -> dict | None:
 
 
 MAIN_THREAD = "main.json"  # ◉ Main's thread, which `inbox.py register` writes beside the project folders
-THREAD_ID = re.compile(r"[^\s\x00]+")
+THREAD_ID = re.compile(r"[!-~]+")  # printable ASCII with no space, as every T3 thread id is
 
 
 def main_thread(root: Path) -> str | None:

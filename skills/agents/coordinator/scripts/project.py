@@ -1177,17 +1177,19 @@ def _tick(folder: Path, lines: list[str], send: bool) -> int:
 
 
 def main_note(folder: Path, ids: list[int]) -> str | None:
-    """The line telling the coordinator that ◉ Main may be asking the user about items `ids`, which
-    this queue just changed or took off: while Main holds a question, or while its thread can't be
-    read. A check it can't make only warns, since the queue change stands."""
+    """The line telling the coordinator that ◉ Main may be asking the user about items `ids`, whose
+    version this queue just changed or which it took off: while Main holds a question, or while its
+    thread can't be read. A check it can't make only warns, since the queue change stands. The
+    folder keeps the name the inbox found it by, even when it links elsewhere."""
+    folder = Path(os.path.abspath(folder))
     try:
-        main = main_thread(folder.resolve().parent) if ids else None
+        main = main_thread(folder.parent) if ids else None
     except ProjectError as error:
         _warn(f"queue: {error}")
         return None
     if not main:
         return None
-    thread, keys = show_thread(main, "queue"), " ".join(f"[{ask_key(folder.resolve().name, i)}]" for i in ids)
+    thread, keys = show_thread(main, "queue"), " ".join(f"[{ask_key(folder.name, i)}]" for i in ids)
     if thread is None:
         return f"◉ Main's thread {main} can't be read, so it may be asking the user about {keys}"
     return f"◉ Main is asking the user a question in thread {main}, which may show {keys}" \
@@ -1202,17 +1204,24 @@ def _queue(args: argparse.Namespace, path: Path, lines: list[str]) -> str:
     if args.action == "card":
         card = card_text(sys.stdin.read() if args.card == "-" else args.card)
         item = open_item(lines, args.ident)
+        try:
+            before = fingerprint(item, read_card(folder, item.id))
+        except ProjectError:  # an unreadable card is what this rewrite replaces
+            before = None
         write_card(folder, item.id, card)
-        reply = f"card {item.id}: {item.kind} · {item.name} · fingerprint {fingerprint(item, card)}"
-        return "\n".join(filter(None, [reply, main_note(folder, [item.id])]))
+        after = fingerprint(item, card)
+        reply = f"card {item.id}: {item.kind} · {item.name} · fingerprint {after}"
+        return "\n".join(filter(None, [reply, main_note(folder, [item.id] if after != before else [])]))
     if args.action == "add":
         card = card_text(sys.stdin.read() if args.card == "-" else args.card)
         added = queue_add(lines, args.kind, args.name, args.source, batch=args.batch)
         write_card(folder, added.id, card)
         head = [f"queued {added.id}: {added.kind} · {added.name} · fingerprint {fingerprint(added, card)}"]
     elif args.action == "batch":
-        changed = queue_batch(lines, args.key, args.idents)
-        head = [f"batched {item.id}: {item.batch} · {item.name}" for item in changed]
+        before = {item.id: item.batch for item in queued(lines) or []}
+        batched = queue_batch(lines, args.key, args.idents)
+        changed = [item for item in batched if item.batch != before.get(item.id)]
+        head = [f"batched {item.id}: {item.batch} · {item.name}" for item in batched]
     elif args.action == "done":
         changed = taken = resolve(lines, folder, args.answered, sys.stdin.read() if args.answer == "-" else args.answer)
         head = [f"done {item.id}: {item.kind} · {item.name}" for item in taken]
