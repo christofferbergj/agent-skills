@@ -27,3 +27,6 @@ A skill-local record of its upstream identity, immutable import history, complet
 
 **Counterpart model**:
 The other vendor's model, which reviews work the current model wrote: Codex for Claude, and Claude Opus for Codex.
+
+**Loop end**:
+How a /review-loop finishes: Clean, or unverified when its closing round leaves a fix no reviewer has read. Step 5 of /review-loop defines both. Unverified here is about review, not about the runtime verifier.
