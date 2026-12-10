@@ -14,21 +14,22 @@ A model checker tries every order of steps in a small model of a design. It chec
 Work in a scratch folder outside the repo. Pin the version in every command, so that a rerun uses the same checker:
 
 ```sh
-npx -y everystate@0.4.7 Spec.tla                    # reads Spec.cfg beside it
-npx -y everystate@0.4.7 -config Rung.cfg Spec.tla   # another configuration of the same spec
-npx -y everystate@0.4.7 -json Spec.tla              # the result as one JSON object, the last line of stdout
+npx -y everystate@0.4.8 Spec.tla                    # reads Spec.cfg beside it
+npx -y everystate@0.4.8 -config Rung.cfg Spec.tla   # another configuration of the same spec
+npx -y everystate@0.4.8 -json Spec.tla              # the result as one JSON object, the last line of stdout
 ```
 
-| Exit            | Meaning                                                                                                                                                                                                                                                                                                                                   |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0               | Every reachable state was checked, and no rule broke.                                                                                                                                                                                                                                                                                     |
-| 10              | An assumption or postcondition is false or cannot be evaluated.                                                                                                                                                                                                                                                                           |
-| 11              | Deadlock: a state has no next step. Set `CHECK_DEADLOCK FALSE` when stopping there is a correct end.                                                                                                                                                                                                                                      |
-| 12              | An invariant or an invariant part of a `PROPERTY` (such as `[]P`) broke, or a finite temporal counterexample completed during the search.                                                                                                                                                                                                 |
-| 13              | Another `PROPERTY` broke, such as an "eventually" rule or a rule about steps.                                                                                                                                                                                                                                                             |
-| 150, 151        | The spec, or the `.cfg`, does not parse.                                                                                                                                                                                                                                                                                                  |
-| 1               | The command line is wrong, such as an option the checker does not know.                                                                                                                                                                                                                                                                   |
-| 75, 14, 76, 255 | The checker could not evaluate the spec. The message names what failed, and the code is TLC's for that error: 75 in most places, 76 for an error in an invariant after the first state, 14 for a failed `Assert` in an action, and 255 when a standard operator such as `Head` fails in an action or the error is in a temporal property. |
+| Exit            | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0               | Every reachable state was checked, and no rule broke.                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 10              | An assumption or postcondition is false or cannot be evaluated.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 11              | Deadlock: a state has no next step. Set `CHECK_DEADLOCK FALSE` when stopping there is a correct end.                                                                                                                                                                                                                                                                                                                                                                          |
+| 12              | An invariant or an invariant part of a `PROPERTY` (such as `[]P`) broke, or a finite temporal counterexample completed during the search.                                                                                                                                                                                                                                                                                                                                     |
+| 13              | Another `PROPERTY` broke, such as an "eventually" rule or a rule about steps.                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 150, 151        | The spec, or the `.cfg`, does not parse. As in TLC, an invariant or `PROPERTY` that is constant is decided before the search: `TRUE` is not checked, and anything else, such as `FALSE`, gives 151.                                                                                                                                                                                                                                                                           |
+| 77              | A `PROPERTY` holds of every behaviour, such as `\A d \in Devices : <>P` on a rung where `Devices` is empty, and the checker refuses it.                                                                                                                                                                                                                                                                                                                                       |
+| 1               | The command line is wrong, such as an option the checker does not know.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 75, 14, 76, 255 | The checker could not evaluate the spec. The message names what failed, and the code is TLC's for that error: 75 in most places, 76 for an error in an invariant after the first state, 14 for a failed `Assert` in an action, and 255 when a standard operator such as `Head` fails in an action or the error is in an "eventually" rule. Inside a function value, such as `[i \in S \|-> Head(s)]` in a variable's next value, the error can give 75 in place of 14 or 255. |
 
 The JSON object has `status` and the state counts. On a broken rule it also has `trace`, the `{action, state}` steps that reach the break. `name` gives the broken rule. When a counterexample breaks several "eventually" rules, `name` is the first of them in the `.cfg`, and the text output names them all.
 
@@ -38,7 +39,7 @@ Three common mistakes give exit 75 in an action. The last two give 76 in an inva
 - A `.cfg` boolean is `TRUE` or `FALSE`. The checker reads `true` as a model value, and the run stops where the spec uses it as a boolean.
 - Comparing values of different types, such as `1 = "done"`, is an error, as in TLC. Give each variable one type in every state.
 
-Keep the state space finite. A safety check can discard expanded states and reconstruct a counterexample from its steps. A graph dump and specs whose steps have side effects keep the states in memory, and some temporal properties do too. Use one worker for small models. On a larger safety search, `-workers auto` uses the available cores and gives the same verdict. For a larger model, `-simulate num=10000` checks random behaviours, and a pass then covers only the behaviours it generated. `npx -y everystate@0.4.7 pcal Spec.tla` translates a PlusCal algorithm in the module.
+Keep the state space finite. A safety check can discard expanded states and reconstruct a counterexample from its steps. A graph dump and specs whose steps have side effects keep the states in memory, and some temporal properties do too. Use one worker for small models. On a larger safety search, `-workers auto` uses the available cores and gives the same verdict. For a larger model, `-simulate num=10000` checks random behaviours, and a pass then covers only the behaviours it generated. `npx -y everystate@0.4.8 pcal Spec.tla` translates a PlusCal algorithm in the module.
 
 ## Build a model you can trust
 
@@ -58,7 +59,7 @@ A finding is **model-level** until the real system has **replayed** it. Two repl
 **A run from the system.** Record a real run, and ask whether a rung allows it:
 
 ```sh
-npx -y everystate@0.4.7 conform -trace run.jsonl -config Rung.cfg Spec.tla
+npx -y everystate@0.4.8 conform -trace run.jsonl -config Rung.cfg Spec.tla
 ```
 
 | Exit   | Meaning                                                                                                                                                |
@@ -77,7 +78,7 @@ To record a run, write a trace, or pick a `conform` option such as `-hidden`, re
 
 `references/example/Sync.tla` models two devices that save one shared note. `CheckVersion` and `Retry` are its assumptions, and its three `.cfg` files are the ladder. Run these in a copy of the folder to see each result.
 
-| Arguments after `npx -y everystate@0.4.7`                              | Exit | What it shows                                                                     |
+| Arguments after `npx -y everystate@0.4.8`                              | Exit | What it shows                                                                     |
 | ---------------------------------------------------------------------- | ---- | --------------------------------------------------------------------------------- |
 | `Sync.tla`                                                             | 0    | Both promises hold when the server checks versions and a rejected device retries. |
 | `-config NoCheck.cfg Sync.tla`                                         | 12   | The control for `NoLostEdit`: the second save overwrites the first.               |
@@ -90,7 +91,7 @@ To record a run, write a trace, or pick a `conform` option such as `-hidden`, re
 
 Before relying on a pass or reporting a finding, check the same spec and `.cfg` with TLC through /statechart. Compare verdicts and state counts. For a broken liveness property, pass `-lncheck final` to everystate to match /statechart's end-of-search check, or compare only the verdict. The two checkers can otherwise stop at different points in the search.
 
-/statechart uses TLC 2.19. Everystate 0.4.7 follows TLC's 6 November 2026 development build, which changed the precedence of `SUBSET`, `UNION`, and `DOMAIN`. If a spec parses differently, put parentheses around the intended expression and rerun both. Report a remaining disagreement with the TLC version and use TLC's result for that version.
+/statechart uses TLC 2.19. Everystate 0.4.8 follows TLC's 6 November 2026 development build, which changed the precedence of `SUBSET`, `UNION`, and `DOMAIN`. If a spec parses differently, put parentheses around the intended expression and rerun both. Report a remaining disagreement with the TLC version and use TLC's result for that version.
 
 ## Report
 
