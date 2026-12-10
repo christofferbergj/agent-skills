@@ -6,7 +6,6 @@ Understand a codebase, research a problem, clarify requirements, and choose a de
 
 | Skill                                                                   | Use it to                                                  |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------- |
-| [animation-vocabulary](animation-vocabulary/SKILL.md)                   | Find the exact name for a motion effect.                   |
 | [architect](architect/SKILL.md)                                         | Design interfaces and module boundaries.                   |
 | [arena](arena/SKILL.md)                                                 | Compare competing designs and artifacts.                   |
 | [codebase-design](codebase-design/SKILL.md)                             | Reason about module boundaries and interfaces.             |

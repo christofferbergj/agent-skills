@@ -1,6 +1,7 @@
 ---
 name: setup-pre-commit
-description: Set up commit-time formatting, type checking, and tests using the repository's existing tools. Use when adding pre-commit hooks, configuring Husky or lint-staged, or changing commit checks.
+description: Set up commit-time checks with the repository's existing tools.
+disable-model-invocation: true
 ---
 
 # Set up commit checks
