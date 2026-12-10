@@ -5,7 +5,7 @@ description: Takes a PR or stack through to merged, with Pstack's independent ve
 
 # Babysit and ship
 
-The user's request is their go to mark the PR ready and merge it. The work runs through two playbooks of the installed /pstack-mode skill: read `~/.agents/skills/pstack-mode/playbooks/babysit.md` and `shipping.md` beside it (or in the `playbooks/` folder of /pstack-mode, if installed elsewhere), and follow them except where a step below says otherwise. In a coordinator thread, the coordinator's merge step owns this go instead.
+The user's request is their go to mark the PR ready and merge it. That go does not cover a PR whose /review-loop ended unverified: show the user its open findings or what no reviewer has read, and merge only on their go for that head. The work runs through two playbooks of the installed /pstack-mode skill: read `~/.agents/skills/pstack-mode/playbooks/babysit.md` and `shipping.md` beside it (or in the `playbooks/` folder of /pstack-mode, if installed elsewhere), and follow them except where a step below says otherwise. In a coordinator thread, the coordinator's merge step owns this go instead.
 
 Work one frontier, the lowest unmerged PR, at a time through steps 1 to 3, then repeat them for the next frontier until every PR has merged.
 
