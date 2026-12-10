@@ -20,7 +20,7 @@
 - A member that fails after its route's one retry, or whose Codex target is `fallback`, is reported missing. /swarm's same-vendor route and closest-model retry would otherwise replace it, against upstream's "report it instead of substituting".
 - A council needs two makers where upstream needs three, because outside T3 Code it seats two members.
 - For a code review, each member gets the proof and report lines of /review-loop's reviewer brief, and its findings pass /review-loop's Verify and merge step before the summary. Upstream summarizes responses directly; /review-loop owns finding verification in this library, because reviewers make false claims, and its verify step drops a finding that comes without proof.
-- Upstream's fix-and-review loop stays, and stops sooner where /review-loop's step 5 stops: after three rounds or at a finding that needs the user. /review-loop owns the fix-and-re-review loop, and an uncapped loop between two makers that disagree never ends.
+- Upstream's fix-and-review loop stays, and stops sooner where /review-loop's step 5 stops: when its loop ends or at a finding that needs the user. /review-loop owns the fix-and-re-review loop, and an uncapped loop between two makers that disagree never ends.
 - The PR section goes right after the description's Evidence section. Upstream places it before its PR skill's model and harness line, which /pr's template does not have, and /pr's ELI5 closes the description.
 
 `agents/openai.yaml`, this record, and the retained license are locally maintained packaging.
