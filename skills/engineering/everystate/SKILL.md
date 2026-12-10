@@ -14,31 +14,31 @@ A model checker tries every order of steps in a small model of a design. It chec
 Work in a scratch folder outside the repo. Pin the version in every command, so that a rerun uses the same checker:
 
 ```sh
-npx -y everystate@0.4.6 Spec.tla                    # reads Spec.cfg beside it
-npx -y everystate@0.4.6 -config Rung.cfg Spec.tla   # another configuration of the same spec
-npx -y everystate@0.4.6 -json Spec.tla              # the result as one JSON object, the last line of stdout
+npx -y everystate@0.4.7 Spec.tla                    # reads Spec.cfg beside it
+npx -y everystate@0.4.7 -config Rung.cfg Spec.tla   # another configuration of the same spec
+npx -y everystate@0.4.7 -json Spec.tla              # the result as one JSON object, the last line of stdout
 ```
 
-| Exit        | Meaning                                                                                                                                   |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 0           | Every reachable state was checked, and no rule broke.                                                                                     |
-| 10          | An assumption or postcondition is false or cannot be evaluated.                                                                           |
-| 11          | Deadlock: a state has no next step. Set `CHECK_DEADLOCK FALSE` when stopping there is a correct end.                                      |
-| 12          | An invariant or an invariant part of a `PROPERTY` (such as `[]P`) broke, or a finite temporal counterexample completed during the search. |
-| 13          | Another `PROPERTY` broke, such as an "eventually" rule or a rule about steps.                                                             |
-| 150, 151    | The spec, or the `.cfg`, does not parse.                                                                                                  |
-| 1           | The command line is wrong, such as an option the checker does not know.                                                                   |
-| 75, 76, 255 | The checker could not evaluate the spec. The message names what failed, and the code depends on where it failed and on `-json`.           |
+| Exit            | Meaning                                                                                                                                                                                                                                                                                                                                   |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0               | Every reachable state was checked, and no rule broke.                                                                                                                                                                                                                                                                                     |
+| 10              | An assumption or postcondition is false or cannot be evaluated.                                                                                                                                                                                                                                                                           |
+| 11              | Deadlock: a state has no next step. Set `CHECK_DEADLOCK FALSE` when stopping there is a correct end.                                                                                                                                                                                                                                      |
+| 12              | An invariant or an invariant part of a `PROPERTY` (such as `[]P`) broke, or a finite temporal counterexample completed during the search.                                                                                                                                                                                                 |
+| 13              | Another `PROPERTY` broke, such as an "eventually" rule or a rule about steps.                                                                                                                                                                                                                                                             |
+| 150, 151        | The spec, or the `.cfg`, does not parse.                                                                                                                                                                                                                                                                                                  |
+| 1               | The command line is wrong, such as an option the checker does not know.                                                                                                                                                                                                                                                                   |
+| 75, 14, 76, 255 | The checker could not evaluate the spec. The message names what failed, and the code is TLC's for that error: 75 in most places, 76 for an error in an invariant after the first state, 14 for a failed `Assert` in an action, and 255 when a standard operator such as `Head` fails in an action or the error is in a temporal property. |
 
-The JSON object has `status` and the state counts. On a broken rule it also has `trace`, the `{action, state}` steps that reach the break. `name` gives the broken rule, but a broken "eventually" rule can come without it, so check one `PROPERTY` in each `.cfg` when you must know which one broke.
+The JSON object has `status` and the state counts. On a broken rule it also has `trace`, the `{action, state}` steps that reach the break. `name` gives the broken rule. When a counterexample breaks several "eventually" rules, `name` is the first of them in the `.cfg`, and the text output names them all.
 
-Three common mistakes are behind those last three codes:
+Three common mistakes give exit 75 in an action. The last two give 76 in an invariant after the first state:
 
 - An action leaves a variable without a next value. Name the variable in the action, or in its `UNCHANGED`.
 - A `.cfg` boolean is `TRUE` or `FALSE`. The checker reads `true` as a model value, and the run stops where the spec uses it as a boolean.
 - Comparing values of different types, such as `1 = "done"`, is an error, as in TLC. Give each variable one type in every state.
 
-Keep the state space finite. A safety check can discard expanded states and reconstruct a counterexample from its steps. Temporal properties, a graph dump, and specs whose steps have side effects keep the states in memory. Use one worker for small models. On a larger safety search, `-workers auto` uses the available cores and gives the same verdict. For a larger model, `-simulate num=10000` checks random behaviours, and a pass then covers only the behaviours it generated. `npx -y everystate@0.4.6 pcal Spec.tla` translates a PlusCal algorithm in the module.
+Keep the state space finite. A safety check can discard expanded states and reconstruct a counterexample from its steps. A graph dump and specs whose steps have side effects keep the states in memory, and some temporal properties do too. Use one worker for small models. On a larger safety search, `-workers auto` uses the available cores and gives the same verdict. For a larger model, `-simulate num=10000` checks random behaviours, and a pass then covers only the behaviours it generated. `npx -y everystate@0.4.7 pcal Spec.tla` translates a PlusCal algorithm in the module.
 
 ## Build a model you can trust
 
@@ -58,17 +58,18 @@ A finding is **model-level** until the real system has **replayed** it. Two repl
 **A run from the system.** Record a real run, and ask whether a rung allows it:
 
 ```sh
-npx -y everystate@0.4.6 conform -trace run.jsonl -config Rung.cfg Spec.tla
+npx -y everystate@0.4.7 conform -trace run.jsonl -config Rung.cfg Spec.tla
 ```
 
-| Exit   | Meaning                                                                                                                         |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | The run is a behaviour of this rung.                                                                                            |
-| 20     | It is not. The report names the first line that the spec cannot match, the closest step that the spec allows, and what differs. |
-| 12     | The rung allows the run, and the run breaks one of the rung's invariants.                                                       |
-| 21, 22 | The trace is malformed, or the checker tracked too many candidate states to give a verdict.                                     |
+| Exit   | Meaning                                                                                                                                                |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0      | The run is a behaviour of this rung.                                                                                                                   |
+| 20     | It is not. The report names the first line that the spec cannot match, the closest step that the spec allows, and what differs.                        |
+| 12     | The rung allows the run, and the run breaks one of the rung's invariants.                                                                              |
+| 13     | The rung allows the run, and the run breaks a `PROPERTY` of the rung that is a rule about steps, such as `[][A]_v`, or a predicate on the first state. |
+| 21, 22 | The trace is malformed, or the checker tracked too many candidate states to give a verdict.                                                            |
 
-Exit 20 says that the system and the model differ at that line. Decide against the system which of them is wrong. When a stand-in for the system made the run, such as a mock or a local fake, the line is where the stand-in and the contract differ. Exit 12 says that the real system took a path that breaks the rule on this rung. On a control, that is the finding replayed, and the report's advice to fix the model does not apply. Exit 0 covers the runs you recorded, on the variables you logged. When a partial trace matches both safe and unsafe states, the command can exit 0 with a note about the ambiguous invariant. Log the missing values or model-check that invariant. In 0.4.6, use the model checker for `PROPERTY` entries: a conforming finite trace cannot establish liveness, and this version of `conform` does not check action properties or initial predicates declared as properties.
+Exit 20 says that the system and the model differ at that line. Decide against the system which of them is wrong. When a stand-in for the system made the run, such as a mock or a local fake, the line is where the stand-in and the contract differ. Exit 12 or 13 says that the real system took a path that breaks the rule on this rung. On a control, that is the finding replayed, and the report's advice to fix the model does not apply. Exit 0 covers the runs you recorded, on the variables you logged. When a partial trace matches both safe and unsafe states, the command exits 0 with a note about the undecided rule, and exits 12, or 13 when the rule is a `PROPERTY`, once a later line rules the safe states out. Log the missing values or model-check that rule. A finite trace cannot establish an "eventually" rule: a pass names each one in a note, and the model checker covers them.
 
 To record a run, write a trace, or pick a `conform` option such as `-hidden`, read [the trace format and options](references/conform.md).
 
@@ -76,7 +77,7 @@ To record a run, write a trace, or pick a `conform` option such as `-hidden`, re
 
 `references/example/Sync.tla` models two devices that save one shared note. `CheckVersion` and `Retry` are its assumptions, and its three `.cfg` files are the ladder. Run these in a copy of the folder to see each result.
 
-| Arguments after `npx -y everystate@0.4.6`                              | Exit | What it shows                                                                     |
+| Arguments after `npx -y everystate@0.4.7`                              | Exit | What it shows                                                                     |
 | ---------------------------------------------------------------------- | ---- | --------------------------------------------------------------------------------- |
 | `Sync.tla`                                                             | 0    | Both promises hold when the server checks versions and a rejected device retries. |
 | `-config NoCheck.cfg Sync.tla`                                         | 12   | The control for `NoLostEdit`: the second save overwrites the first.               |
@@ -89,7 +90,7 @@ To record a run, write a trace, or pick a `conform` option such as `-hidden`, re
 
 Before relying on a pass or reporting a finding, check the same spec and `.cfg` with TLC through /statechart. Compare verdicts and state counts. For a broken liveness property, pass `-lncheck final` to everystate to match /statechart's end-of-search check, or compare only the verdict. The two checkers can otherwise stop at different points in the search.
 
-/statechart uses TLC 2.19. Everystate 0.4.6 follows TLC's 6 November 2026 development build, which changed the precedence of `SUBSET`, `UNION`, and `DOMAIN`. If a spec parses differently, put parentheses around the intended expression and rerun both. Report a remaining disagreement with the TLC version and use TLC's result for that version.
+/statechart uses TLC 2.19. Everystate 0.4.7 follows TLC's 6 November 2026 development build, which changed the precedence of `SUBSET`, `UNION`, and `DOMAIN`. If a spec parses differently, put parentheses around the intended expression and rerun both. Report a remaining disagreement with the TLC version and use TLC's result for that version.
 
 ## Report
 

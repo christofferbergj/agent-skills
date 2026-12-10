@@ -377,7 +377,7 @@
         "write-swift": "Wrong stack: Swift, which none of the owner's projects use"
       },
       "sharedRoot": ".",
-      "sharedReviewedThrough": "fba220cc17cf5699e925e6b7eac006c36eed0d00"
+      "sharedReviewedThrough": "5feb47473c2b4f0b160c7d82f5361e0669e6864f"
     }
   },
   "owners": {
