@@ -8,7 +8,6 @@ Build and debug software, configure development tools, and verify behavior.
 | --------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | [animate](animate/SKILL.md)                                                       | Build a web animation that feels right.                        |
 | [animation-performance](animation-performance/SKILL.md)                           | Keep web animations inside the frame budget.                   |
-| [ask-sonner](ask-sonner/SKILL.md)                                                 | Set up and troubleshoot Sonner toasts.                         |
 | [choreograph](choreograph/SKILL.md)                                               | Coordinate several elements that animate together.             |
 | [correct](correct/SKILL.md)                                                       | Prevent recurring mistakes through structural changes.         |
 | [create-formal-verification-skill](create-formal-verification-skill/SKILL.md)     | Generate a reusable formal property check.                     |

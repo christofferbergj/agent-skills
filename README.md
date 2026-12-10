@@ -80,7 +80,6 @@ For a feature or a bug, start with `pstack-mode` and give it the goal and how yo
 
 ### Planning and design
 
-- [animation-vocabulary](skills/planning/animation-vocabulary/SKILL.md)
 - [architect](skills/planning/architect/SKILL.md)
 - [arena](skills/planning/arena/SKILL.md)
 - [codebase-design](skills/planning/codebase-design/SKILL.md)
@@ -110,7 +109,6 @@ For a feature or a bug, start with `pstack-mode` and give it the goal and how yo
 
 - [animate](skills/engineering/animate/SKILL.md)
 - [animation-performance](skills/engineering/animation-performance/SKILL.md)
-- [ask-sonner](skills/engineering/ask-sonner/SKILL.md)
 - [choreograph](skills/engineering/choreograph/SKILL.md)
 - [correct](skills/engineering/correct/SKILL.md)
 - [create-formal-verification-skill](skills/engineering/create-formal-verification-skill/SKILL.md)

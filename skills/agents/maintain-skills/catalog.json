@@ -290,16 +290,6 @@
           "directory": "skills/engineering/animation-performance"
         },
         {
-          "upstream": "skills/animation-vocabulary",
-          "local": "animation-vocabulary",
-          "directory": "skills/planning/animation-vocabulary"
-        },
-        {
-          "upstream": "skills/ask-sonner",
-          "local": "ask-sonner",
-          "directory": "skills/engineering/ask-sonner"
-        },
-        {
           "upstream": "skills/break-ui",
           "local": "break-ui",
           "directory": "skills/reviews/break-ui"
@@ -374,7 +364,9 @@
         "animate-expo": "Wrong stack: React Native and Expo animation, which none of the owner's projects use",
         "ask-emil": "A router whose routing each skill's own description, /pstack-mode's Feature playbook, and /next-options' UI chains already do, and which names three skills this library excludes",
         "apple-design": "Its gesture and spring sections repeat gestures and animate, its typography and materials sections fall outside this suite's motion and interaction scope, and no adopted skill refers to it",
-        "write-swift": "Wrong stack: Swift, which none of the owner's projects use"
+        "write-swift": "Wrong stack: Swift, which none of the owner's projects use",
+        "animation-vocabulary": "User retirement: no session used it in a month, and no /next-options chain or other skill names it, so its listing cost context for nothing",
+        "ask-sonner": "User retirement: no session used it in a month, and Context7 serves Sonner's current docs when a project needs them"
       },
       "sharedRoot": ".",
       "sharedReviewedThrough": "5feb47473c2b4f0b160c7d82f5361e0669e6864f"
