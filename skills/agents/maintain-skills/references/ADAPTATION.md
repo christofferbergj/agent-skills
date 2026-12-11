@@ -38,7 +38,7 @@ Matt Pocock:
 
 Emil Kowalski:
 
-- Upstream's "Initial Response" section is dropped from every skill, by the owner's answer on #185. It answers an invocation that carries no request with a fixed greeting, and /reply-shape and /next-options own how replies are laid out and end. In `pick-ui-library`, `prototype`, and `review-animations`, which keep upstream's earlier wording and which a model loads here, the section also stalls a model invocation mid-task.
+- Upstream's "Initial Response" section is dropped from every skill, by the owner's answer on #185. It answers an invocation that carries no request with a fixed greeting, and /reply-shape and /next-options own how replies are laid out and end.
 - A reference to an excluded upstream skill names its local counterpart where one exists, and otherwise stays as written, as `animate-expo` does. The catalog holds each exclusion with its reason.
 
 ## Shared owners
