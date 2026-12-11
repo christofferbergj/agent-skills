@@ -41,7 +41,7 @@ Three common mistakes give exit 75 in an action. The last two give 76 in an inva
 
 Keep the state space finite. A safety check can discard expanded states and reconstruct a counterexample from its steps. A graph dump and specs whose steps have side effects keep the states in memory, and some temporal properties do too. Use one worker for small models. On a larger safety search, `-workers auto` uses the available cores and gives the same verdict. For a larger model, `-simulate num=10000` checks random behaviours, and a pass then covers only the behaviours it generated. `npx -y everystate@0.4.9 pcal Spec.tla` translates a PlusCal algorithm in the module.
 
-The npm package runs a prebuilt binary on macOS, on Linux, and on x64 Windows. Elsewhere it falls back to WebAssembly, which refuses `-simulate`, `-workers`, `-lncheck`, and `pcal` with exit 1 and leaves `trace` out of the JSON. Run those checks where the prebuilt binary runs.
+The npm package runs a prebuilt binary on macOS and Linux for x64 and arm64, and on Windows for x64. Elsewhere it falls back to WebAssembly, which refuses `-simulate`, `-workers`, `-lncheck`, and `pcal` with exit 1 and leaves `trace` out of the JSON. Run those checks where the prebuilt binary runs.
 
 ## Build a model you can trust
 
