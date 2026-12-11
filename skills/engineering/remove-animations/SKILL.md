@@ -5,7 +5,7 @@ description: Find the animations an interface doesn't need and remove them — m
 
 # Removing Animations
 
-A subtraction skill. It does ONE thing: put every existing animation on trial, then delete or reduce the ones that can't defend themselves. It is the counterpart to `find-animation-opportunities`. It does not add motion, and it does not fix easing, origin, or interruptibility on animations that stay (that's `improve-animations` and `review-animations`).
+A subtraction skill. It does one thing: put every existing animation on trial, then delete or reduce the ones that can't defend themselves. It is the counterpart to `find-animation-opportunities`. It does not add motion, and it does not fix easing, origin, or interruptibility on animations that stay (that's `improve-animations` and `review-animations`).
 
 ## Operating Posture
 
@@ -142,7 +142,7 @@ One row per change, ordered by how often the user hits it:
 | 2   | `ProjectCard.tsx:31` | `hover:scale-105` with shadow growth | Reduced → border color, 150ms, same curve | Tens/day hover     |
 | 3   | `sections/*.tsx`     | `whileInView` fade-up on 9 sections  | Deleted, `initial` opacity removed        | No purpose         |
 
-### Part 2 — Kept (REQUIRED)
+### Part 2 — Kept
 
 List up to 5 animations you considered and deliberately kept, each with the purpose that saved it. If none survived the gate, say so:
 
