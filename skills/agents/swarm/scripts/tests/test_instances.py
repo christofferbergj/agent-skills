@@ -14,8 +14,8 @@ LISTING = {"team": "claudeAgent", "own": "claudeAgent", "work": "claudeAgent"}  
 
 
 def models(claude: str = "claude-opus-5-5", **chosen: str) -> tuple:
-    """--model values: every Claude instance on `claude` and Codex on gpt-6.2-astra, unless chosen."""
-    picked = {i: claude for i, d in DRIVERS.items() if d == "claudeAgent"} | {"codex": "gpt-6.2-astra"} | chosen
+    """--model values: every Claude instance on `claude` and Codex on gpt-6.3-astra, unless chosen."""
+    picked = {i: claude for i, d in DRIVERS.items() if d == "claudeAgent"} | {"codex": "gpt-6.3-astra"} | chosen
     return tuple(f"{i}={m}" for i, m in picked.items())
 
 

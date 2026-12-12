@@ -5,13 +5,13 @@ Reads PSTACK_CONFIG or ~/.config/pstack/config.json. Every key is optional:
 
   {"codexUsage": {"skipWhenLeft": 5, "paceSlackHours": 24, "floorPercent": 25, "reservePerDay": 15},
    "claude-code": {
-     "review": {"providerInstanceId": "codex", "model": "gpt-6.2-sol",
+     "review": {"providerInstanceId": "codex", "model": "gpt-6.3-astra",
                 "effort": {"full": "xhigh", "delta": "high"}, "serviceTier": "priority"},
-     "computerUse": {"providerInstanceId": "codex", "model": "gpt-6.2-sol",
+     "computerUse": {"providerInstanceId": "codex", "model": "gpt-6.3-astra",
                      "effort": {"routine": "medium", "hard": "high"}, "serviceTier": "priority"},
      "budget": "large",
      "roles": {"swarm-workers": {"model": "sonnet", "effort": "medium"},
-               "arena-runners": ["fable", "opus", "gpt-6.2-sol"]}},
+               "arena-runners": ["fable", "opus", "gpt-6.3-astra"]}},
    "codex": {"review": {"model": "claude-opus-5-5", "effort": {"full": "xhigh", "delta": "high"}}}}
 
 A review or computerUse "model" may instead be a table keyed like its "effort", one model per

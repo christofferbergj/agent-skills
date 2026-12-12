@@ -14,7 +14,7 @@ Bring in one delegate per model maker to help with the user's request, usually
 for review or feedback. Use one strong model from each maker the session can
 reach, at high reasoning effort. If the user's instructions name council
 members, use those. Otherwise pick each maker's flagship in daily use, for
-example Claude Opus and GPT Sol, which is not always its newest model.
+example Claude Opus and GPT Astra.
 
 In T3 Code, call `orchestrator_capabilities` without `search`, since a search
 filters every provider's list. A named member runs on the provider that lists
@@ -70,7 +70,7 @@ Rounds: 2
 | Delegate    | Round 1 | Round 2 |
 | ----------- | ------- | ------- |
 | Claude Opus | 7/10    | 9/10    |
-| GPT Sol     | 8/10    | 10/10   |
+| GPT Astra   | 8/10    | 10/10   |
 | Gemini Pro  | 7/10    | 9/10    |
 ```
 
