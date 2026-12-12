@@ -244,7 +244,7 @@ class TargetResolution(unittest.TestCase):
         self.log('other.jsonl',event(96,stamp='2026-10-24T20:30:00Z'),mtime=NOW-60)
         self.assertEqual(self.run_target('review-full')['run'],'fallback')
 
-    def test_newer_archived_snapshot_sets_fast_mode_even_if_the_active_log_was_written_later(self):
+    def test_newer_archived_snapshot_disables_fast_mode_even_if_the_active_log_was_written_later(self):
         archive = self.home / 'archived_sessions'
         archive.mkdir()
         self.log('active.jsonl', event(7, resets=MIDWEEK))
