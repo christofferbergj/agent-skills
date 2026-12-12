@@ -1,6 +1,6 @@
 # Bot triage
 
-Use this reference for automated review threads, PR comments and review bodies. Ignore status updates and summaries with no findings. Check each distinct claim against the current head, even when the report cites an older commit. A summary can repeat a thread and add a separate finding.
+Use this reference for automated review threads, PR comments and review bodies. The goal is not to ignore bot reports by default. The goal is to stop treating every comment as a required code change. Ignore status updates and summaries with no findings. Check each distinct claim against the current head, even when the report cites an older commit. A summary can repeat a thread and add a separate finding.
 
 ## Decision rubric
 
@@ -10,7 +10,7 @@ Apply the first matching decision to each finding.
 - `already fixed` only when the bot reviewed code without the fix and you verify that the fix still addresses the finding on the current head. Compare the reviewed code or show that the comment's last update predates the first push containing the fix. A new SHA or commit date alone proves neither. Cite the fix commit and evidence for both conditions. Otherwise continue to the remaining rules.
 - `fix` when the current diff introduces a real issue. Fix it in the lowest owning PR, verify it and push before citing the commit.
 - `dismiss` only when the claim matches a documented low-risk pattern below and the current code or a test disproves it. Give the evidence.
-- When in doubt, ask the user. This includes novel findings you can neither verify nor dismiss.
+- When in doubt, ask the user. This includes novel findings you can neither verify nor dismiss. Skipping a noisy code-quality comment is cheap; skipping a real data or security bug is not.
 
 For each inline thread, reply with the fix SHA or disproof and resolve it only after all its findings are settled. Use `gh api --method POST "repos/<owner>/<repo>/pulls/<pr>/comments/<comment-id>/replies" --input <payload.json>` or `origin pr thread reply <thread-id> <pr> --body-file <reply-file>`.
 
