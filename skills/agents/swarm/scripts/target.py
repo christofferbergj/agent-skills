@@ -30,8 +30,9 @@ still be spent down. A window under either line drops it to "default" unless a b
 expires before that window resets: such a reset lapses unless redeemed now, so fast mode runs
 on, to skipWhenLeft for a cross-vendor target, and the note names its expiry. A reset that outlasts the window keeps
 its worth for a later week and keeps nothing fast. Below skipWhenLeft percent left, a
-cross-vendor target becomes run "fallback", except with --review-loop, which requires zero remaining in a window with a future reset. Claude targets carry no speed. Usage comes from the
-newest snapshots in $CODEX_HOME/sessions, so the check stays local. Banked resets come from
+cross-vendor target becomes run "fallback", except with --review-loop, which requires zero remaining in a window with a future reset. Claude targets carry no speed.
+Usage comes from the newest local snapshot across $CODEX_HOME/sessions and
+$CODEX_HOME/archived_sessions. Banked resets come from
 `codex app-server`, cached for an hour per Codex account, and are read only when a window is
 under a line or a cross-vendor target falls back.
 
@@ -82,6 +83,7 @@ from pathlib import Path
 import re
 import select
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -161,18 +163,19 @@ def configured_codex_model(home):
     return None
 
 
-def modified(path):
-    try:
-        return path.stat().st_mtime
-    except OSError:
-        return 0
-
-
 def recent_logs(sessions):
-    """Return the most recently written logs from the newest day folders that hold any."""
     days = (day for day in sorted(sessions.glob('*/*/*'), reverse=True) if any(day.glob('*.jsonl')))
-    logs = [path for day in islice(days, DAY_DIRS) for path in day.glob('*.jsonl') if path.is_file()]
-    return sorted(logs, key=modified, reverse=True)[:LOGS]
+    folders = [*islice(days, DAY_DIRS), sessions.parent / 'archived_sessions']
+    modified = {}
+    for folder in folders:
+        for path in folder.glob('*.jsonl'):
+            try:
+                info = path.stat()
+            except OSError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                modified[path] = info.st_mtime
+    return sorted(modified, key=modified.get, reverse=True)[:LOGS]
 
 
 def last_snapshot(log):

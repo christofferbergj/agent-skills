@@ -244,6 +244,31 @@ class TargetResolution(unittest.TestCase):
         self.log('other.jsonl',event(96,stamp='2026-10-24T20:30:00Z'),mtime=NOW-60)
         self.assertEqual(self.run_target('review-full')['run'],'fallback')
 
+    def test_newer_archived_snapshot_disables_fast_mode_even_if_the_active_log_was_written_later(self):
+        archive = self.home / 'archived_sessions'
+        archive.mkdir()
+        self.log('active.jsonl', event(7, resets=MIDWEEK))
+        self.log('archived.jsonl', event(53, resets=MIDWEEK, stamp='2026-10-24T21:10:00Z'), day=archive, mtime=NOW-60)
+        result = self.run_target('review-full')
+        self.assertEqual((result['usage']['left'], result['serviceTier']), (47, 'default'))
+
+    def test_inaccessible_archive_entry_preserves_active_usage(self):
+        self.log('active.jsonl', event(53, resets=MIDWEEK))
+        archive = self.home / 'archived_sessions'
+        archive.mkdir()
+        blocked = archive / 'blocked.jsonl'
+        blocked.touch()
+        original_stat = Path.stat
+
+        def stat_except_blocked(path, *args, **kwargs):
+            if path == blocked:
+                raise PermissionError
+            return original_stat(path, *args, **kwargs)
+
+        with patch.object(Path, 'stat', stat_except_blocked):
+            result = self.run_target('review-full')
+        self.assertEqual(result['serviceTier'], 'default')
+
     def test_tail_parsing_skips_broken_lines_other_buckets_and_unreadable_entries(self):
         older=self.home/'sessions'/'2026'/'10'/'23'
         older.mkdir()
