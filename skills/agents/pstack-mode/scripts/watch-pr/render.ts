@@ -29,7 +29,7 @@ function reviewCell(row: T.PrSnapshot): string {
     : open
       ? `📝 ${open} open`
       : "✅";
-  const reports = row.botReports.map(
+  const reports = (row.botReports ?? []).map(
     (report) => `[${report.authorLogin} ${report.kind}](${report.url})`,
   );
   return [activity, ...reports].join(" ");

@@ -59,7 +59,6 @@ export async function readSnapshot(args: {
     return { kind: "merged", context: args.context, facts };
   if (facts.state === "CLOSED") return { kind: "closed", context: args.context, facts };
   const threads = await resolveReviewThreads(args.reader, args.context);
-  const botReports = await args.reader.botReports(args.context);
   const checks = await resolveChecks(args.reader, args.context);
   const failed = nonEmpty(
     checks.checks.filter((check): check is T.FailedCheck => check.kind === "failed"),
@@ -115,7 +114,6 @@ export async function readSnapshot(args: {
     context: args.context,
     facts,
     threads,
-    botReports,
     ci,
     reviewAutomationRunning: checks.checks.some(
       (check) =>
@@ -390,15 +388,20 @@ export async function runSimple(args: {
   const stamp = verdictFactory(args.dependencies.clock, args.mode);
   const step = async (): Promise<StepResult<T.TerminalVerdict>> => {
     const rows: T.PrSnapshot[] = [];
-    for (const context of args.contexts)
+    for (const context of args.contexts) {
+      const { reader } = args.dependencies;
+      const row = await readSnapshot({
+        reader,
+        context,
+        pendingHistory: "include",
+        allowDraft: args.options.allowDraft,
+      });
       rows.push(
-        await readSnapshot({
-          reader: args.dependencies.reader,
-          context,
-          pendingHistory: "include",
-          allowDraft: args.options.allowDraft,
-        }),
+        args.statusOnly && row.kind === "open"
+          ? { ...row, botReports: await reader.botReports(context) }
+          : row,
       );
+    }
     const complete = nonEmpty(rows);
     if (complete === null) throw new Error("watch context cannot be empty");
     if (args.statusOnly)
@@ -414,7 +417,7 @@ export async function runSimple(args: {
       };
     if (args.mode === "queued-stack")
       throw new Error("queued-stack requires status-only in the simple runner");
-    if (args.mode === "stack" || (complete[0].kind === "open" && complete[0].botReports.length > 0))
+    if (args.mode === "stack")
       args.dependencies.emit(
         stamp({ kind: "STATUS", terminal: false, reason: "poll", rows: complete }, args.mode),
       );

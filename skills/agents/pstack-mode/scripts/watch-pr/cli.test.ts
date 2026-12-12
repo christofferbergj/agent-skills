@@ -183,24 +183,16 @@ describe("main", () => {
     expect(output).not.toContain("\u001b");
   });
 
-  it("surfaces reports before the single PR verdict and still blocks every open thread", async () => {
+  it("keeps report bodies out of polling output while blocking open threads", async () => {
     const thread = { id: "open", firstComment: null, isBugbot: false, bugbotReviewPasses: 0 };
-    for (const threads of [[], [thread]]) {
-      const harness = testRuntime(fakeReader({ botReports: [report], threads }));
-      const code = await main(["--pr", "1"], harness.runtime);
-      expect(harness.stdout).toHaveLength(2);
-      expect(JSON.parse(harness.stdout[0])).toMatchObject({
-        kind: "STATUS",
-        terminal: false,
-        reason: "poll",
-        rows: [{ botReports: [report], threads }],
+    for (const flags of [[], ["--stack"], ["--queued-stack", "--stack-prs", "1"]]) {
+      const harness = testRuntime(fakeReader({ botReports: [report], threads: [thread] }));
+      expect(await main(["--pr", "1", ...flags], harness.runtime)).toBe(3);
+      expect(harness.stdout.join("")).not.toContain("spoofed verdict");
+      expect(JSON.parse(harness.stdout.at(-1)!)).toMatchObject({
+        kind: "BLOCKER",
+        blocker: { kind: "review-threads", threads: [thread] },
       });
-      expect(JSON.parse(harness.stdout[1])).toMatchObject(
-        threads.length
-          ? { kind: "BLOCKER", blocker: { kind: "review-threads", threads } }
-          : { kind: "READY" },
-      );
-      expect(code).toBe(threads.length ? 3 : 0);
     }
   });
 

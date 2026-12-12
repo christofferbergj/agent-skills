@@ -150,7 +150,7 @@ export type PrSnapshot =
       readonly context: PrContext;
       readonly facts: PullRequestFacts;
       readonly threads: readonly ReviewThread[];
-      readonly botReports: readonly BotReport[];
+      readonly botReports?: readonly BotReport[];
       readonly ci: CiState;
       readonly reviewAutomationRunning: boolean;
     };
@@ -283,12 +283,8 @@ export type ProgressVerdict =
   | (Progress<"QUEUE", "queued-stack"> & {
       readonly queue: NonEmpty<PrContext>;
     })
-  | (Progress<"STATUS", "single" | "stack"> & {
-      readonly reason: "poll";
-      readonly rows: NonEmpty<PrSnapshot>;
-    })
-  | (Progress<"STATUS", "queued-stack"> & {
-      readonly reason: "whole-stack-sweep";
+  | (Progress<"STATUS", "stack" | "queued-stack"> & {
+      readonly reason: "poll" | "whole-stack-sweep";
       readonly rows: NonEmpty<PrSnapshot>;
     })
   | (Progress<"WAITING"> & {
