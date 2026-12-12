@@ -316,7 +316,7 @@ function passKey(comment: T.ReviewComment | null): string | null {
   }
   return null;
 }
-function reviewPage(value: unknown, source: "comments" | "reviews" | "reviewThreads") {
+function parseFeedbackPage(value: unknown, source: "comments" | "reviews" | "reviewThreads") {
   const response = record(value, source);
   if (response.errors !== undefined && list(response.errors, "errors").length > 0)
     missing(`${source} query`, response.errors);
@@ -332,7 +332,7 @@ function reviewPage(value: unknown, source: "comments" | "reviews" | "reviewThre
   return { nodes, endCursor };
 }
 export function parseReviewThreadPage(value: unknown): T.ReviewThreadPage {
-  const { nodes, endCursor } = reviewPage(value, "reviewThreads");
+  const { nodes, endCursor } = parseFeedbackPage(value, "reviewThreads");
   const threads: T.RawReviewThread[] = [];
   for (const node of nodes) {
     const thread = record(node, "review thread");
@@ -562,8 +562,8 @@ export class GhGitHubReader implements T.GitHubReader {
           }
         }
       }`;
-      for await (const page of reviewPages(async (after) =>
-        reviewPage(await this.graphql(query, context, after), source),
+      for await (const page of feedbackPages(async (after) =>
+        parseFeedbackPage(await this.graphql(query, context, after), source),
       )) {
         for (const node of page.nodes) {
           const report = parseBotReport(source, node);
@@ -619,7 +619,7 @@ export async function resolveChecks(
       : "fast path and GraphQL rollup were empty";
   throw new ChecksUnavailable(`could not read PR checks: ${suffix}`);
 }
-async function* reviewPages<Page extends { readonly endCursor: string | null }>(
+async function* feedbackPages<Page extends { readonly endCursor: string | null }>(
   read: (after: string | null) => Promise<Page>,
 ) {
   const seen = new Set<string>();
@@ -629,7 +629,7 @@ async function* reviewPages<Page extends { readonly endCursor: string | null }>(
     yield page;
     after = page.endCursor;
     if (after === null) return;
-    if (seen.has(after)) missing("repeated review cursor", after);
+    if (seen.has(after)) missing("repeated feedback cursor", after);
     seen.add(after);
   }
 }
@@ -638,7 +638,7 @@ export async function resolveReviewThreads(
   context: T.PrContext,
 ): Promise<readonly T.ReviewThread[]> {
   const threads: T.RawReviewThread[] = [];
-  for await (const page of reviewPages((after) => reader.reviewThreadPage(context, after))) {
+  for await (const page of feedbackPages((after) => reader.reviewThreadPage(context, after))) {
     threads.push(...page.threads);
   }
   return buildReviewThreads(threads);
