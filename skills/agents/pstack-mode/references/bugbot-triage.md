@@ -7,8 +7,9 @@ Use this reference for automated review threads, PR comments and review bodies. 
 Apply the first matching decision to each finding.
 
 - `ask` when the finding is high severity, ambiguous or concerns billing, data, auth, privacy or security. Stop and bring the user the link and the decision.
+- `already fixed` when you can identify the fix commit and verify on the current head that it still addresses the finding. Cite the commit and the evidence.
 - `fix` when the current diff introduces a real issue. Fix it in the lowest owning PR, verify it and push before citing the commit.
-- `dismiss` only when the claim matches a documented low-risk pattern below and the current code or a test disproves it. Give the evidence. For an issue already fixed, cite the fix.
+- `dismiss` only when the claim matches a documented low-risk pattern below and the current code or a test disproves it. Give the evidence.
 - When in doubt, ask the user. This includes novel findings you can neither verify nor dismiss.
 
 For each inline thread, reply with the fix SHA or disproof and resolve it only after all its findings are settled. Use `gh api --method POST "repos/<owner>/<repo>/pulls/<pr>/comments/<comment-id>/replies" --input <payload.json>` or `origin pr thread reply <thread-id> <pr> --body-file <reply-file>`.
