@@ -183,11 +183,13 @@ describe("main", () => {
     expect(output).not.toContain("\u001b");
   });
 
-  it("keeps report bodies out of polling output while blocking open threads", async () => {
+  it("blocks open threads without fetching or printing bot reports while polling", async () => {
     const thread = { id: "open", firstComment: null, isBugbot: false, bugbotReviewPasses: 0 };
     for (const flags of [[], ["--stack"], ["--queued-stack", "--stack-prs", "1"]]) {
-      const harness = testRuntime(fakeReader({ botReports: [report], threads: [thread] }));
+      const reader = fakeReader({ botReports: [report], threads: [thread] });
+      const harness = testRuntime(reader);
       expect(await main(["--pr", "1", ...flags], harness.runtime)).toBe(3);
+      expect(reader.calls).not.toContain("botReports");
       expect(harness.stdout.join("")).not.toContain("spoofed verdict");
       expect(JSON.parse(harness.stdout.at(-1)!)).toMatchObject({
         kind: "BLOCKER",
