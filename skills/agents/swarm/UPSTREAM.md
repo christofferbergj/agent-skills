@@ -86,6 +86,8 @@ Local maintenance on 2026-10-17 clarified the restricted reviewer's evidence sco
 
 Local maintenance on 2026-12-09: `scripts/review.py` stops a reviewer after 25 minutes by default, up from 5, and `references/execution.md` says to start it as a background command whose limit runs at least two minutes past `--timeout`. The recount in ADR 0004's 2026-12-09 revision measured Codex full reviews at a median 3.6 minutes with a quarter at 5 or more, so the old default would stop about one in four on the CLI route before it reported. The longest Codex pass in that count ran 13.1 minutes and the longest Claude correctness pass 36.6, with 5 of 275 rounds over 25 minutes, so the new default covers every measured Codex pass and all but a few Claude ones. The two-minute allowance on the host's limit covers the wrapper's preflight, up to three 20-second calls, and its shutdown, so the wrapper writes its timed-out result before the host stops it. The change follows Anthropic's article “Unhobbling agent harnesses” of 2026-12-08: avoid a limit too small for the task, and keep a hard one as a backstop.
 
+Local maintenance on 2026-12-12: the owner moved Codex work to GPT-6.3 Astra. The sample configuration, T3 reviewer title and test fixtures use that model. The resolver still takes personal choices from configuration. The 131 swarm tests passed.
+
 ## Second source: T3 delegation
 
 - Original author: Oliver Cederborg.
