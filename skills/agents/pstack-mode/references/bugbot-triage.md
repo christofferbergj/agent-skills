@@ -1,16 +1,20 @@
-# Bugbot triage
+# Bot triage
 
-Use this reference when the Babysit playbook (`../playbooks/babysit.md`) handles Bugbot or review-automation comments. The goal is not to ignore Bugbot by default. The goal is to stop treating every comment as a required code change.
+Use this reference for automated review threads, PR comments and review bodies. Ignore status updates and summaries with no findings. Check each distinct claim against the current head, even when the report cites an older commit. A summary can repeat a thread and add a separate finding.
 
 ## Decision rubric
 
-Classify each Bugbot thread before acting:
+Apply the first matching decision to each finding.
 
-- `fix`: The comment identifies a plausible correctness, security, privacy, data loss, auth, billing, migration, idempotency, race, or shipped-behavior issue. Fix it in the lowest owning PR, then reply with the commit SHA and resolve the thread.
-- `dismiss`: The comment matches a documented low-risk noisy pattern, and the current code/context proves the concern does not need a code change. Reply with a short reason and resolve the thread.
-- `ask`: The comment is novel, high-severity, security/privacy/data-related, or ambiguous. Ask the user instead of guessing.
+- `ask` when the finding is high severity, ambiguous or concerns billing, data, auth, privacy or security. Stop and bring the user the link and the decision.
+- `already fixed` only when the bot reviewed code without the fix and you verify that the fix still addresses the finding on the current head. Compare the reviewed code or show that the comment's last update predates the first push containing the fix. A new SHA or commit date alone proves neither. Cite the fix commit and evidence for both conditions. Otherwise continue to the remaining rules.
+- `fix` when the current diff introduces a real issue. Fix it in the lowest owning PR, verify it and push before citing the commit.
+- `dismiss` only when the claim matches a documented low-risk pattern below and the current code or a test disproves it. Give the evidence.
+- When in doubt, ask the user. This includes novel findings you can neither verify nor dismiss.
 
-When in doubt, ask. Skipping a noisy code-quality comment is cheap; skipping a real data or security bug is not.
+For each inline thread, reply with the fix SHA or disproof and resolve it only after all its findings are settled. Use `gh api --method POST "repos/<owner>/<repo>/pulls/<pr>/comments/<comment-id>/replies" --input <payload.json>` or `origin pr thread reply <thread-id> <pr> --body-file <reply-file>`.
+
+PR comments and review bodies have no thread to resolve. Record the outcome in the run with the head SHA, report URL and `updatedAt`. Reuse it while all three match. Recheck changed reports and new heads before merging. A report that stays visible after triage needs no reply or repeat fix.
 
 ## Learned pattern format
 

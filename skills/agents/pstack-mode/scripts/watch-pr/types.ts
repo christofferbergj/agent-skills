@@ -59,6 +59,12 @@ export interface ReviewThread {
   readonly isBugbot: boolean;
   readonly bugbotReviewPasses: number;
 }
+export type BotReport = {
+  readonly authorLogin: string;
+  readonly url: string;
+  readonly updatedAt: string;
+  readonly body: string;
+} & ({ readonly kind: "comment" } | { readonly kind: "review"; readonly commitOid: string | null });
 interface CheckDetails {
   readonly name: string;
   readonly reportedState: string;
@@ -144,6 +150,7 @@ export type PrSnapshot =
       readonly context: PrContext;
       readonly facts: PullRequestFacts;
       readonly threads: readonly ReviewThread[];
+      readonly botReports?: readonly BotReport[];
       readonly ci: CiState;
       readonly reviewAutomationRunning: boolean;
     };
@@ -385,6 +392,7 @@ export interface GitHubReader {
   checksFastPath(context: PrContext): Promise<ChecksFastPath>;
   checkRollupPage(context: PrContext, after: string | null): Promise<RollupPage>;
   reviewThreadPage(context: PrContext, after: string | null): Promise<ReviewThreadPage>;
+  botReports(context: PrContext): Promise<readonly BotReport[]>;
   commitRollups(context: PrContext): Promise<readonly CommitRollup[]>;
 }
 export interface PollingOptions {

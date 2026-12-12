@@ -388,15 +388,20 @@ export async function runSimple(args: {
   const stamp = verdictFactory(args.dependencies.clock, args.mode);
   const step = async (): Promise<StepResult<T.TerminalVerdict>> => {
     const rows: T.PrSnapshot[] = [];
-    for (const context of args.contexts)
+    for (const context of args.contexts) {
+      const { reader } = args.dependencies;
+      const row = await readSnapshot({
+        reader,
+        context,
+        pendingHistory: "include",
+        allowDraft: args.options.allowDraft,
+      });
       rows.push(
-        await readSnapshot({
-          reader: args.dependencies.reader,
-          context,
-          pendingHistory: "include",
-          allowDraft: args.options.allowDraft,
-        }),
+        args.statusOnly && row.kind === "open"
+          ? { ...row, botReports: await reader.botReports(context) }
+          : row,
       );
+    }
     const complete = nonEmpty(rows);
     if (complete === null) throw new Error("watch context cannot be empty");
     if (args.statusOnly)

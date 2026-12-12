@@ -316,12 +316,23 @@ function passKey(comment: T.ReviewComment | null): string | null {
   }
   return null;
 }
+function parseFeedbackPage(value: unknown, source: "comments" | "reviews" | "reviewThreads") {
+  const response = record(value, source);
+  if (response.errors !== undefined && list(response.errors, "errors").length > 0)
+    missing(`${source} query`, response.errors);
+  const connection = record(at(response, ["data", "repository", "pullRequest", source]), source);
+  const nodes = list(connection.nodes, `${source}.nodes`);
+  const page = record(connection.pageInfo, `${source}.pageInfo`);
+  if (typeof page.hasNextPage !== "boolean")
+    missing(`${source}.pageInfo.hasNextPage`, page.hasNextPage);
+  const endCursor = page.hasNextPage
+    ? string(page.endCursor, `${source}.pageInfo.endCursor`)
+    : null;
+  if (endCursor === "") missing(`${source}.pageInfo.endCursor`, endCursor);
+  return { nodes, endCursor };
+}
 export function parseReviewThreadPage(value: unknown): T.ReviewThreadPage {
-  const reviewThreads = record(
-    at(value, ["data", "repository", "pullRequest", "reviewThreads"]),
-    "reviewThreads",
-  );
-  const nodes = list(reviewThreads.nodes, "reviewThreads.nodes");
+  const { nodes, endCursor } = parseFeedbackPage(value, "reviewThreads");
   const threads: T.RawReviewThread[] = [];
   for (const node of nodes) {
     const thread = record(node, "review thread");
@@ -334,11 +345,7 @@ export function parseReviewThreadPage(value: unknown): T.ReviewThreadPage {
       resolved: thread.isResolved,
     });
   }
-  const page = record(reviewThreads.pageInfo, "reviewThreads.pageInfo");
-  if (typeof page.hasNextPage !== "boolean")
-    missing("reviewThreads.pageInfo.hasNextPage", page.hasNextPage);
-  const cursor = optionalString(page.endCursor, "reviewThreads.pageInfo.endCursor");
-  return { threads, endCursor: page.hasNextPage && cursor ? cursor : null };
+  return { threads, endCursor };
 }
 export function buildReviewThreads(
   threads: readonly T.RawReviewThread[],
@@ -385,8 +392,12 @@ export function parsePullRequest(value: unknown, context: T.PrContext): T.PullRe
     isDraft: object.isDraft,
   };
 }
-function graphqlArgs(query: string, context: T.PrContext): [string, ...string[]] {
-  return [
+function runGraphql(
+  query: string,
+  context: T.PrContext,
+  after: string | null = null,
+): Promise<unknown> {
+  const argv: [string, ...string[]] = [
     "gh",
     "api",
     "graphql",
@@ -399,9 +410,43 @@ function graphqlArgs(query: string, context: T.PrContext): [string, ...string[]]
     "-F",
     `pr=${context.number}`,
   ];
+  if (after !== null) argv.push("-f", `after=${after}`);
+  return runJson(argv);
+}
+
+function parseBotReport(source: "comments" | "reviews", node: unknown): T.BotReport | null {
+  const item = record(node, source);
+  if (item.author === null) return null;
+  const author = record(item.author, `${source}.author`);
+  if (string(author.__typename, `${source}.author.__typename`) !== "Bot") return null;
+  const body = string(item.body, `${source}.body`);
+  if (!body.trim()) return null;
+  const report = {
+    body,
+    authorLogin: string(author.login, `${source}.author.login`),
+    url: string(item.url, `${source}.url`),
+    updatedAt: string(item.updatedAt, `${source}.updatedAt`),
+  };
+  if (source === "comments") {
+    if (typeof item.isMinimized !== "boolean") missing("comments.isMinimized", item.isMinimized);
+    return item.isMinimized ? null : { ...report, kind: "comment" };
+  }
+  const state = enumValue(
+    item.state,
+    ["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED", "PENDING"],
+    "reviews.state",
+  );
+  if (state === "DISMISSED" || state === "PENDING") return null;
+  return {
+    ...report,
+    kind: "review",
+    commitOid:
+      item.commit === null ? null : string(at(item, ["commit", "oid"]), "reviews.commit.oid"),
+  };
 }
 
 export class GhGitHubReader implements T.GitHubReader {
+  constructor(private readonly graphql = runGraphql) {}
   async originRepo(): Promise<T.Repository | null> {
     const result = await run(["git", "remote", "get-url", "origin"]);
     return result.code === 0 ? parseRemote(result.stdout) : null;
@@ -480,9 +525,7 @@ export class GhGitHubReader implements T.GitHubReader {
     return { kind: "unusable", exitCode: result.code, stderr: result.stderr };
   }
   async checkRollupPage(context: T.PrContext, after: string | null): Promise<T.RollupPage> {
-    const argv = graphqlArgs(PR_CHECK_ROLLUP_QUERY, context);
-    if (after !== null) argv.push("-f", `after=${after}`);
-    const value = await runJson(argv);
+    const value = await this.graphql(PR_CHECK_ROLLUP_QUERY, context, after);
     const commits = list(
       at(value, ["data", "repository", "pullRequest", "commits", "nodes"]),
       "commits.nodes",
@@ -501,12 +544,37 @@ export class GhGitHubReader implements T.GitHubReader {
     return { checks, endCursor: page.hasNextPage && cursor ? cursor : null };
   }
   async reviewThreadPage(context: T.PrContext, after: string | null): Promise<T.ReviewThreadPage> {
-    const argv = graphqlArgs(REVIEW_THREADS_QUERY, context);
-    if (after !== null) argv.push("-f", `after=${after}`);
-    return parseReviewThreadPage(await runJson(argv));
+    return parseReviewThreadPage(await this.graphql(REVIEW_THREADS_QUERY, context, after));
+  }
+  async botReports(context: T.PrContext): Promise<readonly T.BotReport[]> {
+    const reports: T.BotReport[] = [];
+    for (const source of ["comments", "reviews"] as const) {
+      const query = `query BotReports($owner: String!, $repo: String!, $pr: Int!, $after: String) {
+        repository(owner: $owner, name: $repo) {
+          pullRequest(number: $pr) {
+            ${source}(first: 100, after: $after) {
+              pageInfo { hasNextPage endCursor }
+              nodes {
+                url author { __typename login } body updatedAt
+                ${source === "comments" ? "isMinimized" : "state commit { oid }"}
+              }
+            }
+          }
+        }
+      }`;
+      for await (const page of feedbackPages(async (after) =>
+        parseFeedbackPage(await this.graphql(query, context, after), source),
+      )) {
+        for (const node of page.nodes) {
+          const report = parseBotReport(source, node);
+          if (report !== null) reports.push(report);
+        }
+      }
+    }
+    return reports;
   }
   async commitRollups(context: T.PrContext): Promise<readonly T.CommitRollup[]> {
-    const value = await runJson(graphqlArgs(PR_COMMIT_STATUS_QUERY, context));
+    const value = await this.graphql(PR_COMMIT_STATUS_QUERY, context);
     const commits = list(
       at(value, ["data", "repository", "pullRequest", "commits", "nodes"]),
       "commits.nodes",
@@ -551,17 +619,28 @@ export async function resolveChecks(
       : "fast path and GraphQL rollup were empty";
   throw new ChecksUnavailable(`could not read PR checks: ${suffix}`);
 }
+async function* feedbackPages<Page extends { readonly endCursor: string | null }>(
+  read: (after: string | null) => Promise<Page>,
+) {
+  const seen = new Set<string>();
+  let after: string | null = null;
+  while (true) {
+    const page = await read(after);
+    yield page;
+    after = page.endCursor;
+    if (after === null) return;
+    if (seen.has(after)) missing("repeated feedback cursor", after);
+    seen.add(after);
+  }
+}
 export async function resolveReviewThreads(
   reader: T.GitHubReader,
   context: T.PrContext,
 ): Promise<readonly T.ReviewThread[]> {
   const threads: T.RawReviewThread[] = [];
-  let after: string | null = null;
-  do {
-    const page = await reader.reviewThreadPage(context, after);
+  for await (const page of feedbackPages((after) => reader.reviewThreadPage(context, after))) {
     threads.push(...page.threads);
-    after = page.endCursor;
-  } while (after !== null);
+  }
   return buildReviewThreads(threads);
 }
 export async function resolveContext(args: {
