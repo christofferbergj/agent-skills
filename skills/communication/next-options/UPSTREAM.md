@@ -34,6 +34,7 @@ Adopted principles:
 
 Departures:
 
+- The PR watch checks unresolved review threads independently of GitHub branch rules. Its `threads` verdict lets /babysit-and-ship act on feedback even with green CI.
 - In [#157](https://github.com/christofferbergj/agent-skills/pull/157), the reader needed to know which skill a choice would run before picking it. A skill or named flow leads the option, followed by its plain-language action. A chain names its skills in execution order and marks conditional steps. Direct actions use the action alone. The 12-word limit applies to the action, excluding those labels.
 - Under a Claude Code goal, the agent waits for its own running work inside the turn rather than ending it with a next step. The goal's Stop hook refuses every ending until the goal holds, so a waiting ending repeated nine times and hit Claude Code's block limit on 2026-11-29. Upstream has no such rule.
 - Only the next-step and Done endings are taken here. Reply-shape's glance, decision card, and writing rules live in /reply-shape, whose own record tracks them.

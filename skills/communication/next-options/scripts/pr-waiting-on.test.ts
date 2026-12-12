@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
 
 import {
   type CheckRun,
@@ -21,6 +25,7 @@ function pr(checks: Pr["checks"], overrides: Partial<Pr> = {}): Pr {
     isDraft: false,
     reviewDecision: null,
     pendingReviewers: [],
+    unresolvedThreads: [],
     mergeStateStatus: "CLEAN",
     unseenChecks: 0,
     readyAt: null,
@@ -215,6 +220,34 @@ test("a required outside status that hasn't reported keeps the PR running", () =
   assert.equal(judge(pr([run("Unit"), status("PENDING", "Running", true)])).verdict, "running");
 });
 
+test("each unresolved thread blocks green CI even when GitHub allows merging", () => {
+  const url = "https://github.com/acme/app/pull/42#discussion_r1";
+  const { items, verdict } = judge(pr([run("Unit")], { unresolvedThreads: [url, null] }));
+  assert.equal(verdict, "threads");
+  assert.deepEqual(
+    items.map((item) => [item.kind, item.url]),
+    [
+      ["threads", url],
+      ["threads", undefined],
+    ],
+  );
+});
+
+test("threads explain BLOCKED and outrank check failures while review requests still come first", () => {
+  const blocked = pr(
+    [
+      run("Unit", { conclusion: "FAILURE", isRequired: false }),
+      run("E2E", { ...RUNNING, isRequired: false }),
+    ],
+    {
+      mergeStateStatus: "BLOCKED",
+      unresolvedThreads: [null],
+    },
+  );
+  assert.equal(judge(blocked).verdict, "threads");
+  assert.equal(judge({ ...blocked, pendingReviewers: ["alice"] }).verdict, "person");
+});
+
 test("a person outranks a check that is still running", () => {
   const review = status("PENDING", "Waiting for review");
   assert.equal(judge(pr([run("E2E", RUNNING), review])).verdict, "person");
@@ -261,9 +294,13 @@ test("a merge state GitHub is still computing keeps the PR running", () => {
 });
 
 test("a merged PR has nothing left to wait on, and a closed one waits on a person", () => {
-  const merged = pr([run("Unit")], { state: "MERGED", mergeStateStatus: "UNKNOWN" });
+  const merged = pr([run("Unit")], {
+    state: "MERGED",
+    mergeStateStatus: "UNKNOWN",
+    unresolvedThreads: [null],
+  });
   assert.equal(judge(merged).verdict, "ready");
-  assert.equal(judge(pr([run("Unit")], { state: "CLOSED" })).verdict, "person");
+  assert.equal(judge({ ...merged, state: "CLOSED" }).verdict, "person");
 });
 
 test("without any required check, a pending outside status counts as running", () => {
@@ -332,6 +369,10 @@ test("the GraphQL response gives the required names, the ready time, reviewers a
           isDraft: false,
           mergeStateStatus: "BLOCKED",
           reviewDecision: null,
+          reviewThreads: {
+            nodes: [{ isResolved: true, comments: { nodes: [] } }],
+            pageInfo: { hasNextPage: false, endCursor: "last" },
+          },
           reviewRequests: {
             nodes: [
               { requestedReviewer: { __typename: "User", login: "alice" } },
@@ -350,6 +391,7 @@ test("the GraphQL response gives the required names, the ready time, reviewers a
     },
   });
   assert.deepEqual(parsed.pendingReviewers, ["alice", "web"]);
+  assert.deepEqual(parsed.unresolvedThreads, []);
   assert.equal(parsed.unseenChecks, 100);
   assert.deepEqual(parsed.requiredNames, ["E2E", "Lint"]);
   assert.deepEqual(
@@ -366,4 +408,81 @@ test("the GraphQL response gives the required names, the ready time, reviewers a
       ["Lint", "required; no run yet"],
     ],
   );
+});
+
+function runCli(t: TestContext, first: unknown, next?: unknown) {
+  const dir = mkdtempSync(join(tmpdir(), "pr-waiting-on-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const pullRequest = {
+    state: "OPEN",
+    isDraft: false,
+    mergeStateStatus: "CLEAN",
+    reviewDecision: null,
+    reviewRequests: { nodes: [] },
+    baseRef: null,
+    timelineItems: { nodes: [] },
+    commits: { nodes: [{ commit: { statusCheckRollup: null } }] },
+    reviewThreads: first,
+  };
+  writeFileSync(
+    join(dir, "gh"),
+    `#!/bin/sh
+case "$*" in
+  *"=next"*"statusCheckRollup"*|*"statusCheckRollup"*"=next"*) exit 1 ;;
+  *"=next"*) echo '${JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: next } } } })}' ;;
+  *"reviewThreads"*) echo '${JSON.stringify({ data: { repository: { pullRequest } } })}' ;;
+  *) exit 1 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  return spawnSync(
+    process.execPath,
+    [join(import.meta.dirname, "pr-waiting-on.ts"), "42", "--repo", "acme/app"],
+    {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+      timeout: 5000,
+    },
+  );
+}
+
+test("the CLI reads later thread pages without fetching checks again and exits 1 with the thread link", (t) => {
+  const resolved = { isResolved: true, comments: { nodes: [] } };
+  const url = "https://github.com/acme/app/pull/42#discussion_r101";
+  const result = runCli(
+    t,
+    {
+      nodes: [...Array(99).fill(resolved), { isResolved: false, comments: { nodes: [] } }],
+      pageInfo: { hasNextPage: true, endCursor: "next" },
+    },
+    {
+      nodes: [{ isResolved: false, comments: { nodes: [{ url }] } }],
+      pageInfo: { hasNextPage: false, endCursor: "last" },
+    },
+  );
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(
+    result.stdout,
+    [
+      "threads\treview\tunresolved thread",
+      `threads\treview\tunresolved thread\t${url}`,
+      "required: unknown",
+      "verdict: threads",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("the CLI withholds a verdict when a review thread page is incomplete", (t) => {
+  for (const page of [
+    { nodes: [], pageInfo: {} },
+    { nodes: [], pageInfo: { hasNextPage: true, endCursor: null } },
+    { nodes: [], pageInfo: { hasNextPage: true, endCursor: "next" } },
+    { nodes: [{ comments: { nodes: [] } }], pageInfo: { hasNextPage: false } },
+  ]) {
+    const result = runCli(t, page);
+    assert.equal(result.status, 1, result.stderr);
+    assert.doesNotMatch(result.stdout, /verdict:/);
+  }
 });

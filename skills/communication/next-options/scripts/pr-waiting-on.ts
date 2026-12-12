@@ -11,9 +11,10 @@
  *
  * Prints one line per unfinished item, then a last `verdict:` line:
  *   person   something waits on a person; hand the PR back (exit 2)
+ *   threads  address the unresolved review threads (exit 1)
  *   failed   a check failed; fix it or report it (exit 1)
  *   running  a check is still running; keep the watch (exit 0)
- *   ready    CI is green on this head and nothing waits on a person; the PR can merge (exit 0)
+ *   ready    CI is green, all review threads are resolved and nobody needs to act (exit 0)
  * `info` lines are items the repository doesn't require that may never finish: a pending commit
  * status from an outside service, such as a visual-test service stopped by its billing plan, or a
  * check from outside GitHub Actions skipped on the draft, which may run only on request. They never
@@ -23,13 +24,14 @@
  */
 import { execFileSync } from "node:child_process";
 
-export type Verdict = "person" | "failed" | "running" | "ready";
+const BLOCKERS = ["person", "threads", "failed", "running"] as const;
+export type Verdict = (typeof BLOCKERS)[number] | "ready";
 export type Item = {
   kind: Exclude<Verdict, "ready"> | "info";
   name: string;
   detail: string;
   url?: string;
-  /** Whether GitHub's merge rules wait for this item, so it explains a BLOCKED merge state. */
+  /** Whether this item can explain GitHub's BLOCKED merge state. */
   required: boolean;
 };
 
@@ -66,6 +68,8 @@ export type Pr = {
   reviewDecision: string | null;
   /** People or teams asked to review who haven't yet; bots are left out. */
   pendingReviewers: string[];
+  /** One link per unresolved review thread, or null when its first comment is unavailable. */
+  unresolvedThreads: (string | null)[];
   mergeStateStatus: string;
   /** Checks on the head beyond the ones fetched, which the script can't judge. */
   unseenChecks: number;
@@ -218,6 +222,15 @@ export function waitingOn(pr: Pr): Item[] {
       required: true,
     });
   }
+  for (const url of pr.unresolvedThreads) {
+    items.push({
+      kind: "threads",
+      name: "review",
+      detail: "unresolved thread",
+      url: url ?? undefined,
+      required: true,
+    });
+  }
   if (pr.unseenChecks > 0) {
     const detail = `${pr.unseenChecks} more checks than the script reads; check them by hand`;
     items.push({ kind: "person", name: "checks", detail, required: true });
@@ -254,8 +267,6 @@ export function waitingOn(pr: Pr): Item[] {
     }
   }
 
-  // GitHub also reports BLOCKED for a draft, a missing review or an unfinished required check;
-  // only when none of those explain it is a rule the agent can't see blocking the merge.
   const explained = items.some((item) => item.kind !== "info" && item.required);
   const mergeState = MERGE_STATE_ITEMS[pr.mergeStateStatus];
   if (mergeState && !(pr.mergeStateStatus === "BLOCKED" && explained)) {
@@ -267,12 +278,10 @@ export function waitingOn(pr: Pr): Item[] {
 
 /** Person first, since a failure or a running check can wait while the user acts. */
 export function verdictOf(items: Item[]): Verdict {
-  const order = ["person", "failed", "running"] as const;
-  return order.find((kind) => items.some((item) => item.kind === kind)) ?? "ready";
+  return BLOCKERS.find((kind) => items.some((item) => item.kind === kind)) ?? "ready";
 }
 
-const QUERY = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){
-  pullRequest(number:$n){
+const PR_FIELDS = `
   state isDraft mergeStateStatus reviewDecision
   reviewRequests(first:50){nodes{requestedReviewer{__typename ... on User{login} ... on Team{slug}}}}
   baseRef{branchProtectionRule{requiredStatusCheckContexts}
@@ -281,7 +290,7 @@ const QUERY = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$own
   commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){totalCount nodes{__typename
     ... on CheckRun{databaseId name status conclusion startedAt detailsUrl isRequired(pullRequestNumber:$n)
       checkSuite{databaseId status workflowRun{event workflow{databaseId name}}}}
-    ... on StatusContext{context state description targetUrl isRequired(pullRequestNumber:$n)}}}}}}}}}}`;
+    ... on StatusContext{context state description targetUrl isRequired(pullRequestNumber:$n)}}}}}}}`;
 
 type ResponseCheck =
   | (Omit<CheckRun, "workflow"> & {
@@ -292,6 +301,11 @@ type ResponseCheck =
       } | null;
     })
   | StatusContext;
+
+type ThreadPage = {
+  nodes: { isResolved: boolean; comments: { nodes: { url: string }[] } }[];
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+};
 
 type Response = {
   data: {
@@ -307,6 +321,7 @@ type Response = {
         isDraft: boolean;
         mergeStateStatus: string;
         reviewDecision: string | null;
+        reviewThreads: ThreadPage;
         reviewRequests: {
           nodes: {
             requestedReviewer: { __typename: string; login?: string; slug?: string } | null;
@@ -327,9 +342,34 @@ type Response = {
   };
 };
 
-export function parsePr(response: Response): Pr {
-  const repository = response.data.repository;
-  const pr = repository.pullRequest;
+type NextPage = (cursor: string) => ThreadPage;
+
+function readUnresolvedThreads(page: ThreadPage, nextPage?: NextPage): Pr["unresolvedThreads"] {
+  const unresolvedThreads: Pr["unresolvedThreads"] = [];
+  const cursors = new Set<string>();
+  for (;;) {
+    if (!Array.isArray(page?.nodes) || typeof page.pageInfo?.hasNextPage !== "boolean") {
+      throw new Error("Missing review thread page");
+    }
+    for (const thread of page.nodes) {
+      if (typeof thread?.isResolved !== "boolean") throw new Error("Missing thread resolution");
+      if (!thread.isResolved) {
+        const url = thread.comments?.nodes?.[0]?.url;
+        unresolvedThreads.push(typeof url === "string" ? url : null);
+      }
+    }
+    const { hasNextPage, endCursor } = page.pageInfo;
+    if (!hasNextPage) return unresolvedThreads;
+    if (!nextPage || typeof endCursor !== "string" || !endCursor || cursors.has(endCursor)) {
+      throw new Error("Cannot advance to the next review thread page");
+    }
+    cursors.add(endCursor);
+    page = nextPage(endCursor);
+  }
+}
+
+export function parsePr(response: Response, nextPage?: NextPage): Pr {
+  const pr = response.data.repository.pullRequest;
   const fromRules = (pr.baseRef?.rules.nodes ?? []).flatMap(
     (rule) => rule.parameters?.requiredStatusChecks?.map((check) => check.context) ?? [],
   );
@@ -344,6 +384,10 @@ export function parsePr(response: Response): Pr {
     isDraft: pr.isDraft,
     reviewDecision: pr.reviewDecision,
     pendingReviewers,
+    unresolvedThreads:
+      pr.state === "MERGED" || pr.state === "CLOSED"
+        ? []
+        : readUnresolvedThreads(pr.reviewThreads, nextPage),
     mergeStateStatus: pr.mergeStateStatus,
     unseenChecks: (contexts?.totalCount ?? 0) - nodes.length,
     readyAt: pr.timelineItems.nodes.at(-1)?.createdAt ?? null,
@@ -385,21 +429,25 @@ function main(): void {
   const repo = rest[0] === "--repo" ? rest[1] : undefined;
   const [owner, name, number] = resolveTarget(target, repo);
 
-  const response: Response = JSON.parse(
-    gh([
-      "api",
-      "graphql",
-      "-f",
-      `query=${QUERY}`,
-      "-f",
-      `owner=${owner}`,
-      "-f",
-      `name=${name}`,
-      "-F",
-      `n=${number}`,
-    ]),
+  const variables = ["-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `n=${number}`];
+  function query(after?: string): string {
+    const document = `query($owner:String!,$name:String!,$n:Int!,$after:String){
+      repository(owner:$owner,name:$name){pullRequest(number:$n){
+        ${after ? "" : PR_FIELDS}
+        reviewThreads(first:100,after:$after){
+          nodes{isResolved comments(first:1){nodes{url}}}
+          pageInfo{endCursor hasNextPage}
+        }
+      }}
+    }`;
+    const cursor = after ? ["-f", `after=${after}`] : [];
+    return gh(["api", "graphql", "-f", `query=${document}`, ...variables, ...cursor]);
+  }
+  const response: Response = JSON.parse(query());
+  const pr = parsePr(
+    response,
+    (cursor) => JSON.parse(query(cursor)).data.repository.pullRequest.reviewThreads,
   );
-  const pr = parsePr(response);
 
   const items = waitingOn(pr);
   for (const item of items) {
@@ -408,7 +456,14 @@ function main(): void {
   if (!requiredKnown(pr)) console.log("required: unknown");
   const verdict = verdictOf(items);
   console.log(`verdict: ${verdict}`);
-  process.exitCode = verdict === "person" ? 2 : verdict === "failed" ? 1 : 0;
+  const exitCodes: Record<Verdict, number> = {
+    person: 2,
+    threads: 1,
+    failed: 1,
+    running: 0,
+    ready: 0,
+  };
+  process.exitCode = exitCodes[verdict];
 }
 
 if (import.meta.main) main();
