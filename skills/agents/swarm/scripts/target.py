@@ -83,6 +83,7 @@ from pathlib import Path
 import re
 import select
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -162,18 +163,19 @@ def configured_codex_model(home):
     return None
 
 
-def modified(path):
-    try:
-        return path.stat().st_mtime
-    except OSError:
-        return 0
-
-
 def recent_logs(sessions):
     days = (day for day in sorted(sessions.glob('*/*/*'), reverse=True) if any(day.glob('*.jsonl')))
     folders = [*islice(days, DAY_DIRS), sessions.parent / 'archived_sessions']
-    logs = [path for folder in folders for path in folder.glob('*.jsonl') if path.is_file()]
-    return sorted(logs, key=modified, reverse=True)[:LOGS]
+    modified = {}
+    for folder in folders:
+        for path in folder.glob('*.jsonl'):
+            try:
+                info = path.stat()
+            except OSError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                modified[path] = info.st_mtime
+    return sorted(modified, key=modified.get, reverse=True)[:LOGS]
 
 
 def last_snapshot(log):
