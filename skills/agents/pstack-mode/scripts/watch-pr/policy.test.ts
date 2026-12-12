@@ -136,7 +136,12 @@ describe("snapshot query planning", () => {
     expect(snapshot.kind).toBe("open");
     if (snapshot.kind !== "open") throw new Error("expected open snapshot");
     expect(snapshot.ci.kind).toBe("ci-pending");
-    expect(reader.calls).toEqual(["pullRequest", "reviewThreadPage:null", "checksFastPath"]);
+    expect(reader.calls).toEqual([
+      "pullRequest",
+      "reviewThreadPage:null",
+      "botReports",
+      "checksFastPath",
+    ]);
   });
 
   it("queries rollups for settled and failed lists", async () => {

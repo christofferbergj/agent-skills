@@ -59,6 +59,7 @@ export async function readSnapshot(args: {
     return { kind: "merged", context: args.context, facts };
   if (facts.state === "CLOSED") return { kind: "closed", context: args.context, facts };
   const threads = await resolveReviewThreads(args.reader, args.context);
+  const botReports = await args.reader.botReports(args.context);
   const checks = await resolveChecks(args.reader, args.context);
   const failed = nonEmpty(
     checks.checks.filter((check): check is T.FailedCheck => check.kind === "failed"),
@@ -114,6 +115,7 @@ export async function readSnapshot(args: {
     context: args.context,
     facts,
     threads,
+    botReports,
     ci,
     reviewAutomationRunning: checks.checks.some(
       (check) =>
@@ -412,7 +414,7 @@ export async function runSimple(args: {
       };
     if (args.mode === "queued-stack")
       throw new Error("queued-stack requires status-only in the simple runner");
-    if (args.mode === "stack")
+    if (args.mode === "stack" || (complete[0].kind === "open" && complete[0].botReports.length > 0))
       args.dependencies.emit(
         stamp({ kind: "STATUS", terminal: false, reason: "poll", rows: complete }, args.mode),
       );

@@ -1,4 +1,5 @@
 import type {
+  BotReport,
   Check,
   ChecksFastPath,
   CommitRollup,
@@ -19,6 +20,7 @@ export interface FakeReaderOptions {
   readonly fastPath?: ChecksFastPath;
   readonly rollupPages?: readonly RollupPage[];
   readonly threads?: readonly ReviewThread[];
+  readonly botReports?: readonly BotReport[];
   readonly threadPages?: readonly ReviewThreadPage[];
   readonly commitRollups?: readonly CommitRollup[];
   readonly openPullRequests?: readonly OpenPullRequest[];
@@ -120,6 +122,10 @@ export function fakeReader(
           endCursor: null,
         }
       );
+    },
+    async botReports() {
+      calls.push("botReports");
+      return options.botReports ?? [];
     },
     async commitRollups() {
       calls.push("commitRollups");

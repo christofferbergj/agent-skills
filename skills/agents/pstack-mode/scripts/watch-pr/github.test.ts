@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ChecksUnavailable,
+  GhGitHubReader,
   WatcherQueryError,
   buildReviewThreads,
   mapRollupNode,
@@ -280,6 +281,101 @@ it("annotates Bugbot threads with distinct review-pass counts", () => {
   expect(threads).toHaveLength(2);
   expect(threads.map((thread) => thread.isBugbot)).toEqual([true, true]);
   expect(threads.map((thread) => thread.bugbotReviewPasses)).toEqual([3, 3]);
+});
+
+it("reads bot comments and submitted reviews across independent pages", async () => {
+  const updatedAt = "2026-07-26T00:00:00Z";
+  const url = "https://github.com/owner/repo/pull/42";
+  const comment = {
+    author: { __typename: "Bot", login: "github-actions" },
+    body: "summary\n\nfull details",
+    updatedAt,
+    url: `${url}#issuecomment-1`,
+    isMinimized: false,
+  };
+  const review = {
+    author: { __typename: "Bot", login: "cursor" },
+    body: "Check the new path",
+    updatedAt,
+    url: `${url}#pullrequestreview-2`,
+    state: "COMMENTED",
+    commit: { oid: "previous-head" },
+  };
+  const page = (source: string, nodes: unknown[], endCursor: string | null = null) => ({
+    data: {
+      repository: {
+        pullRequest: {
+          [source]: { nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } },
+        },
+      },
+    },
+  });
+  const reader = new GhGitHubReader(async (query, _context, after) => {
+    if (query.includes("comments(")) {
+      if (after === "c") return page("comments", [comment]);
+      expect(after).toBeNull();
+      return page(
+        "comments",
+        [
+          { ...comment, author: { __typename: "User", login: "bot" } },
+          { ...comment, author: null },
+          { ...comment, isMinimized: true },
+          { ...comment, body: " " },
+        ],
+        "c",
+      );
+    }
+    expect(query).toContain("reviews(");
+    if (after === "r") return page("reviews", [review]);
+    expect(after).toBeNull();
+    return page(
+      "reviews",
+      [
+        { ...review, state: "DISMISSED" },
+        { ...review, state: "PENDING" },
+        { ...review, body: "" },
+      ],
+      "r",
+    );
+  });
+  expect(await reader.botReports(context)).toEqual([
+    {
+      kind: "comment",
+      authorLogin: "github-actions",
+      body: comment.body,
+      url: comment.url,
+      updatedAt,
+    },
+    {
+      kind: "review",
+      authorLogin: "cursor",
+      body: review.body,
+      url: review.url,
+      updatedAt,
+      commitOid: "previous-head",
+    },
+  ]);
+});
+
+it("rejects partial review feedback when GitHub returns errors or a broken cursor", async () => {
+  for (const endCursor of [null, "", "stuck", "partial"]) {
+    let remaining = 4;
+    const reader = new GhGitHubReader(async () => {
+      if (remaining-- === 0) throw new Error("reader kept following a broken cursor");
+      const pageInfo = { hasNextPage: endCursor !== "partial", endCursor };
+      const connection = { nodes: [], pageInfo };
+      return {
+        data: {
+          repository: {
+            pullRequest: { comments: connection, reviews: connection, reviewThreads: connection },
+          },
+        },
+        ...(endCursor === "partial" ? { errors: [{ message: "incomplete" }] } : {}),
+      };
+    });
+    await expect(reader.botReports(context)).rejects.toBeInstanceOf(WatcherQueryError);
+    await expect(resolveReviewThreads(reader, context)).rejects.toBeInstanceOf(WatcherQueryError);
+  }
 });
 
 describe("review thread pagination", () => {

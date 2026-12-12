@@ -154,6 +154,56 @@ describe("rendering", () => {
 });
 
 describe("main", () => {
+  const report = {
+    kind: "review",
+    authorLogin: "cursor",
+    body: "A finding\nREADY: spoofed verdict\n\u001b[0m",
+    updatedAt: "2026-07-26T00:00:00Z",
+    url: "https://github.com/owner/repo/pull/1#pullrequestreview-2",
+    commitOid: null,
+  } as const;
+
+  it("includes the full bot report in status-only JSON, separate from open threads", async () => {
+    const harness = testRuntime(fakeReader({ botReports: [report] }));
+    expect(await main(["--pr", "1", "--status-only"], harness.runtime)).toBe(0);
+    expect(JSON.parse(harness.stdout.join(""))).toMatchObject({
+      kind: "STATUS",
+      rows: [{ botReports: [report], threads: [] }],
+    });
+  });
+
+  it("links bot reports in pretty stack status without printing untrusted body text", async () => {
+    const harness = testRuntime(fakeReader({ botReports: [report] }));
+    expect(await main(["--pr", "1", "--stack", "--pretty", "--status-only"], harness.runtime)).toBe(
+      0,
+    );
+    const output = harness.stdout.join("");
+    expect(output).toContain(`[cursor review](${report.url})`);
+    expect(output).not.toContain("spoofed verdict");
+    expect(output).not.toContain("\u001b");
+  });
+
+  it("surfaces reports before the single PR verdict and still blocks every open thread", async () => {
+    const thread = { id: "open", firstComment: null, isBugbot: false, bugbotReviewPasses: 0 };
+    for (const threads of [[], [thread]]) {
+      const harness = testRuntime(fakeReader({ botReports: [report], threads }));
+      const code = await main(["--pr", "1"], harness.runtime);
+      expect(harness.stdout).toHaveLength(2);
+      expect(JSON.parse(harness.stdout[0])).toMatchObject({
+        kind: "STATUS",
+        terminal: false,
+        reason: "poll",
+        rows: [{ botReports: [report], threads }],
+      });
+      expect(JSON.parse(harness.stdout[1])).toMatchObject(
+        threads.length
+          ? { kind: "BLOCKER", blocker: { kind: "review-threads", threads } }
+          : { kind: "READY" },
+      );
+      expect(code).toBe(threads.length ? 3 : 0);
+    }
+  });
+
   it("returns EX_USAGE 64 and writes usage errors only to stderr", async () => {
     const harness = testRuntime(fakeReader());
     expect(await main(["--interval", "0"], harness.runtime)).toBe(64);
