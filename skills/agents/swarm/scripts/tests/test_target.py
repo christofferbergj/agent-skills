@@ -252,6 +252,23 @@ class TargetResolution(unittest.TestCase):
         result = self.run_target('review-full')
         self.assertEqual((result['usage']['left'], result['serviceTier']), (47, 'default'))
 
+    def test_inaccessible_archive_entry_preserves_active_usage(self):
+        self.log('active.jsonl', event(53, resets=MIDWEEK))
+        archive = self.home / 'archived_sessions'
+        archive.mkdir()
+        blocked = archive / 'blocked.jsonl'
+        blocked.touch()
+        original_stat = Path.stat
+
+        def stat_except_blocked(path, *args, **kwargs):
+            if path == blocked:
+                raise PermissionError
+            return original_stat(path, *args, **kwargs)
+
+        with patch.object(Path, 'stat', stat_except_blocked):
+            result = self.run_target('review-full')
+        self.assertEqual(result['serviceTier'], 'default')
+
     def test_tail_parsing_skips_broken_lines_other_buckets_and_unreadable_entries(self):
         older=self.home/'sessions'/'2026'/'10'/'23'
         older.mkdir()
