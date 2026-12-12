@@ -410,11 +410,11 @@ test("the GraphQL response gives the required names, the ready time, reviewers a
   );
 });
 
-function runCli(t: TestContext, first: unknown, next?: unknown) {
+function runCli(t: TestContext, first: unknown, next?: unknown, state = "OPEN") {
   const dir = mkdtempSync(join(tmpdir(), "pr-waiting-on-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const pullRequest = {
-    state: "OPEN",
+    state,
     isDraft: false,
     mergeStateStatus: "CLEAN",
     reviewDecision: null,
@@ -472,6 +472,12 @@ test("the CLI reads later thread pages without fetching checks again and exits 1
       "",
     ].join("\n"),
   );
+});
+
+test("merged and closed PRs keep their verdict when later thread pages are unavailable", (t) => {
+  const first = { nodes: [], pageInfo: { hasNextPage: true, endCursor: "next" } };
+  assert.match(runCli(t, first, undefined, "MERGED").stdout, /verdict: ready/);
+  assert.match(runCli(t, first, undefined, "CLOSED").stdout, /verdict: person/);
 });
 
 test("the CLI withholds a verdict when a review thread page is incomplete", (t) => {
