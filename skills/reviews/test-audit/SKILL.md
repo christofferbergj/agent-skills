@@ -71,7 +71,7 @@ Use these decisions:
 
 For DELETE and CONSOLIDATE, identify the exact surviving proof and compare inputs, negative cases, assertions, integration paths, and execution in CI. Alternatively, explain why the test protects no meaningful contract. Inspect history when available; record its absence honestly. Overlapping names, setup, executed lines, pattern matches, and a green suite after deletion do not establish redundancy.
 
-For REPAIR, identify the test defect, the useful feedback the repair restores, and evidence appropriate to that repair. Existing assertions may remain unchanged.
+For REPAIR, identify the test defect, the useful feedback the repair restores, and evidence appropriate to that repair. Existing assertions may remain unchanged. If a refactor breaks a test, check for a real behavior change first. If the contract still holds, fix the test rather than preserving the old implementation.
 
 Complete when every in-scope test or distinct case group has a decision and evidence. In audit mode, proceed to Step 6 with recommendations; in cleanup mode, continue below.
 
@@ -83,7 +83,7 @@ Repair the recorded test defects. Fix flakiness at its cause while preserving as
 
 Remove newly unused fixtures, imports, snapshots, helpers, and setup. Preserve support used by other packages. Keep test discovery and existing CI routing correct when moving tests; do not weaken gates or quarantine tests to make the result green.
 
-For any new or rewritten test, answer the value questions in Step 3. For a bug regression, demonstrate failure on the pre-fix behavior for the intended reason where feasible, then success after the fix. If that cannot be run, record the unverified claim.
+For any new or rewritten test, answer the value questions in Step 3. Skip runtime assertions that only repeat a type guarantee. If a test needs many internal mocks, try the next public interface or propose a design change before adding scaffolding. For a bug regression, demonstrate failure on the pre-fix behavior for the intended reason where feasible, then success after the fix. If that cannot be run, record the unverified claim.
 
 Complete when every authorized decision is applied or explicitly blocked, unique cases have an owner, and newly unused support is removed without affecting shared consumers.
 
