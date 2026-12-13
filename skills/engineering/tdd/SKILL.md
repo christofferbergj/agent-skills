@@ -13,7 +13,7 @@ Invoke /principles for the testing and implementation work in this slice before 
 
 ## What a good test is
 
-Invoke /principle-test-behavior-not-implementation for the authoritative test-quality criteria. This owner supplies the red/green mechanics and seam selection.
+Invoke /principle-test-behavior-not-implementation for the authoritative test-quality criteria. This skill supplies the red/green mechanics and seam selection.
 
 See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking guidelines.
 

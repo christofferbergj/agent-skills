@@ -70,7 +70,7 @@ Use /writing-for-agents to author the skill. Placement:
 - Path: preserve an existing mode skill's category. For a new mode, use `<skills-root>/<handle>/<handle>-mode/SKILL.md` when the repo has an established personal category for that handle. Otherwise default to `<skills-root>/<handle>-mode/SKILL.md` in the project (or a personal skill source if the user prefers a personal skill). `<skills-root>` is the repository's existing skill directory.
 - Handle: the user's first name or chosen identifier.
 - Frontmatter `description`: trigger on their name + `/<handle>-mode` + "work in their style", not on generic keywords like "write code" or "review PR".
-- Frontmatter formatting: follow /writing-for-agents' YAML rules. Keep `description` as one YAML scalar. Quote it or use `description: >-` with indented continuation lines when punctuation or wrapping requires it.
+- Frontmatter formatting: keep `description` as one YAML scalar. Quote it or use `description: >-` with indented continuation lines when punctuation or wrapping requires it.
 - Frontmatter `disable-model-invocation: true` by default, mirrored in Codex's `agents/openai.yaml` as `policy.allow_implicit_invocation: false`. Opt out only if the user explicitly wants their mode to apply on every turn.
 
 ### 5. Iterate on prose
