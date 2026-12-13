@@ -16,7 +16,6 @@
 ## Local adaptations to preserve
 
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply; this list holds only this skill's own divergences.
-- None beyond the library-wide adaptations. `SKILL.md`, `EXAMPLE-TASKS.md`, and the four slot surveys are upstream's text as written; the quoted frontmatter `description` was a divergence until upstream quoted it at `abeeaf9`. `agents/openai.yaml` is locally owned packaging.
 
 ## Maintenance
 
