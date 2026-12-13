@@ -16,7 +16,7 @@ Keep working through reversible steps inside the agreed scope, as /principle-nev
 
 **The user** moves next when the work waits for their answer. End with lettered options, by Format:
 
-- at a point only the user can pass: a merge, deploy, force-push, or production write; a push to a branch someone else owns, or one that would dismiss an approval; a message to a person; a scope, interface, or product decision; a credential, payment, or physical step; a check that still fails after the root-cause fix; or an approval the active workflow keeps;
+- at a point only the user can pass: a merge, mark-ready, deploy, force-push, or production write; a push to a branch someone else owns, or one that would dismiss an approval; a message to a person; a scope, interface, or product decision; a credential, payment, or physical step; a check that still fails after the root-cause fix; or an approval the active workflow keeps;
 - after answering a question or a read-only request, when a follow-up needs their choice; or
 - when only CI, bots, other people's reviews, or threads you didn't start are left, and nothing you started will wake you.
 
@@ -24,25 +24,25 @@ When the user's answer is needed while your own work runs, say in one line what 
 
 **Nobody** moves next when no found work is left to do or offer: an unblocked defect, cleanup, or follow-up seen in this task, named with its effect, not one you'd go looking for. Do it now if reversible and in scope; offer the rest as `a` unless Leave out drops it. Otherwise end with **Done**, without options, and one line naming each open item and why it's open, or that none is. A finished stage whose next stage waits on the user's go ends with options instead, as Workflow handoffs lists.
 
-**Under a full-autonomy grant**, such as "run until done" in /pstack-mode, decide each call the grant covers and report it rather than offering it. For a scope, interface, or product call it leaves to the user, apply a default and report its reason and, in plain words, what they could say instead, with no letter to type back. Every other point only the user can pass still ends with lettered options.
+**Under a full-autonomy grant**, such as "run until done" in /pstack-mode, decide each call the grant covers and report it rather than offering it. For a scope, interface, or product call it leaves to the user, apply a default and report its reason and, in plain words, what they could say instead, with no letter to type back. No grant covers another point only the user can pass, such as mark-ready: it ends with lettered options.
 
 ## Format
 
 ```markdown
 **Next**
 
-- **`a` → Watch CI and report the result** · _recommended_
-- `b` → `/babysit-and-ship` — watch CI, resolve blockers, and merge when green
+- **`a` → `/babysit-and-ship` — watch CI, resolve blockers, and merge when green** · _recommended_
+- `b` → Watch CI and report the result
 ```
 
-- **One or two options**, at most 12 action words each, excluding labels. A report's `a` stands alone, and the user steers in their own words; `b` appears only on a yes-or-no call, as the no and the smallest option, or as Waiting's /babysit-and-ship. Ask only through the options.
+- **One or two options**, at most 12 action words each, excluding labels. A report's `a` stands alone, and the user steers in their own words; `b` appears only on a yes-or-no call, as the no and the smallest option, or where Waiting or Workflow handoffs names one. Ask only through the options.
 - **Only real choices**: each option waits for the user's pick. Put work you'll do anyway in the plain next step.
-- **`a` is the recommendation**: bold only its option text and add the italic tag. Name every push, post, PR, or issue the option creates. It creates no issue, messages no person, and changes no PR's state unless the user asked for that this session.
+- **`a` is the recommendation**: bold only its option text and add the italic tag. Name every push, post, PR, or issue the option creates. It creates no issue, messages no person, and changes no PR's state unless the user asked for that this session, apart from /babysit-and-ship and the /thermos line.
 - **Each option** leads with its exact slash skill or named flow, then — and the action in plain words. Chain skills in run order with → and mark conditional steps. For direct actions, omit the label. Name each item in options, summaries, and handoffs. Check PR, CI, thread, or issue state this turn and drop moot options.
 - **Do it yourself**: an option is never a step for the user while a CLI, an MCP server such as Executor, or computer control could do it. Hand over only credentials, payment, or physical actions, and say why.
-- **Waiting**: when the next step waits on CI, bots, builds, or other threads, do the next independent work in scope first. A Workflow handoffs line that still applies, such as the /thermos line on a draft PR, outranks the watch: its stage is `a` and its `b` follows that line, even while checks run and though the skill it names waits for the user's pick. When nothing else is left and the PR has checks, bots, or reviews still to report, `a` is the watch (`watch_pull_request` in T3 Code); with none, offer no watch. Beside a watch, or an `a` that marks a PR ready, `b` is /babysit-and-ship; beside one that opens a PR, off a yes-or-no call, that `a`, then the /thermos line's `b`, else /babysit-and-ship.
+- **Waiting**: when the next step waits on CI, bots, builds, or other threads, do the next independent work in scope first. A Workflow handoffs line that still applies, such as the /thermos line on a draft PR, outranks /babysit-and-ship: its stage is `a` and its `b` follows that line, even while checks run and though the skill it names waits for the user's pick. When nothing else is left on a PR, `a` is /babysit-and-ship and `b` the watch (`watch_pull_request` in T3 Code), on a draft `Mark #12 ready and watch CI`; with no checks, bots, or reviews still to report, offer no watch. Beside an `a` that opens a PR, off a yes-or-no call, `b` is that `a`, then the /thermos line's `b`, else /babysit-and-ship.
 - **Manual checks**: before ending a PR watch turn, including after each wake, run `node ~/.agents/skills/next-options/scripts/pr-waiting-on.ts <PR>` (or this skill's `scripts/`). On `verdict: person`, even while checks run, stop the watch (`unwatch_pull_request` in T3 Code), link each item only the user can clear and end with options. On `threads`, handle open threads within the user's grant or offer to address them. Ignore `info` for waiting. On `ready`, merging needs the user's go unless a workflow such as /babysit-and-ship holds it and clears its own gates.
-- **Leave out** filler such as stop, done, list what's open, or something else, and any option the user passed over in both of the last two lists, including a past `a`, though not the babysit-and-ship `b`.
+- **Leave out** filler such as stop, done, list what's open, or something else, and any option the user passed over in both of the last two lists, including a past `a`, though never /babysit-and-ship.
 
 ## Answers
 
@@ -61,7 +61,7 @@ When a stage of this library's flows finishes, the usual `a` is the next unsettl
 - Implementation with review findings open → fix them and re-review
 - A Clean review without a PR → open a draft PR through /pr
 - A draft PR with code /thermos hasn't seen → /thermos, fix in-scope findings, re-review them with /review-loop, then mark it ready
-- A draft PR → watch it, or address its review comments
+- A draft PR with review comments → address them
 - A UI skill finished in UI work → once its fixes are applied, the next in its chain, keeping each skill's gates: new UI /prototype (one web UI piece) or /design-prototype (a page or flow) → /animate → /break-ui → /review-animations → /learn-taste; app motion /remove-animations → /improve-animations → /find-animation-opportunities → /animate → /animation-performance; mobile /pick-ui-library → /gestures → /mobile-native → /animation-performance; app polish /break-ui → /fix-layout-shift → /mobile-native → /review-animations → /emil-design-eng. Start later when an earlier answer is known; a skill in two chains follows the session's chain
 
 While the /thermos line applies, `b` is its pass over the whole PR up to mark-ready, then /babysit-and-ship; on a PR, the /review-loop line's `b` is that review, then /babysit-and-ship. The pass's fixes, /review-loop's included, and a rebase that keeps patch-ids count as seen. A PR that fits /review-loop's small-diff tier skips that line.
