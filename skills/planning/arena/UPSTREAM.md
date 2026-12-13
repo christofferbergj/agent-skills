@@ -9,7 +9,7 @@
 - Imported from commit: `e5136d82418d2db3165ea1050d17577cd618cc05`.
 - Reviewed through commit: `0b46ec399d55f2829e88822998f53b84944837d3`.
 - Fidelity checked through: `0b46ec399d55f2829e88822998f53b84944837d3`.
-- Last upstream review: 2026-11-17.
+- Last upstream review: 2026-11-20.
 - License: [MIT, copyright 2026 Lauren Tan](LICENSE). Retain this notice with derived material.
 
 ## Local adaptations to preserve
