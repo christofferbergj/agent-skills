@@ -1,6 +1,6 @@
 ---
 name: figure-it-out
-description: "Use for a large Pstack migration, an ambitious bespoke run, or work with no fitting playbook."
+description: "Use in a Pstack task for a large migration, an ambitious bespoke run, or work with no fitting playbook."
 ---
 
 # Figure it out
