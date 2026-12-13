@@ -1,6 +1,6 @@
 ---
 name: recall
-description: "Use in a Pstack task to recall recent repository work or for scoped cross-host session and activity discovery."
+description: "Use in a Pstack task for recall of recent repository work or scoped cross-host session and activity discovery."
 ---
 
 # Recall
