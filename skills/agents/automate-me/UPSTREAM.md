@@ -17,6 +17,7 @@
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply; this list holds only this skill's own divergences.
 - Mining discovers and reads sessions through /recall instead of the Cursor `agent-transcripts/` path the system prompt names. Neither host names a transcript directory, and /recall's history script is the one owner that scopes Codex and Claude Code sessions to this repository, which keeps upstream's "don't cross workspace boundaries" rule enforceable.
 - Step 0 treats installed copies as discovery inputs and edits the mode in its source repository. Skills CLI installs are copies that the next refresh overwrites, so an edit there is lost and silently changes other chats.
+- Step 4's frontmatter formatting line states the one-scalar rule without upstream's "follow `create-skill`'s YAML rules", because /writing-for-agents, which stands in for `create-skill`, has no YAML rules to follow (2026-12-13 audit).
 
 ## Maintenance
 

@@ -1,6 +1,6 @@
 ---
 name: how
-description: "Use for Pstack code walkthroughs, subsystem behavior, or module placement and ownership questions."
+description: "Use in a Pstack task for code walkthroughs, subsystem behavior, or module placement and ownership questions."
 ---
 
 Invoke /domain-modeling to resolve and read the invoking project's configured artifacts. Read-only investigations and reviews report documentation drift without edits; creation or implementation reconciles accepted model changes through that owner.

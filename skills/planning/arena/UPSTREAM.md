@@ -17,6 +17,8 @@
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply; this list holds only this skill's own divergences.
 - Phase C's recovery from a rejected judge model is /swarm's: the T3 route retries once with a model the host lists, and the CLI route, whose wrapper withholds the reviewer's error output by design, moves on to the skip. Upstream also tries the rest of its default pool; the CLI route cannot see the valid alternatives it would need.
 
+Local maintenance on 2026-12-13: the description opens with "Use in a Pstack task for" instead of "Use for Pstack", so the Pstack scope covers every listed trigger, not only the first. This local repair leaves the upstream reviewed-through position unchanged.
+
 ## Maintenance
 
 Invoke `/maintain-skills` for repository-wide upkeep, including this suite's supporting files and shared consumers. Reinstalling from this repository refreshes the adaptation; it does not merge Cursor's originals.

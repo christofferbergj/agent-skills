@@ -40,7 +40,7 @@ Use exposed `collaboration.spawn_agent` and collection tools when available. The
 
 ## Native Claude Code
 
-Use the exposed `Agent` tool with its built-in general-purpose agent and supported concurrent/background options, never the `fork` type, which inherits the parent conversation. Older sessions can expose `Task`; inspect the actual schema. Pass the rubric and scope explicitly. Collect all results or account for failure before synthesis. No custom agent registration is required.
+Use the exposed `Agent` tool with its built-in general-purpose agent and supported concurrent/background options, never the `fork` type, which inherits the parent conversation. Older sessions can expose `Task`; inspect the actual schema. Pass the rubric and scope explicitly. Collect all results or account for failure before synthesis. No custom agent registration is required. In T3 Code, its own orchestration instructions choose between `Agent` and `delegate_task`, and say whether a child runs in the background or in its own checkout; follow them where this section differs.
 
 ## Cross-vendor critics
 

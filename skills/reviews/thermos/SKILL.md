@@ -24,7 +24,7 @@ Use the native `spawn_agent` tool, possibly exposed under a collaboration namesp
 
 ### Claude Code
 
-Use the native `Agent` tool, called `Task` in older versions, with the built-in `subagent_type: "general-purpose"`. Submit the calls together with `run_in_background: true` when supported. Otherwise use the tool's supported concurrent dispatch. Omit model overrides to inherit the session's choice. Collect every result through completion notifications or the tool's returned output/task handles before synthesizing.
+Use the native `Agent` tool, called `Task` in older versions, with the built-in `subagent_type: "general-purpose"`. Submit the calls together with `run_in_background: true` when supported. Otherwise use the tool's supported concurrent dispatch. In T3 Code, submit them together in the foreground, as its orchestration instructions say. Omit model overrides to inherit the session's choice. Collect every result through completion notifications or the tool's returned output/task handles before synthesizing.
 
 ### Unavailable delegation
 

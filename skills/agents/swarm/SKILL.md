@@ -1,6 +1,6 @@
 ---
 name: swarm
-description: "Use for Pstack delegation or independent review; organize coverage slices, races, or parallel exploration."
+description: "Use in a Pstack task for delegation or independent review; organize coverage slices, races, or parallel exploration."
 ---
 
 # Swarm

@@ -1,6 +1,6 @@
 ---
 name: no-comments
-description: "Use for Pstack comment review, unnecessary narration, or suppressions that conceal code problems."
+description: "Use in a Pstack task for comment review, unnecessary narration, or suppressions that conceal code problems."
 ---
 
 # No comments

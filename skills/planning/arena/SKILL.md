@@ -1,6 +1,6 @@
 ---
 name: arena
-description: "Use for Pstack design or artifact bakeoffs, blind judging, base selection, and grafting useful alternatives."
+description: "Use in a Pstack task for design or artifact bakeoffs, blind judging, base selection, and grafting useful alternatives."
 ---
 
 # Arena

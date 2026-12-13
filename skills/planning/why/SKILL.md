@@ -1,6 +1,6 @@
 ---
 name: why
-description: "Use for Pstack design rationale, regressions, historical constraints, or the evidence behind thresholds."
+description: "Use in a Pstack task for design rationale, regressions, historical constraints, or the evidence behind thresholds."
 ---
 
 Invoke /domain-modeling to resolve and read the invoking project's configured artifacts. Read-only investigations and reviews report documentation drift without edits; creation or implementation reconciles accepted model changes through that owner.

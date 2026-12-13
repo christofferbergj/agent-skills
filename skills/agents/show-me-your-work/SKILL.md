@@ -1,6 +1,6 @@
 ---
 name: show-me-your-work
-description: "Use for Pstack decision trails, unattended runs, transcript audits, or review of evidence behind completed work."
+description: "Use in a Pstack task for decision trails, unattended runs, transcript audits, or review of evidence behind completed work."
 ---
 
 # Show me your work
