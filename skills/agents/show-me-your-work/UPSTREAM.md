@@ -16,8 +16,6 @@
 
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply; this list holds only this skill's own divergences.
 
-Local maintenance on 2026-12-13: the description opens with "Use in a Pstack task" instead of "Use for Pstack", so the Pstack scope covers every listed trigger, not only the first trigger. This local repair leaves the upstream reviewed-through position unchanged.
-
 ## Maintenance
 
 Invoke `/maintain-skills` for repository-wide upkeep, including this suite's supporting files and shared consumers. Reinstalling from this repository refreshes the adaptation; it does not merge Cursor's originals.

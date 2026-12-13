@@ -19,8 +19,6 @@
 - Local-only files: `scripts/history.py`, its tests in `scripts/tests/`, and [`references/history.md`](references/history.md). They replace upstream's Cursor transcript path (`~/.cursor/projects/<slug>/agent-transcripts/`), which neither host has. Codex and Claude Code store sessions under host-specific layouts that do not encode the repository, so discovery must match repository metadata before it emits anything; the script enforces upstream's "never read another project's transcripts" rule and bounds and marks read output as untrusted. Subagents therefore order candidates by the script's last activity instead of `ls -t`, search `--read` output instead of grepping raw files, and cite host and session ID instead of a chat UUID.
 - Adds the read-only rule and the activity-index sentence: /pstack-mode's Worktree cleanup playbook invokes this skill for repository-scoped activity evidence, and that caller needs to know missing history never proves a worktree inactive.
 
-Local maintenance on 2026-12-13: the description opens with "Use in a Pstack task" instead of "Use for Pstack", so the Pstack scope covers session and activity discovery, not only the first trigger. This local repair leaves the upstream reviewed-through position unchanged.
-
 ## Maintenance
 
 Invoke `/maintain-skills` for repository-wide upkeep, including this suite's supporting files and shared consumers. Reinstalling from this repository refreshes the adaptation; it does not merge Cursor's originals.
