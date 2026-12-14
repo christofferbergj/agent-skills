@@ -61,7 +61,7 @@ When a stage of this library's flows finishes, the usual `a` is the next unsettl
 - Implementation with review findings open → fix them and re-review
 - A Clean review without a PR → open a draft PR through /pr
 - A draft PR with code /thermos hasn't seen → /thermos, fix in-scope findings, re-review them with /review-loop, then mark it ready
-- A PR with open review comments → address them, then the line here that applies next; `b` the reply alone
+- The user's PR with open review comments → address them, then the line that applies once they are; `b` addressing them alone
 - A PR with nothing left except found work to offer, and no other line here applying, even while checks run → /babysit-and-ship; `b` that found work, else the watch (`watch_pull_request` in T3 Code) while checks, bots, or reviews are still to report, on a draft `Mark #12 ready and watch CI`
 - A UI skill finished in UI work → once its fixes are applied, the next in its chain, keeping each skill's gates: new UI /prototype (one web UI piece) or /design-prototype (a page or flow) → /animate → /break-ui → /review-animations → /learn-taste; app motion /remove-animations → /improve-animations → /find-animation-opportunities → /animate → /animation-performance; mobile /pick-ui-library → /gestures → /mobile-native → /animation-performance; app polish /break-ui → /fix-layout-shift → /mobile-native → /review-animations → /emil-design-eng. Start later when an earlier answer is known; a skill in two chains follows the session's chain
 
