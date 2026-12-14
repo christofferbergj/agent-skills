@@ -19,8 +19,8 @@
  * status from an outside service, such as a visual-test service stopped by its billing plan, or a
  * check from outside GitHub Actions skipped on the draft, which may run only on request. They never
  * change the verdict.
- * `required: unknown` means neither the base branch's rules nor the checks show a required check,
- * so every status and draft skip counts as required too.
+ * `required: unknown` means neither branch rules nor checks show a required check. Pending statuses
+ * and draft skips still block, but a finished workflow can replace a skipped matrix placeholder.
  */
 import { execFileSync } from "node:child_process";
 
@@ -152,7 +152,8 @@ function expandedSince(run: CheckRun, sinceReady: CheckRun[]): boolean {
 /**
  * GitHub can display a skipped `${{ matrix.name }}` as just `matrix.name`. No fixed text
  * identifies its expanded jobs. Wait for the same workflow to finish in a new run created
- * after readiness. A late job from the draft can start after readiness too.
+ * after readiness. A late job from the draft can start after readiness too. If the repository
+ * explicitly requires the placeholder name, workflow completion alone cannot satisfy it.
  */
 function finishedMatrixWorkflow(run: CheckRun, sinceReady: CheckRun[], readyAt: string): boolean {
   if (!run.workflowId || run.conclusion !== "SKIPPED") return false;
