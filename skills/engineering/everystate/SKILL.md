@@ -14,9 +14,15 @@ A model checker tries every order of steps in a small model of a design. It chec
 Work in a scratch folder outside the repo. Pin the version in every command, so that a rerun uses the same checker:
 
 ```sh
-npx -y everystate@0.4.11 Spec.tla                    # reads Spec.cfg beside it
-npx -y everystate@0.4.11 -config Rung.cfg Spec.tla   # another configuration of the same spec
-npx -y everystate@0.4.11 -json Spec.tla              # the result as one JSON object, the last line of stdout
+npx -y everystate@0.4.12 Spec.tla                    # reads Spec.cfg beside it
+npx -y everystate@0.4.12 -config Rung.cfg Spec.tla   # another configuration of the same spec
+npx -y everystate@0.4.12 -json Spec.tla              # the result as one JSON object, the last line of stdout
+```
+
+To run a whole ladder at once, list each rung in a JSON manifest with the outcome it must end in, and pass the manifest to `test`. `expect` is `ok` by default, `safety` for a rung that must end with exit 12, `liveness` for 13, or `exit:N`. `test` prints one JSON line for each rung, with `expected`, `got`, `pass`, and the `log` file that holds its report and trace, and exits 0 only when every rung ended as expected:
+
+```sh
+npx -y everystate@0.4.12 test ladder.json   # [{"spec": "Spec.tla"}, {"spec": "Spec.tla", "cfg": "Rung.cfg", "expect": "safety"}]
 ```
 
 | Exit            | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -39,7 +45,7 @@ Three common mistakes give exit 75 in an action. The last two give 76 in an inva
 - A `.cfg` boolean is `TRUE` or `FALSE`. In a constant, the checker reads `true` as a model value, and the run stops where the spec uses it as a boolean. After `CHECK_DEADLOCK`, `true` is a `.cfg` error, exit 151.
 - Comparing values of different types, such as `1 = "done"`, is an error, as in TLC. Give each variable one type in every state.
 
-Keep the state space finite. A safety check can discard expanded states and reconstruct a counterexample from its steps. A graph dump and specs whose steps have side effects keep the states in memory, and some temporal properties do too. Use one worker for small models. On a larger safety search, `-workers auto` uses the available cores and gives the same verdict. For a larger model, `-simulate num=10000` checks random behaviours, and a pass then covers only the behaviours it generated. `npx -y everystate@0.4.11 pcal Spec.tla` translates a PlusCal algorithm in the module.
+Keep the state space finite. A safety check can discard expanded states and reconstruct a counterexample from its steps. A graph dump and specs whose steps have side effects keep the states in memory, and some temporal properties do too. Use one worker for small models. On a larger safety search, `-workers auto` uses the available cores and gives the same verdict. For a larger model, `-simulate num=10000` checks random behaviours, and a pass then covers only the behaviours it generated. `npx -y everystate@0.4.12 pcal Spec.tla` translates a PlusCal algorithm in the module.
 
 The npm package runs a prebuilt binary on macOS and Linux for x64 and arm64, and on Windows for x64. Elsewhere it falls back to WebAssembly, which gives the result only as the JSON object on the last line of stdout, with no text report, refuses `-simulate`, `-workers`, `-lncheck`, and `pcal` with exit 1, and leaves `trace` out of the JSON. Run those checks where the prebuilt binary runs.
 
@@ -61,7 +67,7 @@ A finding is **model-level** until the real system has **replayed** it. Two repl
 **A run from the system.** Record a real run, and ask whether a rung allows it:
 
 ```sh
-npx -y everystate@0.4.11 conform -trace run.jsonl -config Rung.cfg Spec.tla
+npx -y everystate@0.4.12 conform -trace run.jsonl -config Rung.cfg Spec.tla
 ```
 
 | Exit   | Meaning                                                                                                                                                |
@@ -80,7 +86,7 @@ To record a run, write a trace, or pick a `conform` option such as `-hidden`, re
 
 `references/example/Sync.tla` models two devices that save one shared note. `CheckVersion` and `Retry` are its assumptions, and its three `.cfg` files are the ladder. Run these in a copy of the folder to see each result.
 
-| Arguments after `npx -y everystate@0.4.11`                             | Exit | What it shows                                                                     |
+| Arguments after `npx -y everystate@0.4.12`                             | Exit | What it shows                                                                     |
 | ---------------------------------------------------------------------- | ---- | --------------------------------------------------------------------------------- |
 | `Sync.tla`                                                             | 0    | Both promises hold when the server checks versions and a rejected device retries. |
 | `-config NoCheck.cfg Sync.tla`                                         | 12   | The control for `NoLostEdit`: the second save overwrites the first.               |
@@ -93,7 +99,7 @@ To record a run, write a trace, or pick a `conform` option such as `-hidden`, re
 
 Before relying on a pass or reporting a finding, check the same spec and `.cfg` with TLC through /statechart. Compare verdicts and state counts. For a broken liveness property, pass `-lncheck final` to everystate to match /statechart's end-of-search check, or compare only the verdict. The two checkers can otherwise stop at different points in the search.
 
-/statechart uses TLC 2.19. Everystate 0.4.11 follows TLC's 6 November 2026 development build, which changed the precedence of `SUBSET`, `UNION`, and `DOMAIN`. If a spec parses differently, put parentheses around the intended expression and rerun both. Report a remaining disagreement with the TLC version and use TLC's result for that version.
+/statechart uses TLC 2.19. Everystate 0.4.12 follows TLC's 6 November 2026 development build, which changed the precedence of `SUBSET`, `UNION`, and `DOMAIN`. If a spec parses differently, put parentheses around the intended expression and rerun both. Report a remaining disagreement with the TLC version and use TLC's result for that version.
 
 ## Report
 
