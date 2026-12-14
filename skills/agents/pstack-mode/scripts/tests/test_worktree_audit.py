@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -31,11 +32,16 @@ class WorktreeAudit(unittest.TestCase):
         return next(row for row in report['worktrees'] if row['path']==str(self.checkout))
 
     def test_largest_checkout_first_with_size_and_head_age(self):
-        (self.checkout / 'payload').write_bytes(b'x' * 1024 * 1024)
+        large = self.root / 'large'
+        subprocess.run(['git', '-C', str(self.repo), 'worktree', 'add', '-q', '--detach', str(large)], check=True)
+        (large / 'payload').write_bytes(os.urandom(1024 * 1024))
         head_time = int(subprocess.check_output(['git', '-C', str(self.checkout), 'log', '-1', '--format=%ct']))
         with patch.object(audit.time, 'time', return_value=head_time + 3 * 86400 + 42):
-            largest, smallest = audit.audit(self.repo, 'HEAD')['worktrees']
-        self.assertEqual(largest['path'], str(self.checkout))
+            largest, smallest, primary = audit.audit(self.repo, 'HEAD')['worktrees']
+        self.assertEqual(primary['path'], str(self.repo))
+        self.assertIsNone(primary['sizeKiB'])
+        self.assertEqual(largest['path'], str(large))
+        self.assertEqual(smallest['path'], str(self.checkout))
         self.assertGreater(largest['sizeKiB'], smallest['sizeKiB'])
         self.assertEqual(largest['headAgeDays'], 3)
         self.assertIn('tracked, untracked, or ignored files exist', largest['reasons'])

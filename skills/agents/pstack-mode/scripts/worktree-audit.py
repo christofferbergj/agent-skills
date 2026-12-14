@@ -109,7 +109,7 @@ def audit(repo, base, activity=None, ownership=None):
             if not stamp.returncode and stamp.stdout.strip().isdigit():
                 age = int((now - int(stamp.stdout)) / 86400)
         rows.append({
-            'path': path, 'head': head, 'sizeKiB': disk_usage_kib(path), 'headAgeDays': age,
+            'path': path, 'head': head, 'sizeKiB': None if path == primary else disk_usage_kib(path), 'headAgeDays': age,
             'mergedIntoBase': merged, 'ownerKind': owner.get('kind'),
             'bucket': 'hold' if reasons else 'candidate-for-final-inspection', 'reasons': reasons,
         })
