@@ -362,7 +362,12 @@ test("a draft job named entirely by the matrix waits for its own ready workflow 
     judge(pr([{ ...draft, name: "${{ matrix.label }}" }, browser], ready)).verdict,
     "ready",
   );
-  assert.equal(check({ suite: { ...suite, status: "IN_PROGRESS" } }), "running");
+  const unfinished = { ...browser, suite: { ...suite, status: "IN_PROGRESS" } };
+  assert.ok(
+    waitingOn(pr([draft, unfinished], ready)).some(
+      (item) => item.name === draft.name && item.kind === "running",
+    ),
+  );
   assert.equal(check({ suite: { ...suite, createdAt: BEFORE_READY } }), "running");
   assert.equal(check({ suite: { ...suite, id: 1 } }), "running");
   assert.equal(check({ isRequired: false }), "running");
