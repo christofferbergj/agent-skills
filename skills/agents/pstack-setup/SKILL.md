@@ -1,6 +1,6 @@
 ---
 name: pstack-setup
-description: "Use when configuring Pstack model roles, effort budgets, optional review providers, or source locations."
+description: "Use when configuring Pstack's model roles, effort budgets, optional review providers, or the source repository for skill edits."
 ---
 
 # Set up Pstack

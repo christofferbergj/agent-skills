@@ -9,7 +9,7 @@
 - Tracking policy: upstream `main`, scoped to `pstack/`.
 - Imported from commit: `e5136d82418d2db3165ea1050d17577cd618cc05`.
 - Reviewed through commit: `b4a4f6151b8e77f8d71045f09f553a733cf0ed37`.
-- Fidelity checked through: `b4a4f6151b8e77f8d71045f09f553a733cf0ed37`.
+- Fidelity checked through: `67f6abcbeaa4b549c30f7fd7074424b3f747dcab`.
 - Last upstream review: 2026-11-17.
 - License: [MIT, copyright 2026 Lauren Tan](LICENSE). Retain this notice with derived material.
 

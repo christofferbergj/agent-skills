@@ -14,7 +14,13 @@ The **project folder**, `~/.local/state/coordinator/<project>/`, holds `project.
 ## 1. Start or resume
 
 - **Resume** when this thread's title is `◆ <project>`, even behind a status marker an earlier run put in front, or when the project folder exists: read `project.md` and pick up from its Workers table; for `Delivery: one-pr`, reconcile ownership and acceptance through [one-PR delivery](references/one-pr.md#accept-tickets) before redispatch. A parked project wakes on the user's message, as [phases](references/phases.md#wake-a-parked-project) says.
-- **Start** otherwise. When /swarm's T3 route lists a linked machine, first place the coordinator by [across machines](references/across-machines.md#placement). Then pin this thread with `t3_thread_organize` `pin`, rename it `◆ <project>` with `t3_thread_update` `rename`, and take its id and `link` from the `currentThreadId` that `t3_thread_list` returns. Unless the user named this thread's model, resolve /swarm's `long-running` role, and when it names another model, switch this thread to it with `t3_thread_configure`. Run `scripts/project.py <folder> init` with the goal, its proof, this thread's link, and the target repository's checkout, then write `standing-rules.md`.
+- **Start** otherwise. In a new thread launched by the placement step, keep the launch selection and placement. In any other chat, first follow [placement](references/across-machines.md#placement) when /swarm's T3 route lists a linked machine. If starting here, stay on this instance and check the model below.
+
+**Starting in an existing chat.** Use the model the user named for this thread. When they named none, check the active host's `roles` in /swarm's personal configuration. If `long-running` is absent, keep the current selection without asking. Otherwise resolve that role through /swarm. An entry counts as explicit even when it repeats the default.
+
+For an explicit choice, read `t3_thread_configure` without arguments. Match `modelSelection.instanceId` to `providerInstanceId` in `orchestrator_capabilities` for the driver. Use /swarm's T3 route for driver and option names. Compare the chosen driver, model and only the specified options, matching `modelSelection.options` entries by `id` and `value`. Inherited fields keep their current values. On a mismatch, name the selection to pick in T3 and wait for the user to switch or keep the current one before starting.
+
+**On Start only.** Pin the thread with `t3_thread_organize` `pin`, rename it `◆ <project>` with `t3_thread_update` `rename`, and take its id and `link` from the `currentThreadId` that `t3_thread_list` returns. Run `scripts/project.py <folder> init` with the goal, its proof, this thread's link, and the target repository's checkout, then write `standing-rules.md`.
 
 **Complete when:** `project.md` names the goal, its proof, and this thread's link, `standing-rules.md` holds the chat's rules, and the thread is pinned under its `◆` title.
 
