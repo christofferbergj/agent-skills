@@ -266,14 +266,14 @@ export function waitingOn(pr: Pr): Item[] {
 
   for (const run of newestRuns(runs)) {
     const ranOnDraft = readyAt !== null && (run.startedAt ?? "") < readyAt;
-    const counts = required(run) || !known;
+    const isRequired = required(run);
     const draftSkipPending =
       ranOnDraft &&
       !expandedSince(run, sinceReady) &&
-      (counts || !finishedMatrixWorkflow(run, sinceReady, readyAt));
-    const item = judgeRun(run, draftSkipPending, counts);
+      (isRequired || !finishedMatrixWorkflow(run, sinceReady, readyAt));
+    const item = judgeRun(run, draftSkipPending, isRequired || !known);
     // GitHub counts a skipped required check as passed, so it won't wait for the ready run.
-    const waitedFor = required(run) && !(draftSkipPending && run.status === "COMPLETED");
+    const waitedFor = isRequired && !(draftSkipPending && run.status === "COMPLETED");
     if (item) items.push({ ...item, name: run.name, required: waitedFor });
   }
   for (const status of pr.checks.filter((check) => check.__typename === "StatusContext")) {

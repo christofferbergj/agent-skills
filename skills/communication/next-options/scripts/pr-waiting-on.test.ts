@@ -371,7 +371,7 @@ test("a draft job named entirely by the matrix waits for its own ready workflow 
   assert.equal(check({ suite: { ...suite, createdAt: BEFORE_READY } }), "running");
   const untimed = { ...draft, startedAt: null, suite };
   assert.equal(judge(pr([untimed, browser], ready)).verdict, "running");
-  assert.equal(check({ isRequired: false }), "running");
+  assert.equal(check({ isRequired: false }), "ready");
   assert.equal(check({ workflowId: 43 }), "running");
   assert.equal(check({ event: "push" }), "running");
   assert.equal(check({ suite: null }), "running");
