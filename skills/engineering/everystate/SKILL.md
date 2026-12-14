@@ -19,12 +19,6 @@ npx -y everystate@0.4.12 -config Rung.cfg Spec.tla   # another configuration of 
 npx -y everystate@0.4.12 -json Spec.tla              # the result as one JSON object, the last line of stdout
 ```
 
-To run a whole ladder at once, list each rung in a JSON manifest with the outcome it must end in, and pass the manifest to `test`. `expect` is `ok` by default, `safety` for a rung that must end with exit 12, `liveness` for 13, or `exit:N`. `test` prints one JSON line for each rung, with `expected`, `got`, `pass`, and the `log` file that holds its report and trace, and exits 0 only when every rung ended as expected:
-
-```sh
-npx -y everystate@0.4.12 test ladder.json   # [{"spec": "Spec.tla"}, {"spec": "Spec.tla", "cfg": "Rung.cfg", "expect": "safety"}]
-```
-
 | Exit            | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0               | Every reachable state was checked, and no rule broke.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -47,7 +41,13 @@ Three common mistakes give exit 75 in an action. The last two give 76 in an inva
 
 Keep the state space finite. A safety check can discard expanded states and reconstruct a counterexample from its steps. A graph dump and specs whose steps have side effects keep the states in memory, and some temporal properties do too. Use one worker for small models. On a larger safety search, `-workers auto` uses the available cores and gives the same verdict. For a larger model, `-simulate num=10000` checks random behaviours, and a pass then covers only the behaviours it generated. `npx -y everystate@0.4.12 pcal Spec.tla` translates a PlusCal algorithm in the module.
 
-The npm package runs a prebuilt binary on macOS and Linux for x64 and arm64, and on Windows for x64. Elsewhere it falls back to WebAssembly, which gives the result only as the JSON object on the last line of stdout, with no text report, refuses `-simulate`, `-workers`, `-lncheck`, and `pcal` with exit 1, and leaves `trace` out of the JSON. Run those checks where the prebuilt binary runs.
+The npm package runs a prebuilt binary on macOS and Linux for x64 and arm64, and on Windows for x64. Elsewhere it falls back to WebAssembly, which gives the result only as the JSON object on the last line of stdout, with no text report, refuses `-simulate`, `-workers`, `-lncheck`, and `pcal` with exit 1 and `test` with exit 2, and leaves `trace` out of the JSON. Run those checks where the prebuilt binary runs.
+
+To run a whole ladder at once, list each rung in a JSON manifest with the outcome it must end in, and pass the manifest to `test` with `--format jsonl`. `expect` is `ok` by default, `safety` for a rung that must end with exit 12, `liveness` for 13, or `exit:N`. `test` prints one JSON line for each rung, with `expected`, `got`, `pass`, and the `log` file that holds its report and trace, and exits 0 only when every rung ended as expected. It needs the prebuilt binary; on WebAssembly, run each rung on its own:
+
+```sh
+npx -y everystate@0.4.12 test --format jsonl ladder.json   # [{"spec": "Spec.tla"}, {"spec": "Spec.tla", "cfg": "Rung.cfg", "expect": "safety"}]
+```
 
 ## Build a model you can trust
 
