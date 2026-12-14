@@ -3,7 +3,7 @@
 Read at coordinator step 7, once the phase's proof holds. A project runs in **phases**, each with its own goal and proof in `project.md`'s Goal. A phase ends here, and the project closes only on the user's word.
 
 1. **Integrated check**, skipped when no project work is unmerged. For multi-PR, run [close](close.md)'s integrated check on every unmerged project PR, and record its result, the heads it merged, and the trunk SHA it ran at under Decisions. For one-PR, run the check in [phase end and close](one-pr.md#phase-end-and-close).
-2. **Promote**: `phase` moves Decisions and Learnings into the phase's archive, which a wake doesn't read, so first carry forward what the next phase needs:
+2. **Promote**: `phase` moves Decisions and Learnings into the phase's archive, which a routine wake doesn't read, only a [commitments](project.md#commitments) check or the close, so first carry forward what the next phase needs:
    - Append each decision and learning that binds later work to `standing-rules.md`.
    - Add to Goal's Follow-ups each follow-up whose detail sits only in Decisions or Learnings, and each later phase the plan or the user named, with its proof.
    - Set each worker whose delivery is still open to `waiting` on it, with Waits on as [project](project.md#workers) gives it, so its row and thread carry into the next phase. Its PR's watch follows step 4's PR watch.
