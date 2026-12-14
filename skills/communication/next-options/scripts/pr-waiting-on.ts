@@ -155,7 +155,7 @@ function expandedSince(run: CheckRun, sinceReady: CheckRun[]): boolean {
  * after readiness. A late job from the draft can start after readiness too.
  */
 function finishedMatrixWorkflow(run: CheckRun, sinceReady: CheckRun[], readyAt: string): boolean {
-  if (!run.workflowId || !run.event || !run.suite || run.conclusion !== "SKIPPED") return false;
+  if (!run.workflowId || run.conclusion !== "SKIPPED") return false;
   if (!/^(?:matrix\.[\w-]+|\$\{\{\s*matrix\.[\w-]+\s*\}\})$/.test(run.name)) return false;
   return sinceReady.some(
     (later) =>
