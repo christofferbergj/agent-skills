@@ -32,7 +32,7 @@ class WorktreeAudit(unittest.TestCase):
         return next(row for row in report['worktrees'] if row['path']==str(self.checkout))
 
     def test_largest_checkout_first_with_size_and_head_age(self):
-        large = self.root / 'large'
+        large = self.root / 'z-large'
         subprocess.run(['git', '-C', str(self.repo), 'worktree', 'add', '-q', '--detach', str(large)], check=True)
         (large / 'payload').write_bytes(os.urandom(1024 * 1024))
         head_time = int(subprocess.check_output(['git', '-C', str(self.checkout), 'log', '-1', '--format=%ct']))
