@@ -19,8 +19,8 @@
  * status from an outside service, such as a visual-test service stopped by its billing plan, or a
  * check from outside GitHub Actions skipped on the draft, which may run only on request. They never
  * change the verdict.
- * `required: unknown` means neither the base branch's rules nor the checks show a required check,
- * so every status and draft skip counts as required too.
+ * `required: unknown` means neither branch rules nor checks show a required check. Pending statuses
+ * and draft skips still block, but a finished workflow can replace a skipped matrix placeholder.
  */
 import { execFileSync } from "node:child_process";
 
@@ -51,7 +51,7 @@ export type CheckRun = {
   /** The event that triggered that workflow run, such as `pull_request` or `push`. */
   event?: string | null;
   /** The run's check suite, one per workflow run; it completes once all its jobs have. */
-  suite?: { id: number; status: string } | null;
+  suite?: { id: number; status: string; createdAt?: string } | null;
 };
 export type StatusContext = {
   __typename: "StatusContext";
@@ -146,6 +146,26 @@ function expandedSince(run: CheckRun, sinceReady: CheckRun[]): boolean {
       later.event === run.event &&
       later.name !== run.name &&
       expanded.test(later.name),
+  );
+}
+
+/**
+ * GitHub can display a skipped `${{ matrix.name }}` as just `matrix.name`. No fixed text
+ * identifies its expanded jobs. Wait for the same workflow to finish in a new run created
+ * after readiness. A late job from the draft can start after readiness too. If the repository
+ * explicitly requires the placeholder name, workflow completion alone cannot satisfy it.
+ */
+function finishedMatrixWorkflow(run: CheckRun, sinceReady: CheckRun[], readyAt: string): boolean {
+  if (!run.workflowId || run.conclusion !== "SKIPPED") return false;
+  if (!/^(?:matrix\.[\w-]+|\$\{\{\s*matrix\.[\w-]+\s*\}\})$/.test(run.name)) return false;
+  return sinceReady.some(
+    (later) =>
+      later.workflowId === run.workflowId &&
+      later.event === run.event &&
+      later.suite?.status === "COMPLETED" &&
+      later.suite.id !== run.suite?.id &&
+      (later.suite.createdAt ?? "") >= readyAt &&
+      later.conclusion === "SUCCESS",
   );
 }
 
@@ -247,10 +267,14 @@ export function waitingOn(pr: Pr): Item[] {
 
   for (const run of newestRuns(runs)) {
     const ranOnDraft = readyAt !== null && (run.startedAt ?? "") < readyAt;
-    const draftSkipPending = ranOnDraft && !expandedSince(run, sinceReady);
-    const item = judgeRun(run, draftSkipPending, required(run) || !known);
+    const isRequired = required(run);
+    const draftSkipPending =
+      ranOnDraft &&
+      !expandedSince(run, sinceReady) &&
+      (isRequired || !finishedMatrixWorkflow(run, sinceReady, readyAt));
+    const item = judgeRun(run, draftSkipPending, isRequired || !known);
     // GitHub counts a skipped required check as passed, so it won't wait for the ready run.
-    const waitedFor = required(run) && !(draftSkipPending && run.status === "COMPLETED");
+    const waitedFor = isRequired && !(draftSkipPending && run.status === "COMPLETED");
     if (item) items.push({ ...item, name: run.name, required: waitedFor });
   }
   for (const status of pr.checks.filter((check) => check.__typename === "StatusContext")) {
@@ -289,7 +313,7 @@ const PR_FIELDS = `
   timelineItems(itemTypes:[READY_FOR_REVIEW_EVENT],last:1){nodes{... on ReadyForReviewEvent{createdAt}}}
   commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){totalCount nodes{__typename
     ... on CheckRun{databaseId name status conclusion startedAt detailsUrl isRequired(pullRequestNumber:$n)
-      checkSuite{databaseId status workflowRun{event workflow{databaseId name}}}}
+      checkSuite{databaseId status workflowRun{createdAt event workflow{databaseId name}}}}
     ... on StatusContext{context state description targetUrl isRequired(pullRequestNumber:$n)}}}}}}}`;
 
 type ResponseCheck =
@@ -297,7 +321,11 @@ type ResponseCheck =
       checkSuite?: {
         databaseId: number;
         status: string;
-        workflowRun: { event: string; workflow: { databaseId: number; name: string } } | null;
+        workflowRun: {
+          createdAt: string;
+          event: string;
+          workflow: { databaseId: number; name: string };
+        } | null;
       } | null;
     })
   | StatusContext;
@@ -400,7 +428,13 @@ export function parsePr(response: Response, nextPage?: NextPage): Pr {
         workflow: checkSuite?.workflowRun?.workflow.name ?? null,
         workflowId: checkSuite?.workflowRun?.workflow.databaseId ?? null,
         event: checkSuite?.workflowRun?.event ?? null,
-        suite: checkSuite ? { id: checkSuite.databaseId, status: checkSuite.status } : null,
+        suite: checkSuite
+          ? {
+              id: checkSuite.databaseId,
+              status: checkSuite.status,
+              createdAt: checkSuite.workflowRun?.createdAt,
+            }
+          : null,
       };
     }),
   };

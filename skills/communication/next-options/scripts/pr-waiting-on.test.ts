@@ -342,6 +342,52 @@ test("a matrix job's draft skip is replaced only by its own expanded jobs", () =
   assert.equal(judge(pr([onPr, onPush], ready)).verdict, "running");
 });
 
+test("a draft job named entirely by the matrix waits for its own ready workflow to finish", () => {
+  const workflow = { workflow: "CI", workflowId: 42, event: "pull_request" };
+  const draft = run("matrix.name", {
+    ...workflow,
+    isRequired: false,
+    startedAt: BEFORE_READY,
+    conclusion: "SKIPPED",
+    suite: { id: 1, status: "COMPLETED", createdAt: BEFORE_READY },
+  });
+  const suite = { id: 2, status: "COMPLETED", createdAt: AFTER_READY };
+  const browser = run("Dashboard - E2E Chromium (1/10)", { ...workflow, suite });
+  const ready = { readyAt: READY_AT };
+  const check = (fields: Partial<CheckRun>) =>
+    judge(pr([draft, { ...browser, ...fields }], ready)).verdict;
+
+  assert.equal(check({}), "ready");
+  assert.equal(
+    judge(pr([{ ...draft, name: "${{ matrix.label }}" }, browser], ready)).verdict,
+    "ready",
+  );
+  const unfinished = { ...browser, suite: { ...suite, status: "IN_PROGRESS" } };
+  assert.ok(
+    waitingOn(pr([draft, unfinished], ready)).some(
+      (item) => item.name === draft.name && item.kind === "running",
+    ),
+  );
+  assert.equal(check({ suite: { ...suite, createdAt: BEFORE_READY } }), "running");
+  const untimed = { ...draft, startedAt: null, suite };
+  assert.equal(judge(pr([untimed, browser], ready)).verdict, "running");
+  assert.equal(check({ isRequired: false }), "ready");
+  assert.equal(check({ workflowId: 43 }), "running");
+  assert.equal(check({ event: "push" }), "running");
+  assert.equal(check({ suite: null }), "running");
+  assert.equal(check({ conclusion: "SKIPPED" }), "running");
+  assert.equal(judge(pr([draft, browser, run("WebKit", RUNNING)], ready)).verdict, "running");
+  assert.equal(
+    judge(pr([draft, browser, run("WebKit", { conclusion: "FAILURE" })], ready)).verdict,
+    "failed",
+  );
+  assert.equal(
+    judge(pr([draft, browser], { ...ready, requiredNames: [draft.name] })).verdict,
+    "running",
+  );
+  assert.equal(judge(pr([{ ...draft, name: "Lint" }, browser], ready)).verdict, "running");
+});
+
 test("the GraphQL response gives the required names, the ready time, reviewers and each run's workflow", () => {
   const check = {
     __typename: "CheckRun" as const,
@@ -354,7 +400,11 @@ test("the GraphQL response gives the required names, the ready time, reviewers a
     checkSuite: {
       databaseId: 7,
       status: "COMPLETED",
-      workflowRun: { event: "pull_request", workflow: { databaseId: 42, name: "CI" } },
+      workflowRun: {
+        createdAt: BEFORE_READY,
+        event: "pull_request",
+        workflow: { databaseId: 42, name: "CI" },
+      },
     },
   };
   const parsed = parsePr({
@@ -399,7 +449,11 @@ test("the GraphQL response gives the required names, the ready time, reviewers a
     ["CI", "pull_request"],
   );
   assert.equal((parsed.checks[0] as CheckRun).workflowId, 42);
-  assert.deepEqual((parsed.checks[0] as CheckRun).suite, { id: 7, status: "COMPLETED" });
+  assert.deepEqual((parsed.checks[0] as CheckRun).suite, {
+    id: 7,
+    status: "COMPLETED",
+    createdAt: BEFORE_READY,
+  });
   const { items } = judge({ ...parsed, pendingReviewers: [], unseenChecks: 0 });
   assert.deepEqual(
     items.map((item) => [item.name, item.detail]),
