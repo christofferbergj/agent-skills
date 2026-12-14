@@ -15,7 +15,7 @@ On the wrong machine, before Start, offer starting there as a decision card. On 
 
 On a yes, launch the coordinator there.
 
-1. Resolve /swarm's `long-running` role for the project thread, honoring a model the user named for it. Fill an inherited model or effort from this chat's `t3_thread_configure` with no arguments.
+1. Resolve /swarm's `long-running` role for the project thread, honoring a model the user named for it. Fill an inherited model or effort from this chat using step 1's **Current selection** rule.
 2. With the destination's `environmentId`, get the repository's `projectId` from `t3_project_list` and instances whose `driverKind` matches the chosen provider from `orchestrator_capabilities`, using `search` for the chosen model. Check the model, effort and speed options against that catalog as /swarm's T3 route describes. Exclude disabled instances and any whose constraints bar the launch. With several eligible instances, use that route's Pick an account with `--unread` and the destination project's default instance as home when eligible. When none can run the selection, report why and stop the launch.
 3. Call `t3_thread_launch` with that `environmentId` and `projectId`, a stable `clientRequestId`, title `Start <project>`, and `modelSelection` holding the chosen destination `providerInstanceId` as `instanceId`, the resolved `model`, and `options` as an object keyed by option id. Set `runtimeMode: "full-access"` when the units need it, such as for computer use. The `message` runs /coordinator in a new project thread on the chosen machine with everything this chat agreed, including the goal, its proof, the plan, the decisions, and the standing rules verbatim.
 
