@@ -20,7 +20,7 @@ Configure agents, coordinate work, maintain skills, and learn from completed ses
 | [principles](principles/SKILL.md)                               | Apply shared principles inside Matt or Pstack flows.          |
 | [pstack-help](pstack-help/SKILL.md)                             | Find the right Pstack workflow.                               |
 | [pstack-mode](pstack-mode/SKILL.md)                             | Run coordinated Pstack playbooks.                             |
-| [pstack-setup](pstack-setup/SKILL.md)                           | Configure personal Pstack model roles.                        |
+| [pstack-setup](pstack-setup/SKILL.md)                           | Set Pstack roles, budget, review providers, and source repo.  |
 | [recall](recall/SKILL.md)                                       | Recover repository-specific work history.                     |
 | [reflect](reflect/SKILL.md)                                     | Propose improvements from session lessons.                    |
 | [retro](retro/SKILL.md)                                         | Review a completed coding session.                            |

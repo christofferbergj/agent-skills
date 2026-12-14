@@ -13,6 +13,14 @@ npx skills@latest add christofferbergj/agent-skills \
   --skill '*' --global
 ```
 
+To pin `domain-modeling` in a project, replace `<full-sha>` with the full commit hash.
+
+```bash
+npx skills@1.10.1 add https://github.com/christofferbergj/agent-skills/tree/<full-sha>/skills/planning/domain-modeling --copy
+```
+
+Check the revision in `skills-lock.json`. For skills with companions, pin those too using the table below.
+
 Invoke skills through your agent's skill picker or command syntax. [Usage guide and compatibility](docs/usage.md).
 
 ## Start here

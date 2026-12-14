@@ -1,9 +1,11 @@
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 spec=importlib.util.spec_from_file_location('audit',Path(__file__).resolve().parents[1]/'worktree-audit.py')
 audit=importlib.util.module_from_spec(spec)
@@ -28,6 +30,29 @@ class WorktreeAudit(unittest.TestCase):
     def result(self,history=None,owners=None):
         report=audit.audit(self.repo,'HEAD',history,owners)
         return next(row for row in report['worktrees'] if row['path']==str(self.checkout))
+
+    def test_largest_checkout_first_with_size_and_head_age(self):
+        large = self.root / 'z-large'
+        subprocess.run(['git', '-C', str(self.repo), 'worktree', 'add', '-q', '--detach', str(large)], check=True)
+        (large / 'payload').write_bytes(os.urandom(1024 * 1024))
+        head_time = int(subprocess.check_output(['git', '-C', str(self.checkout), 'log', '-1', '--format=%ct']))
+        with patch.object(audit.time, 'time', return_value=head_time + 3 * 86400 + 42):
+            largest, smallest, primary = audit.audit(self.repo, 'HEAD')['worktrees']
+        self.assertEqual(primary['path'], str(self.repo))
+        self.assertIsNone(primary['sizeKiB'])
+        self.assertEqual(largest['path'], str(large))
+        self.assertEqual(smallest['path'], str(self.checkout))
+        self.assertGreater(largest['sizeKiB'], smallest['sizeKiB'])
+        self.assertEqual(largest['headAgeDays'], 3)
+        self.assertIn('tracked, untracked, or ignored files exist', largest['reasons'])
+
+    def test_missing_checkout_has_unknown_measurements_and_sorts_last(self):
+        self.checkout.rename(self.root / 'missing')
+        last = audit.audit(self.repo, 'HEAD')['worktrees'][-1]
+        self.assertEqual(last['path'], str(self.checkout))
+        self.assertIsNone(last['sizeKiB'])
+        self.assertIsNone(last['headAgeDays'])
+        self.assertEqual(last['bucket'], 'hold')
 
     def test_unknown_ownership_or_history_never_produces_candidate(self):
         self.assertEqual(self.result()['bucket'],'hold')
@@ -72,7 +97,8 @@ class WorktreeAudit(unittest.TestCase):
 
     def test_primary_locked_missing_and_uncontained_checkouts_are_held(self):
         report=audit.audit(self.repo,'HEAD',self.history,self.owners)
-        self.assertEqual(report['worktrees'][0]['bucket'],'hold')
+        primary = next(row for row in report['worktrees'] if row['path'] == str(self.repo))
+        self.assertIn('primary checkout', primary['reasons'])
         subprocess.run(['git','-C',str(self.repo),'worktree','lock',str(self.checkout)],check=True)
         self.assertIn('Git worktree is locked',self.result(self.history,self.owners)['reasons'])
         subprocess.run(['git','-C',str(self.repo),'worktree','unlock',str(self.checkout)],check=True)

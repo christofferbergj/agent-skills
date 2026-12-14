@@ -8,7 +8,7 @@
 - Tracking policy: upstream `main`; inspect the entire public skills inventory for additions, removals, category moves, and relevant shared documentation. Exclude personal skills and the recorded user exclusions.
 - Imported from commit: `49dd158d1076134a641b33efb035946536778336` (1.3.1).
 - Reviewed through commit: `26fa27ad68141638ee4bc87a99b37dbca79a13da`.
-- Fidelity checked through: `26fa27ad68141638ee4bc87a99b37dbca79a13da`.
+- Fidelity checked through: `dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf`.
 - Last upstream review: 2026-12-12.
 - Upstream stage: `engineering`. Experimental and frozen status is retained in the combined catalog.
 - License: [MIT, copyright 2026 Matt Pocock](LICENSE). Retain the notice with derived material.

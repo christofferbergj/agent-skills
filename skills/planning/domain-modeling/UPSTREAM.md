@@ -7,9 +7,9 @@
 - Original skill and resources: [`skills/engineering/domain-modeling`](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/engineering/domain-modeling).
 - Tracking policy: upstream `main`; inspect the entire public skills inventory for additions, removals, category moves, and relevant shared documentation. Exclude personal skills and the recorded user exclusions.
 - Imported from commit: `49dd158d1076134a641b33efb035946536778336` (1.3.1).
-- Reviewed through commit: `72188b29f453b07d5759c56e303e1542cb1cea92`.
-- Fidelity checked through: `72188b29f453b07d5759c56e303e1542cb1cea92`.
-- Last upstream review: 2026-12-05.
+- Reviewed through commit: `dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf`.
+- Fidelity checked through: `dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf`.
+- Last upstream review: 2026-12-14.
 - Upstream stage: `engineering`. Experimental and frozen status is retained in the combined catalog.
 - License: [MIT, copyright 2026 Matt Pocock](LICENSE). Retain the notice with derived material.
 
@@ -35,3 +35,4 @@ Invoke `/maintain-skills` for the combined maintenance guide and catalog. Its so
 | 2026-11-26  | `6f7f7831a625f040a8e06a0e7954826b87ce775a` | Delta `5beb35b..6f7f783` on the tracked files holds only 2b7ab8c (#1485): `GLOSSARY-FORMAT.md` bolds other glossary terms inside a definition and lets the sentence say how they relate, with the Invoice and Customer examples rewritten to show it. Adopted as written. Fidelity passes in both directions: the only differences from upstream are the recorded artifact-contract routing, the description's added branches, the ADR recording rule, the completion criterion, and formatter output. |
 | 2026-12-01  | `fe3b143d813e0d9f0b22531e4e4c5f239745d643` | Adopted 8755a4c: remove optional Status, record the old approach and its rejection in the successor, and remove superseded or nonqualifying ADRs by default. Upstream issue #822 documents stale statuses misdirecting readers. The old blanket retention instruction now points to ADR-FORMAT.md. Checked replacement order and the project-specific exception against this repository’s partly superseded ADR 0002.                                                                                  |
 | 2026-12-05  | `72188b29f453b07d5759c56e303e1542cb1cea92` | Upstream `64dedfb` (#1551) names the single context a bounded context and links Fowler's page. Adopted. `5da0a43` (#1552) changes only the shared doc `docs/engineering/domain-modeling.md`, saying when to split into a `GLOSSARY-MAP.md`; the skill already holds both layouts, so no skill change. Fidelity holds in both directions.                                                                                                                                                               |
+| 2026-12-14  | `dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf` | Adapted setup's `dc4eb4d` (#1598) in the shared artifact contract. Only a glossary or context map qualifies for the rename. An agent instruction file called `CONTEXT.md` also stays out of the vocabulary fallback. Checked both roles and a legacy map against setup and reviewed callers in both suites. No upstream change to this skill. Fidelity holds in both directions.                                                                                                                       |

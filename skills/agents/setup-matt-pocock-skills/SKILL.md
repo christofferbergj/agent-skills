@@ -14,7 +14,7 @@ Scaffold the per-repo configuration that the engineering skills assume:
 
 This is a prompt-driven skill, not a deterministic script. Explore, present what you found, confirm with the user, then write.
 
-Configure one project contract for both the Matt and Pstack entrypoints. Reuse existing choices and authorization; ask only about unresolved tracker, label, or document decisions. Prepare the concrete proposed changes before requesting a new decision. Personal model-role overrides remain optional through /pstack-setup.
+Configure one project contract for both the Matt and Pstack entrypoints. Reuse existing choices and authorization. Ask only about unresolved tracker, label, document or edit scope decisions. Prepare the concrete proposed changes before requesting a new decision. Personal model-role overrides remain optional through /pstack-setup.
 
 ## Process
 
@@ -66,6 +66,8 @@ Offer **multi-context** (a root `GLOSSARY-MAP.md` pointing to per-context `GLOSS
 
 ### 3. Confirm and edit
 
+Before drafting, trace both `CLAUDE.md` and `AGENTS.md` through their pointers and symlinks. List every file step 4 will create or edit, including any pointer it will add or synchronize. For each edit outside the repo or shared with another project, show the resolved path and known impact. Get agreement for that scope before writing unless already authorized.
+
 Show the user a draft of:
 
 - The `## Agent skills` block to add to whichever of `CLAUDE.md` / `AGENTS.md` is being edited (see step 4 for selection rules)
@@ -80,6 +82,8 @@ Let them edit unresolved choices before writing. Existing agreed values do not r
 - If `CLAUDE.md` exists, edit it.
 - Else if `AGENTS.md` exists, edit it.
 - If neither exists, recommend creating `AGENTS.md`, since both Codex and Claude Code read it, and create it once the user agrees.
+
+Recheck every destination before writing. If any target changed since step 3, repeat that step. Edit symlink targets in place and preserve the links. When both paths reach one file, edit it once.
 
 Preserve the existing instruction source. When only one host reads it, add the smallest host-native pointer or documented symlink so Codex and Claude Code reach the same project contract; do not duplicate the rules. If both files exist, synchronize their pointers while keeping unrelated content intact. Verify both hosts can resolve the contract.
 
@@ -123,4 +127,4 @@ For "other" issue trackers, write `docs/agents/issue-tracker.md` from scratch us
 
 Tell the user the setup is complete. Mention they can edit `docs/agents/*.md` directly later; re-running this skill is only necessary if they want to switch issue trackers or restart from scratch.
 
-Complete when the shared tracker, label, and domain configuration matches the agreed project choices, both host instruction paths reach it, and existing legacy domain artifacts remain authoritative unless the user accepted their rename.
+Complete when the shared tracker, label, and domain configuration matches the agreed project choices, every edit was in scope, both host instruction paths reach the agreed configuration, and existing legacy domain artifacts remain authoritative unless the user accepted their rename.

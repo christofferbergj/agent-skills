@@ -16,6 +16,15 @@ def git(repo, *args):
     return subprocess.run(['git', '--no-optional-locks', '-C', str(repo), *args], capture_output=True, env=environment)
 
 
+def disk_usage_kib(path):
+    try:
+        usage = subprocess.run(['du', '-sk', path], capture_output=True)
+    except OSError:
+        return None
+    size = usage.stdout.split(maxsplit=1)
+    return int(size[0]) if not usage.returncode and size and size[0].isdigit() else None
+
+
 def audit(repo, base, activity=None, ownership=None):
     listing = git(repo, 'worktree', 'list', '--porcelain', '-z')
     base_result = git(repo, 'rev-parse', '--verify', base + '^{commit}')
@@ -82,8 +91,9 @@ def audit(repo, base, activity=None, ownership=None):
         states = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-apply', 'rebase-merge', 'BISECT_LOG', 'sequencer']
         if git_directory.returncode or any((Path(os.fsdecode(git_directory.stdout).removesuffix('\n')) / name).exists() for name in states):
             reasons.append('in-progress Git operation or unavailable administrative state')
-        head = git(path, 'rev-parse', 'HEAD')
-        merged = head.returncode == 0 and git(repo, 'merge-base', '--is-ancestor', head.stdout.decode().strip(), base_revision).returncode == 0
+        revision = git(path, 'rev-parse', 'HEAD')
+        head = revision.stdout.decode().strip() if not revision.returncode else None
+        merged = bool(head) and git(repo, 'merge-base', '--is-ancestor', head, base_revision).returncode == 0
         if not merged:
             reasons.append('head not proved contained in selected base')
         if not history_complete:
@@ -93,7 +103,17 @@ def audit(repo, base, activity=None, ownership=None):
         owner = owners.get(path) or {}
         if owner.get('kind') not in ['ordinary', 'managed'] or any(owner.get(key) is not False for key in ['active', 'pinned', 'shared']):
             reasons.append('inactive, unpinned, unshared ownership not established')
-        rows.append({'path': path, 'head': head.stdout.decode().strip() if head.returncode == 0 else None, 'mergedIntoBase': merged, 'ownerKind': owner.get('kind'), 'bucket': 'hold' if reasons else 'candidate-for-final-inspection', 'reasons': reasons})
+        age = None
+        if head:
+            stamp = git(path, 'log', '-1', '--no-show-signature', '--no-notes', '--format=%ct', head)
+            if not stamp.returncode and stamp.stdout.strip().isdigit():
+                age = int((now - int(stamp.stdout)) / 86400)
+        rows.append({
+            'path': path, 'head': head, 'sizeKiB': None if path == primary else disk_usage_kib(path), 'headAgeDays': age,
+            'mergedIntoBase': merged, 'ownerKind': owner.get('kind'),
+            'bucket': 'hold' if reasons else 'candidate-for-final-inspection', 'reasons': reasons,
+        })
+    rows.sort(key=lambda row: row['sizeKiB'] if row['sizeKiB'] is not None else -1, reverse=True)
     return {'repository': repository, 'base': base, 'baseRevision': base_revision, 'readOnly': True, 'freshness': 'Local refs only; recheck current remote, task state, ownership, and contents before removal.', 'worktrees': rows}
 
 
