@@ -66,6 +66,8 @@ Offer **multi-context** (a root `GLOSSARY-MAP.md` pointing to per-context `GLOSS
 
 ### 3. Confirm and edit
 
+Select the instruction file using step 4 and resolve any symlinks before drafting. If a target is outside the repo or shared with another project, show its resolved path and who else the edit affects. Get agreement to edit that target before writing unless already authorized.
+
 Show the user a draft of:
 
 - The `## Agent skills` block to add to whichever of `CLAUDE.md` / `AGENTS.md` is being edited (see step 4 for selection rules)
@@ -81,7 +83,7 @@ Let them edit unresolved choices before writing. Existing agreed values do not r
 - Else if `AGENTS.md` exists, edit it.
 - If neither exists, recommend creating `AGENTS.md`, since both Codex and Claude Code read it, and create it once the user agrees.
 
-If the chosen file is a symlink, edit the file it points to.
+If the chosen file is a symlink, edit the file it points to. If the target changed since step 3, repeat that step.
 
 Preserve the existing instruction source. When only one host reads it, add the smallest host-native pointer or documented symlink so Codex and Claude Code reach the same project contract; do not duplicate the rules. If both files exist, synchronize their pointers while keeping unrelated content intact. Verify both hosts can resolve the contract.
 
