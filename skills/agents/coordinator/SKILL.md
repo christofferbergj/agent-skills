@@ -38,7 +38,7 @@ Run a **pilot** first among units that share one brief, such as five audits or f
 
 A unit waits on another branch only for what it can't build or check on today's base. When the overlap is conflicts that a re-runnable step, such as a codemod, regenerates, start it now, and make "regenerates on either merge order" part of its proof.
 
-**Complete when:** every unit is a Workers row with its proof, each pilot's siblings are `queued` behind it, and every other unit starts in step 3.
+**Complete when:** every unit is a Workers row with its proof and fits the goal's scope and the project's commitments, each pilot's siblings are `queued` behind it, and every other unit starts in step 3.
 
 ## 3. Start workers
 
