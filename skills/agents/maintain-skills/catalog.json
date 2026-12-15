@@ -184,12 +184,6 @@
           "renamed": "Names one host; the local skill covers both Codex and Claude Code."
         },
         {
-          "upstream": "skills/misc/setup-pre-commit",
-          "local": "setup-pre-commit",
-          "directory": "skills/engineering/setup-pre-commit",
-          "stage": "misc"
-        },
-        {
           "upstream": "skills/productivity/grill-me",
           "local": "grill-me",
           "directory": "skills/planning/grill-me",
@@ -215,6 +209,7 @@
         }
       ],
       "excludedNames": {
+        "setup-pre-commit": "Retired after Matt removed it without a successor in 1320975 (#1602). No skill depends on it and the usage audit found no recent calls.",
         "handoff": "User exclusion",
         "teach": "User exclusion",
         "wait-what": "User exclusion",
