@@ -7,9 +7,9 @@
 - Original skill and resources: [`skills/productivity/grilling`](https://github.com/mattpocock/skills/tree/49dd158d1076134a641b33efb035946536778336/skills/productivity/grilling).
 - Tracking policy: upstream `main`; inspect the entire public skills inventory for additions, removals, category moves, and relevant shared documentation. Exclude personal skills and the recorded user exclusions.
 - Imported from commit: `49dd158d1076134a641b33efb035946536778336` (1.3.1).
-- Reviewed through commit: `1fffdf0c54d934d4cde43044cdf7477ec5284dfd`.
-- Fidelity checked through: `1fffdf0c54d934d4cde43044cdf7477ec5284dfd`.
-- Last upstream review: 2026-12-10.
+- Reviewed through commit: `4cf254eb8ad1036500595515332f8b3030c25cce`.
+- Fidelity checked through: `4cf254eb8ad1036500595515332f8b3030c25cce`.
+- Last upstream review: 2026-12-16.
 - Upstream stage: `productivity`. Experimental and frozen status is retained in the combined catalog.
 - License: [MIT, copyright 2026 Matt Pocock](LICENSE). Retain the notice with derived material.
 
@@ -34,3 +34,4 @@ Invoke `/maintain-skills` for the combined maintenance guide and catalog. Its so
 | 2026-10-29  | `a496f5513d4a4cf889bc48e189e579f4b0bdf6aa` | Upstream `7739eae` (#1341) and `a496f55` (#1342) start every subagent with a fresh context window rather than a fork. Carried the rule into /swarm's execution contract, the delegation owner, so both suites receive it, including Codex's `fork_turns` and Claude Code's `fork` type. No local change: fact-finding dispatches through /swarm. Fidelity holds in both directions.                               |
 | 2026-12-05  | `72188b29f453b07d5759c56e303e1542cb1cea92` | Upstream `72188b2` (#1553) drops the rule to ask the rest of the frontier while sub-agents explore, because early questions could change or arrive in extra batches. Adopted, removing the local extension of that rule to running sketches, so a round now waits for its explorations and sketches. The shared doc `docs/productivity/grilling.md` describes the same change. Fidelity holds in both directions. |
 | 2026-12-10  | `1fffdf0c54d934d4cde43044cdf7477ec5284dfd` | Upstream `1fffdf0` (#1574) adds "every fact looked up" to the done condition, so a session can't end while a fact it needs is still unfetched. Adopted as written. Fidelity holds in both directions.                                                                                                                                                                                                             |
+| 2026-12-16  | `4cf254eb8ad1036500595515332f8b3030c25cce` | The shared note on question metadata (#1607, #1609) confirms the existing round format. Both copies already ask for a title, body and recommended answer without extra labels. Verified the /principles, /swarm and prototype adaptations.                                                                                                                                                                        |

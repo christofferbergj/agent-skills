@@ -29,7 +29,6 @@ Build and debug software, configure development tools, and verify behavior.
 | [pstack-tdd](pstack-tdd/SKILL.md)                                                 | Prove a bug fix with a regression test.                        |
 | [remove-animations](remove-animations/SKILL.md)                                   | Remove animations an interface doesn't need.                   |
 | [setup-agent-sign-in](setup-agent-sign-in/SKILL.md)                               | Save test-user logins that agents sign in with.                |
-| [setup-pre-commit](setup-pre-commit/SKILL.md)                                     | Configure commit-time checks with existing tools.              |
 | [setup-ts-deep-modules](setup-ts-deep-modules/SKILL.md)                           | Configure deep-module checks for TypeScript.                   |
 | [statechart](statechart/SKILL.md)                                                 | Chart a TLA+ model's states or a Lean 4 proof's structure.     |
 | [tdd](tdd/SKILL.md)                                                               | Develop behavior through red/green test slices.                |

@@ -147,9 +147,9 @@
           "stage": "engineering"
         },
         {
-          "upstream": "skills/in-progress/chief-of-staff",
-          "local": "chief-of-staff",
-          "directory": "skills/agents/chief-of-staff",
+          "upstream": "skills/in-progress/ea",
+          "local": "ea",
+          "directory": "skills/agents/ea",
           "stage": "in-progress"
         },
         {
@@ -184,12 +184,6 @@
           "renamed": "Names one host; the local skill covers both Codex and Claude Code."
         },
         {
-          "upstream": "skills/misc/setup-pre-commit",
-          "local": "setup-pre-commit",
-          "directory": "skills/engineering/setup-pre-commit",
-          "stage": "misc"
-        },
-        {
           "upstream": "skills/productivity/grill-me",
           "local": "grill-me",
           "directory": "skills/planning/grill-me",
@@ -215,6 +209,7 @@
         }
       ],
       "excludedNames": {
+        "setup-pre-commit": "Retired after Matt removed it without a successor in 1320975 (#1602). No skill depends on it and the usage audit found no recent calls.",
         "handoff": "User exclusion",
         "teach": "User exclusion",
         "wait-what": "User exclusion",
@@ -247,7 +242,7 @@
         ".out-of-scope"
       ],
       "sharedRoot": ".",
-      "sharedReviewedThrough": "665a2d04a818b88e57e5f535f958794134857c25"
+      "sharedReviewedThrough": "4cf254eb8ad1036500595515332f8b3030c25cce"
     },
     "thermos": {
       "repository": "https://github.com/cursor/plugins.git",
