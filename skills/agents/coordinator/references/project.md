@@ -12,6 +12,18 @@ The coordinator's memory for one project, at `~/.local/state/coordinator/<projec
 - **Learnings**: `<worker>: <lesson a sibling worker should know>`.
 - **Listening**: `Priority`, the time of the priority this thread echoed, which `queue show` prints; `Heartbeat`, `tick` while the [tick](tick.md) checks the project, or none; `Startup`, a scheduled task id or none; `Reset`, the id of the timer [usage limits](usage-limits.md) keeps, or none; and `Watches`, every watched PR with its owner on one line. `listen` replaces a whole line, so pass the full list.
 
+## Commitments
+
+Find what the project already committed to on the topic at hand:
+
+- the current Decisions, and each open tracker issue the project took on, with a Workers row or without one;
+- earlier phases' plans and decisions: find the matching phases from the Phases lines, then search their archives by topic, opening only the matches;
+- the latest work of each matching Workers row's owner, current or archived, read through its thread and PR links.
+
+The latest decision wins. A plan proves neither that the user approved it nor that it was built.
+
+Put the decisions a unit needs in its brief, each with its source, and reuse work already settled. Propose closing an item only when it falls inside the scope the user asked for and is obsolete, and show both for each one: sharing a repository isn't enough, and work an open commitment still needs stays. When nothing qualifies, say so. A status request authorizes no closure.
+
 ## Workers
 
 - **Proof**: the unit's evidence, which its brief's `Proof:` line repeats.
@@ -30,7 +42,7 @@ The tick keeps what it last saw in `tick.json` beside `project.md`, and is its o
 
 ## Phase end
 
-`phase` saves `project.md` byte for byte to `phases/<NN>-<slug>.md` in the project folder, numbering from `01`, so a wake reads only the current phase; the close and [one-PR delivery](one-pr.md#phase-end-and-close) read the archives. It then empties Decisions and Learnings, removes each Result section, drops the Workers rows in a final state (`done`, `dropped`, `replaced by`, `absorbed into`), and writes the next phase's Goal or the parked one, keeping its `Delivery:` line and Follow-ups, since an open delivery keeps its rules. Every other section and line carries over. A row whose cells don't match the header stays, and `phase` names it on standard error for you to fix by hand.
+`phase` saves `project.md` byte for byte to `phases/<NN>-<slug>.md` in the project folder, numbering from `01`, so a routine wake reads only the current phase; a [commitments](#commitments) check, the close, and [one-PR delivery](one-pr.md#phase-end-and-close) read the archives. It then empties Decisions and Learnings, removes each Result section, drops the Workers rows in a final state (`done`, `dropped`, `replaced by`, `absorbed into`), and writes the next phase's Goal or the parked one, keeping its `Delivery:` line and Follow-ups, since an open delivery keeps its rules. Every other section and line carries over. A row whose cells don't match the header stays, and `phase` names it on standard error for you to fix by hand.
 
 ## Result
 

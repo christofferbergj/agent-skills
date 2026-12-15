@@ -32,12 +32,15 @@ The email goes on one screen and the password on the next, with the email shown 
 
   # `auth login` fills only editable fields, so its username step targets the password field;
   # the password fill then replaces that value.
-  agent-browser auth login "$profile" --no-navigate --username-selector '<password-selector>' >/dev/null
+  agent-browser auth login "$profile" --no-navigate --url "$password_step_url" \
+    --username-selector '<password-selector>' >/dev/null
 
   if ! wait_until_signed_in 15 && [[ "$(agent-browser get url)" == <password-step-url-glob> ]]; then
     agent-browser click '<submit-selector>' >/dev/null
   fi
   ```
+
+  With `--no-navigate`, `auth login` fills only a page on its URL's origin. `--url` sets that URL, so set `password_step_url` beside `login_url` and one saved login serves every environment: `$login_url` when the password step stays on the app, or the provider's sign-in URL on a hosted page, picked by `$app_origin` when environments use different provider hosts.
 
   When the password step keeps the same URL, wait for its field instead: `agent-browser wait '<password-selector>'`. Keep the `sleep` and the retry click only when the probe shows the provider dropping an early submit.
 
