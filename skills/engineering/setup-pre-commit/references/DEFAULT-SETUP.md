@@ -79,7 +79,7 @@ Check the parts this setup installed:
 
 ### 8. Commit
 
-When the commit is authorized, stage the changed/created files and commit with message: `Add pre-commit hooks (husky + lint-staged + prettier)`
+When the commit is authorized, stage only the files this setup created or changed and commit with message: `Add pre-commit hooks (husky + lint-staged + prettier)`
 
 This will run through the new pre-commit hooks: a good smoke test that everything works.
 
