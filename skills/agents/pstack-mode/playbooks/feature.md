@@ -2,7 +2,7 @@
 
 **You own the design. Plan, review, verify.** Delegate implementation. Stay in the lead.
 
-1. Trace the affected subsystem.
+1. Trace the affected subsystem. For open UI decisions, apply the /ui-research rule in [Prototype step 2](prototype.md). Carry the findings into the implementation brief.
 2. /architect for the shape.
 3. Write the throughput checkpoint as four todo items. A dimension that genuinely does not apply (single file, no fan-out) keeps its item with `n/a: <reason>` rather than being dropped:
    - **Blocking first steps.** Gates run before fan-out.
