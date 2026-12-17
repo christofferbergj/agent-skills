@@ -8,8 +8,5 @@ skills/engineering/statechart/scripts/test/lean-corpus/**/facts.json
 # Upstream break-ui test values keep the exact spaces they test.
 skills/reviews/break-ui/CATALOG.md
 
-# The formatter rewrites the nested code fences upstream improve-animations escapes with zero-width spaces.
-skills/reviews/improve-animations/PLAN-TEMPLATE.md
-
 # Upstream coordinator status page; project.py finds its status-data line byte for byte.
 skills/agents/coordinator/scripts/status.html
