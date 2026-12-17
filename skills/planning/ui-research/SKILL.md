@@ -119,4 +119,4 @@ It has to make sense without this conversation: no "as discussed", no "the secon
 <The open questions, and what a great answer would feel like.>
 ```
 
-Leave out a section that has nothing in it. In chat, reply with only the link and one sentence on what you left up to the agent. They're about to read the prompt, so a summary makes them read it twice.
+Leave out a section that has nothing in it. In chat, keep the handoff itself to the link and one sentence on what you left up to the agent. They're about to read the prompt, so a summary makes them read it twice.
