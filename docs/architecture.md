@@ -10,7 +10,7 @@ This repository owns one skill library, combining upstream adaptations with loca
 | [Lauren Tan's Pstack](https://github.com/cursor/plugins/tree/main/pstack)    | Task playbooks, design and coding principles, evidence requirements, and specialist helpers.                              |
 | [Cursor's Thermos](https://github.com/cursor/plugins/tree/main/thermos)      | Independent correctness and maintainability review rubrics.                                                               |
 | [OpenClaw](https://github.com/openclaw/openclaw)                             | The source material adapted into `test-audit`.                                                                            |
-| [Emil Kowalski's skills](https://github.com/emilkowalski/skills)             | Web UI craft: building, reviewing, and auditing motion, gestures, and interface polish.                                   |
+| [Emil Kowalski's skills](https://github.com/emilkowalski/skills)             | Researching UI patterns, then building and reviewing web interactions, motion, and gestures.                              |
 | [Oliver Cederborg's addystack](https://github.com/olivercederborg/addystack) | The cross-model review loop, lettered next options, reply layout, and the T3 project coordinator, taken as principles.    |
 | [Theo Browne's tstack](https://github.com/t3dotgg/tstack)                    | The council, one review from each model maker the session can run.                                                        |
 | [Caldo's skills](https://github.com/caldoai/skills)                          | The whole-codebase refactor in `untangle-codebase` and the test pruning in `prune-tests`.                                 |
