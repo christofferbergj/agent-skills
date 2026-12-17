@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI Research"
+  short_description: "Research UI patterns for a recommendation or handoff"
+  default_prompt: "Use $ui-research to compare how real products handle this interaction and recommend what to build here."

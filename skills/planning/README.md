@@ -28,5 +28,6 @@ Understand a codebase, research a problem, clarify requirements, and choose a de
 | [to-spec](to-spec/SKILL.md)                                             | Turn an agreed design into a spec.                         |
 | [to-tickets](to-tickets/SKILL.md)                                       | Break work into dependent, verifiable slices.              |
 | [triage](triage/SKILL.md)                                               | Classify and prioritize incoming work.                     |
+| [ui-research](ui-research/SKILL.md)                                     | Research UI patterns for a recommendation or handoff.      |
 | [wayfinder](wayfinder/SKILL.md)                                         | Resolve a large plan through decision tickets.             |
 | [why](why/SKILL.md)                                                     | Investigate design rationale and history.                  |

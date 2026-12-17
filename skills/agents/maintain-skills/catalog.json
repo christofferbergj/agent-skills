@@ -353,6 +353,11 @@
           "upstream": "skills/review-animations",
           "local": "review-animations",
           "directory": "skills/reviews/review-animations"
+        },
+        {
+          "upstream": "skills/ui-research",
+          "local": "ui-research",
+          "directory": "skills/planning/ui-research"
         }
       ],
       "excludedNames": {
@@ -360,11 +365,11 @@
         "ask-emil": "A router whose routing each skill's own description, /pstack-mode's Feature playbook, and /next-options' UI chains already do, and which names skills this library excludes",
         "apple-design": "Its gesture and spring sections repeat gestures and animate, its typography and materials sections fall outside this suite's motion and interaction scope, and no adopted skill refers to it",
         "write-swift": "Wrong stack: Swift, which none of the owner's projects use",
-        "animation-vocabulary": "User retirement after the 2026-12-10 usage audit: no session used it in a month, and no /next-options chain or other skill names it, so its listing cost context for nothing",
+        "animation-vocabulary": "User retirement after the 2026-12-10 usage audit: no session used it in a month. No /next-options chain uses it. The ui-research description mentions it for naming effects, a separate task.",
         "ask-sonner": "User retirement after the 2026-12-10 usage audit: no session used it in a month, and Context7 serves Sonner's current docs when a project needs them"
       },
       "sharedRoot": ".",
-      "sharedReviewedThrough": "2f93ed7588b98677c9c7906ff60f9691dc4dd50a"
+      "sharedReviewedThrough": "ea0f5d899893ac08b4ca2e6d7742366844f86882"
     }
   },
   "owners": {
