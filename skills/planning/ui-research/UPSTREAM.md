@@ -16,7 +16,7 @@
 ## Local adaptations to preserve
 
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply; this list holds only this skill's own divergences.
-- Limit the handoff content to the link and one sentence. Upstream limits the entire reply, which conflicts with /reply-shape and /next-options when their session hooks are active.
+- In chat, keep the handoff itself to the link and one sentence. Upstream limits the whole reply, which conflicts with /reply-shape and /next-options while they are active.
 
 `agents/openai.yaml`, this record, and the retained license are locally maintained packaging.
 
