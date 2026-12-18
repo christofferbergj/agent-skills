@@ -92,6 +92,9 @@ confirm() {
 # Literal dotenv helper copied beside the generated wizard.
 WIZARD_ENV_HELPER="${WIZARD_ENV_HELPER:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/envfile.py}"
 
+# _existing KEY: current value of KEY in ENV_FILE, if any, read by the helper.
+# Returns 1 when KEY isn't saved, and 2 when the helper can't read ENV_FILE, so
+# the caller asks again.
 _existing() {
   [[ -f "$ENV_FILE" ]] || return 1
   python3 "$WIZARD_ENV_HELPER" read "$ENV_FILE" "$1"
@@ -99,15 +102,21 @@ _existing() {
 
 # ask KEY "Prompt" reads a value into $KEY. Offers the existing .env value as
 # a default on re-runs (Enter keeps it). Visible input (non-secret), edited
-# with Readline. Fails at EOF with no input.
+# with Readline. Fails at EOF with no input. A saved value it can't decode must
+# be typed again: a bare Enter re-prompts.
 ask() {
-  local key="$1" prompt="$2" current input s=$'\001' e=$'\002' p rc=0
-  current=$(_existing "$key" || true; printf "\001")
+  local key="$1" prompt="$2" current input s=$'\001' e=$'\002' p rc=0 existing_rc=0
+  current=$(_existing "$key" && printf "\001") || existing_rc=$?
   current=${current%$'\001'}
   # Readline needs the colour codes wrapped in \001..\002 to place the cursor.
   p="  $s$BOLD$e$prompt$s$RESET$e "
   [[ -n "$current" ]] && p+="$s$DIM${e}[Enter keeps current]$s$RESET$e "
-  read -e -r -p "$p" input || rc=1
+  while :; do
+    input=""
+    read -e -r -p "$p" input || rc=1
+    (( existing_rc == 2 && !rc )) && [[ -z "$input" ]] || break
+    warn "couldn't read $ENV_FILE, so enter $key again"
+  done
   if (( rc )) && [[ -z "$input" ]]; then return 1; fi
   [[ -z "$input" && -n "$current" ]] && input="$current"
   printf -v "$key" '%s' "$input"
@@ -115,16 +124,21 @@ ask() {
 
 # ask_secret KEY "Prompt" is like ask, but input is hidden.
 ask_secret() {
-  local key="$1" prompt="$2" current input rc=0
-  current=$(_existing "$key" || true; printf "\001")
+  local key="$1" prompt="$2" current input rc=0 existing_rc=0
+  current=$(_existing "$key" && printf "\001") || existing_rc=$?
   current=${current%$'\001'}
-  if [[ -n "$current" ]]; then
-    printf '  %s%s%s %s[Enter keeps current]%s ' "$BOLD" "$prompt" "$RESET" "$DIM" "$RESET"
-  else
-    printf '  %s%s%s ' "$BOLD" "$prompt" "$RESET"
-  fi
-  read -rs input || rc=1
-  printf '\n'
+  while :; do
+    if [[ -n "$current" ]]; then
+      printf '  %s%s%s %s[Enter keeps current]%s ' "$BOLD" "$prompt" "$RESET" "$DIM" "$RESET"
+    else
+      printf '  %s%s%s ' "$BOLD" "$prompt" "$RESET"
+    fi
+    input=""
+    read -rs input || rc=1
+    printf '\n'
+    (( existing_rc == 2 && !rc )) && [[ -z "$input" ]] || break
+    warn "couldn't read $ENV_FILE, so enter $key again"
+  done
   if (( rc )) && [[ -z "$input" ]]; then return 1; fi
   [[ -z "$input" && -n "$current" ]] && input="$current"
   printf -v "$key" '%s' "$input"
