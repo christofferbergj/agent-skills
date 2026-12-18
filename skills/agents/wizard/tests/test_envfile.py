@@ -81,7 +81,7 @@ class DotenvValues(unittest.TestCase):
         script=Path(directory)/'fixture.sh'
         script.write_text(library+f'\n{function} FIXTURE "Fixture value"\nprintf "<%s>" "$FIXTURE"\n')
         environment={**os.environ,'ENV_FILE':str(path),'WIZARD_ENV_HELPER':str(ROOT/'envfile.py')}
-        return subprocess.run(['bash',str(script)],input=typed,env=environment,capture_output=True,text=True)
+        return subprocess.run(['bash',str(script)],input=typed,env=environment,capture_output=True,text=True,timeout=10)
 
     def test_unreadable_saved_value_asks_again_on_bare_enter(self):
         for function in ['ask','ask_secret']:
@@ -90,6 +90,13 @@ class DotenvValues(unittest.TestCase):
                 self.assertEqual(result.returncode,0,result.stderr)
                 self.assertIn("couldn't read",result.stdout)
                 self.assertTrue(result.stdout.endswith('<new value>'),result.stdout)
+
+    def test_unreadable_saved_value_fails_at_end_of_input(self):
+        for function in ['ask','ask_secret']:
+            with self.subTest(function=function), tempfile.TemporaryDirectory() as directory:
+                result=self.ask_fixture(directory,"FIXTURE='it'\\''s invalid'\n",function,'')
+                self.assertNotEqual(result.returncode,0)
+                self.assertNotIn("couldn't read",result.stdout)
 
     def test_missing_value_accepts_bare_enter_and_saved_value_is_kept(self):
         for function in ['ask','ask_secret']:
