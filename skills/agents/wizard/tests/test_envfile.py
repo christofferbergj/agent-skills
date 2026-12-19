@@ -2,13 +2,10 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import pty
 import select
-import signal
 import stat
 import subprocess
 import tempfile
-import termios
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -123,49 +120,6 @@ class DotenvValues(unittest.TestCase):
                 self.assertIn('missing.py',result.stderr)
                 self.assertNotIn(self.WARNING,result.stdout)
                 self.assertTrue(result.stdout.endswith('<typed>'),result.stdout)
-
-    def read_pty(self,leader,marker):
-        seen=b''
-        while marker is None or marker not in seen:
-            ready,_,_=select.select([leader],[],[],10 if marker else 0.2)
-            if not ready:
-                self.assertIsNone(marker,seen)
-                return seen
-            try:
-                seen+=os.read(leader,4096)
-            except OSError:
-                return seen
-        return seen
-
-    def test_secret_typed_while_the_file_is_read_again_stays_hidden(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path,command,environment=self.ask_script(directory,self.UNREADABLE,'ask_secret')
-            leader,follower=pty.openpty()
-            with subprocess.Popen(command,env=environment,stdin=follower,stdout=follower,stderr=follower,start_new_session=True) as process:
-                shown=self.read_pty(leader,b'Fixture value ')
-                path.write_text('OTHER=fixed\n')
-                os.write(leader,b'\n')
-                # The newline after the hidden input: the file is being read again now.
-                shown+=self.read_pty(leader,b'\r\n')
-                os.write(leader,b'typed-secret\n')
-                process.wait(timeout=10)
-            shown+=self.read_pty(leader,None)
-            self.assertEqual(shown.count(b'typed-secret'),1,shown)
-            self.assertTrue(shown.endswith(b'<typed-secret>'),shown)
-            self.assertTrue(termios.tcgetattr(follower)[3]&termios.ECHO)
-            os.close(leader);os.close(follower)
-
-    def test_ctrl_c_at_a_held_secret_prompt_turns_echo_back_on(self):
-        with tempfile.TemporaryDirectory() as directory:
-            _,command,environment=self.ask_script(directory,self.UNREADABLE,'ask_secret')
-            leader,follower=pty.openpty()
-            with subprocess.Popen(command,env=environment,stdin=follower,stdout=follower,stderr=follower,start_new_session=True) as process:
-                self.read_pty(leader,b'Fixture value ')
-                process.send_signal(signal.SIGINT)
-                process.wait(timeout=10)
-            self.assertEqual(process.returncode,-signal.SIGINT)
-            self.assertTrue(termios.tcgetattr(follower)[3]&termios.ECHO)
-            os.close(leader);os.close(follower)
 
     def test_bare_enter_reads_the_fixed_file_again_and_offers_its_value(self):
         for function in ['ask','ask_secret']:

@@ -125,24 +125,14 @@ ask() {
   printf -v "$key" '%s' "$input"
 }
 
-# ask_secret KEY "Prompt" is like ask, but input is hidden. Once it warns, echo
-# stays off until it returns, so keys typed while it reads the file again stay
-# hidden too, and Ctrl-C turns echo back on first. A wizard that traps Ctrl-C
-# itself keeps that trap, and echo comes back between prompts.
+# ask_secret KEY "Prompt" is like ask, but input is hidden.
 ask_secret() {
-  local key="$1" prompt="$2" current input rc=0 existing_rc tty=""
+  local key="$1" prompt="$2" current input rc=0 existing_rc
   while :; do
     existing_rc=0
     current=$(_existing "$key" && printf "\001") || existing_rc=$?
     current=${current%$'\001'}
-    if (( existing_rc == 3 )); then
-      _warn_unreadable
-      if [[ -t 0 && -z "$tty" && -z "$(trap -p INT)" ]]; then
-        tty=$(stty -g)
-        trap 'stty "$tty"; trap - INT; kill -INT $$' INT
-        stty -echo
-      fi
-    fi
+    (( existing_rc == 3 )) && _warn_unreadable
     if [[ -n "$current" ]]; then
       printf '  %s%s%s %s[Enter keeps current]%s ' "$BOLD" "$prompt" "$RESET" "$DIM" "$RESET"
     else
@@ -153,7 +143,6 @@ ask_secret() {
     printf '\n'
     (( existing_rc == 3 && !rc )) && [[ -z "$input" ]] || break
   done
-  if [[ -n "$tty" ]]; then stty "$tty"; trap - INT; fi
   if (( rc )) && [[ -z "$input" ]]; then return 1; fi
   [[ -z "$input" && -n "$current" ]] && input="$current"
   printf -v "$key" '%s' "$input"
