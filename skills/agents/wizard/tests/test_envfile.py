@@ -116,7 +116,7 @@ class DotenvValues(unittest.TestCase):
             environment['WIZARD_ENV_HELPER']=str(Path(directory)/'missing.py')
             result=subprocess.run(command,input='\nreplacement\n',env=environment,capture_output=True,text=True,timeout=10)
             self.assertEqual(result.returncode,1)
-            self.assertIn('Missing '+environment['WIZARD_ENV_HELPER'],result.stderr)
+            self.assertIn("Can't read "+environment['WIZARD_ENV_HELPER'],result.stderr)
             self.assertEqual(result.stdout,'')
 
     def test_bare_enter_reads_the_fixed_file_again_and_offers_its_value(self):

@@ -91,8 +91,8 @@ confirm() {
 
 # Literal dotenv helper copied beside the generated wizard.
 WIZARD_ENV_HELPER="${WIZARD_ENV_HELPER:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/envfile.py}"
-# Python exits 2 for a missing helper too, which would pass for an unreadable ENV_FILE.
-[[ -f "$WIZARD_ENV_HELPER" ]] || { printf 'Missing %s: copy envfile.py beside this wizard.\n' "$WIZARD_ENV_HELPER" >&2; exit 1; }
+# Python exits 2 for a missing or unreadable helper too, which would pass for an unreadable ENV_FILE.
+[[ -f "$WIZARD_ENV_HELPER" && -r "$WIZARD_ENV_HELPER" ]] || { printf "Can't read %s: copy envfile.py beside this wizard.\n" "$WIZARD_ENV_HELPER" >&2; exit 1; }
 
 # _existing KEY: current value of KEY in ENV_FILE, if any, read by the helper.
 # Returns 1 when KEY isn't saved, and 2 when the helper can't read ENV_FILE, so
