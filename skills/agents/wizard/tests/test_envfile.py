@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import select
 import stat
 import subprocess
 import tempfile
@@ -14,6 +15,9 @@ spec.loader.exec_module(envfile)
 
 
 class DotenvValues(unittest.TestCase):
+    UNREADABLE="FIXTURE='it'\\''s invalid'\n"
+    WARNING='saving to it will fail: fix it'
+
     def test_literal_values_round_trip_through_node_and_preserve_following_record(self):
         values=['', ' spaces ', "it's literal", 'a"b', "both '\" quotes", 'slash\\', '$literal', 'first\nsecond', 'first\nsecond\n', 'hash#value', 'with`backtick', 'single\' and ` tick', 'literal\\nsequence']
         with tempfile.TemporaryDirectory() as directory:
@@ -74,36 +78,74 @@ class DotenvValues(unittest.TestCase):
             self.assertNotIn("it's literal",result.stdout+result.stderr)
             self.assertEqual([v for k,_,v in envfile.records(path.read_text()) if k=='FIXTURE'],["it's literal"])
 
-    def ask_fixture(self,directory,env_text,function,typed):
+    def ask_script(self,directory,env_text,function):
         path=Path(directory)/'.env'
         path.write_text(env_text)
         library=(ROOT/'template.sh').read_text().split('run_wizard() {',1)[0]
         script=Path(directory)/'fixture.sh'
         script.write_text(library+f'\n{function} FIXTURE "Fixture value"\nprintf "<%s>" "$FIXTURE"\n')
         environment={**os.environ,'ENV_FILE':str(path),'WIZARD_ENV_HELPER':str(ROOT/'envfile.py')}
-        return subprocess.run(['bash',str(script)],input=typed,env=environment,capture_output=True,text=True,timeout=10)
+        return path,['bash',str(script)],environment
 
-    def test_unreadable_saved_value_asks_again_on_bare_enter(self):
+    def ask_fixture(self,directory,env_text,function,typed):
+        _,command,environment=self.ask_script(directory,env_text,function)
+        return subprocess.run(command,input=typed,env=environment,capture_output=True,text=True,timeout=10)
+
+    def test_unreadable_file_warns_before_each_prompt_and_takes_a_typed_value(self):
         for function in ['ask','ask_secret']:
             with self.subTest(function=function), tempfile.TemporaryDirectory() as directory:
-                result=self.ask_fixture(directory,"FIXTURE='it'\\''s invalid'\n",function,'\nnew value\n')
+                result=self.ask_fixture(directory,self.UNREADABLE,function,'\nnew value\n')
                 self.assertEqual(result.returncode,0,result.stderr)
-                self.assertIn("couldn't read",result.stdout)
+                self.assertEqual(result.stdout.count(self.WARNING),2,result.stdout)
                 self.assertTrue(result.stdout.endswith('<new value>'),result.stdout)
+                if function=='ask_secret':
+                    # Only ask_secret prints its prompt when input isn't a terminal.
+                    parts=result.stdout.split('Fixture value')
+                    self.assertEqual([self.WARNING in part for part in parts],[True,True,False],result.stdout)
 
-    def test_unreadable_saved_value_fails_at_end_of_input(self):
+    def test_unreadable_file_fails_at_end_of_input_after_one_warning(self):
         for function in ['ask','ask_secret']:
             with self.subTest(function=function), tempfile.TemporaryDirectory() as directory:
-                result=self.ask_fixture(directory,"FIXTURE='it'\\''s invalid'\n",function,'')
+                result=self.ask_fixture(directory,self.UNREADABLE,function,'')
                 self.assertNotEqual(result.returncode,0)
-                self.assertNotIn("couldn't read",result.stdout)
+                self.assertEqual(result.stdout.count(self.WARNING),1,result.stdout)
+
+    def test_missing_helper_stops_the_wizard_before_any_prompt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _,command,environment=self.ask_script(directory,'FIXTURE=saved\n','ask')
+            environment['WIZARD_ENV_HELPER']=str(Path(directory)/'missing.py')
+            result=subprocess.run(command,input='\nreplacement\n',env=environment,capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,1)
+            self.assertIn("Can't read "+environment['WIZARD_ENV_HELPER'],result.stderr)
+            self.assertEqual(result.stdout,'')
+
+    def test_bare_enter_reads_the_fixed_file_again_and_offers_its_value(self):
+        for function in ['ask','ask_secret']:
+            with self.subTest(function=function), tempfile.TemporaryDirectory() as directory:
+                path,command,environment=self.ask_script(directory,self.UNREADABLE,function)
+                with subprocess.Popen(command,env=environment,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0) as process:
+                    before=b''
+                    while self.WARNING.encode() not in before:
+                        ready,_,_=select.select([process.stdout],[],[],10)
+                        self.assertTrue(ready,before)
+                        chunk=os.read(process.stdout.fileno(),4096)
+                        self.assertTrue(chunk,before)
+                        before+=chunk
+                    path.write_text("FIXTURE='saved'\n")
+                    after,errors=process.communicate(b'\n\n',timeout=10)
+                output=(before+after).decode()
+                self.assertEqual(process.returncode,0,errors)
+                self.assertEqual(output.count(self.WARNING),1,output)
+                self.assertTrue(output.endswith('<saved>'),output)
+                if function=='ask_secret':
+                    self.assertEqual(output.count('[Enter keeps current]'),1,output)
 
     def test_missing_value_accepts_bare_enter_and_saved_value_is_kept(self):
         for function in ['ask','ask_secret']:
             with self.subTest(function=function), tempfile.TemporaryDirectory() as directory:
                 result=self.ask_fixture(directory,'OTHER=kept\n',function,'\n')
                 self.assertEqual(result.returncode,0,result.stderr)
-                self.assertNotIn("couldn't read",result.stdout)
+                self.assertNotIn(self.WARNING,result.stdout)
                 self.assertTrue(result.stdout.endswith('<>'),result.stdout)
                 result=self.ask_fixture(directory,'FIXTURE="first\\nsecond\\n"\n',function,'\n')
                 self.assertEqual(result.returncode,0,result.stderr)
