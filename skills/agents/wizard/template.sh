@@ -91,10 +91,12 @@ confirm() {
 
 # Literal dotenv helper copied beside the generated wizard.
 WIZARD_ENV_HELPER="${WIZARD_ENV_HELPER:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/envfile.py}"
+# Python exits 2 for a missing helper too, which would pass for an unreadable ENV_FILE.
+[[ -f "$WIZARD_ENV_HELPER" ]] || { printf 'Missing %s: copy envfile.py beside this wizard.\n' "$WIZARD_ENV_HELPER" >&2; exit 1; }
 
 # _existing KEY: current value of KEY in ENV_FILE, if any, read by the helper.
-# Returns 1 when KEY isn't saved, and 3 when the helper can't read ENV_FILE, so
-# the caller warns and asks again. Any other failure prints its own error.
+# Returns 1 when KEY isn't saved, and 2 when the helper can't read ENV_FILE, so
+# the caller warns and asks again.
 _existing() {
   [[ -f "$ENV_FILE" ]] || return 1
   python3 "$WIZARD_ENV_HELPER" read "$ENV_FILE" "$1"
@@ -112,13 +114,13 @@ ask() {
     existing_rc=0
     current=$(_existing "$key" && printf "\001") || existing_rc=$?
     current=${current%$'\001'}
-    (( existing_rc == 3 )) && _warn_unreadable
+    (( existing_rc == 2 )) && _warn_unreadable
     # Readline needs the colour codes wrapped in \001..\002 to place the cursor.
     p="  $s$BOLD$e$prompt$s$RESET$e "
     [[ -n "$current" ]] && p+="$s$DIM${e}[Enter keeps current]$s$RESET$e "
     input=""
     read -e -r -p "$p" input || rc=1
-    (( existing_rc == 3 && !rc )) && [[ -z "$input" ]] || break
+    (( existing_rc == 2 && !rc )) && [[ -z "$input" ]] || break
   done
   if (( rc )) && [[ -z "$input" ]]; then return 1; fi
   [[ -z "$input" && -n "$current" ]] && input="$current"
@@ -132,7 +134,7 @@ ask_secret() {
     existing_rc=0
     current=$(_existing "$key" && printf "\001") || existing_rc=$?
     current=${current%$'\001'}
-    (( existing_rc == 3 )) && _warn_unreadable
+    (( existing_rc == 2 )) && _warn_unreadable
     if [[ -n "$current" ]]; then
       printf '  %s%s%s %s[Enter keeps current]%s ' "$BOLD" "$prompt" "$RESET" "$DIM" "$RESET"
     else
@@ -141,7 +143,7 @@ ask_secret() {
     input=""
     read -rs input || rc=1
     printf '\n'
-    (( existing_rc == 3 && !rc )) && [[ -z "$input" ]] || break
+    (( existing_rc == 2 && !rc )) && [[ -z "$input" ]] || break
   done
   if (( rc )) && [[ -z "$input" ]]; then return 1; fi
   [[ -z "$input" && -n "$current" ]] && input="$current"

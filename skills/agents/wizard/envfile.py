@@ -84,11 +84,6 @@ def upsert(path, key, value):
             os.unlink(temporary)
 
 
-def fail(error, code):
-    print('Wizard dotenv operation failed: ' + str(error), file=sys.stderr)
-    return code
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation', choices=['read', 'write'])
@@ -101,17 +96,14 @@ def main():
         if arguments.operation == 'write':
             upsert(arguments.path, arguments.key, sys.stdin.read())
         else:
-            try:
-                values = [value for name, _, value in records(arguments.path.read_text()) if name == arguments.key]
-            except (OSError, ValueError) as error:
-                # Python and argparse exit 2 on their own failures, so a file read gets 3.
-                return fail(error, 3)
+            values = [value for name, _, value in records(arguments.path.read_text()) if name == arguments.key]
             if not values:
                 return 1
             print(values[-1], end='')
         return 0
     except (OSError, ValueError) as error:
-        return fail(error, 2)
+        print('Wizard dotenv operation failed: ' + str(error), file=sys.stderr)
+        return 2
 
 
 if __name__ == '__main__':

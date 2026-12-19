@@ -110,16 +110,14 @@ class DotenvValues(unittest.TestCase):
                 self.assertNotEqual(result.returncode,0)
                 self.assertEqual(result.stdout.count(self.WARNING),1,result.stdout)
 
-    def test_helper_failure_other_than_reading_the_file_does_not_blame_it(self):
-        for function in ['ask','ask_secret']:
-            with self.subTest(function=function), tempfile.TemporaryDirectory() as directory:
-                _,command,environment=self.ask_script(directory,'FIXTURE=saved\n',function)
-                environment['WIZARD_ENV_HELPER']=str(Path(directory)/'missing.py')
-                result=subprocess.run(command,input='typed\n',env=environment,capture_output=True,text=True,timeout=10)
-                self.assertEqual(result.returncode,0,result.stderr)
-                self.assertIn('missing.py',result.stderr)
-                self.assertNotIn(self.WARNING,result.stdout)
-                self.assertTrue(result.stdout.endswith('<typed>'),result.stdout)
+    def test_missing_helper_stops_the_wizard_before_any_prompt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _,command,environment=self.ask_script(directory,'FIXTURE=saved\n','ask')
+            environment['WIZARD_ENV_HELPER']=str(Path(directory)/'missing.py')
+            result=subprocess.run(command,input='\nreplacement\n',env=environment,capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,1)
+            self.assertIn('Missing '+environment['WIZARD_ENV_HELPER'],result.stderr)
+            self.assertEqual(result.stdout,'')
 
     def test_bare_enter_reads_the_fixed_file_again_and_offers_its_value(self):
         for function in ['ask','ask_secret']:
