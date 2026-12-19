@@ -16,11 +16,13 @@
 ## Local adaptations to preserve
 
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply; this list holds only this skill's own divergences.
-- Copy envfile.py beside the wizard and require Python 3. Serialize literal dotenv values without shell evaluation, preserve complete multiline records and file modes, and verify the actual consumer; reject unsupported quoting before writes. `ask` and `ask_secret` print a sentinel after the helper's value only when it succeeds, so the capture keeps both its exit code and a value's trailing newlines. The helper reads the whole file, so its exit 2 means it couldn't read `ENV_FILE`, and the re-prompt warning names the file rather than a saved key.
+- Copy envfile.py beside the wizard and require Python 3. Serialize literal dotenv values without shell evaluation, preserve complete multiline records and file modes, and verify the actual consumer; reject unsupported quoting before writes. `ask` and `ask_secret` print a sentinel after the helper's value only when it succeeds, so the capture keeps both its exit code and a value's trailing newlines. The helper reads the whole file, so its exit 2 means it couldn't read `ENV_FILE`, and it can't write that file either. So the warning names the file rather than a saved key, comes before each prompt, says saving will fail, and asks the user to fix the file; a bare Enter reads it again and, once it reads, offers its value.
 - Step 4 points at the helper's unit tests.
 - Triggers on any script, scheduled or not, that needs a human to act. Each stage names the account it runs as by email or ID, checks its readable result right away, repeats on `❌`, and the run ends with every check marked `✅` or `❌`. The owner found this walk-through far easier to follow than a list of steps.
 
 Local maintenance on 2026-10-20: Make the Readline end-marker expansion explicit before a literal bracket; display/control bytes remain identical, Bash syntax and error-level ShellCheck pass. This local repair leaves the upstream reviewed-through position unchanged.
+
+Local maintenance on 2026-12-19: An unreadable `ENV_FILE` used to cost the user every typed value, because the first `write_env` failed on the same file. `ask` and `ask_secret` now warn before the prompt that saving will fail, and read the file again on each bare Enter, so fixing it mid-run keeps the run going. This local repair leaves the upstream reviewed-through position unchanged.
 
 ## Maintenance
 
