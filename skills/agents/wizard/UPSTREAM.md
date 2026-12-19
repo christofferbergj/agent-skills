@@ -22,7 +22,7 @@
 
 Local maintenance on 2026-10-20: Make the Readline end-marker expansion explicit before a literal bracket; display/control bytes remain identical, Bash syntax and error-level ShellCheck pass. This local repair leaves the upstream reviewed-through position unchanged.
 
-Local maintenance on 2026-12-19: An unreadable `ENV_FILE` used to cost the user every typed value, because the first `write_env` failed on the same file. `ask` and `ask_secret` now warn before the prompt that saving will fail, and read the file again on each bare Enter, so fixing it mid-run keeps the run going. This local repair leaves the upstream reviewed-through position unchanged.
+Local maintenance on 2026-12-19: With an unreadable `ENV_FILE`, a user lost every value typed before the first `write_env` failed on that file, and fixing the file didn't help the prompt in front of them. The warning and reread that Local adaptations records fix both for a user who fixes the file. This local repair leaves the upstream reviewed-through position unchanged.
 
 ## Maintenance
 
