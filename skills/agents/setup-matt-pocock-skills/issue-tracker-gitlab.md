@@ -2,7 +2,7 @@
 
 Issues and specs for this repo live as GitLab issues. Use the [`glab`](https://gitlab.com/gitlab-org/cli) CLI for all operations.
 
-Preflight the installed CLI's help, authentication, resolved project, and supported tracker features before writes. Pass multiline issue descriptions through the body-file form below. For multiline notes, use structured connector arguments or a UTF-8 JSON body file with `glab api <endpoint> --method POST --input <file>`; notes use `projects/:id/issues/<iid>/notes` with `body`. Verify the endpoint and fields for the installed server. Write JSON through a file API and never interpolate its contents into shell code. See [glab api](https://docs.gitlab.com/cli/api/).
+Preflight the installed CLI's help, authentication, resolved project, and supported tracker features before writes. Pass multiline issue descriptions through the body-file form below. For multiline notes, use structured connector arguments or a UTF-8 JSON body file with `glab api <endpoint> --method POST --input <file>`; issue notes use `projects/:id/issues/<iid>/notes` and MR notes `projects/:id/merge_requests/<iid>/notes`, each with `body`. Verify the endpoint and fields for the installed server. Write JSON through a file API and never interpolate its contents into shell code. See [glab api](https://docs.gitlab.com/cli/api/).
 
 ## Conventions
 
