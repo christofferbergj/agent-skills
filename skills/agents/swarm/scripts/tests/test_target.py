@@ -39,6 +39,8 @@ class TargetResolution(unittest.TestCase):
         self.config.write_text(json.dumps(CONFIG))
         self.credits=None
         self.fetches=0
+        self.limits=None
+        self.reads=0
 
     def tearDown(self):
         self.directory.cleanup()
@@ -52,9 +54,13 @@ class TargetResolution(unittest.TestCase):
         self.fetches+=1
         return self.credits
 
+    def read_limits(self):
+        self.reads+=1
+        return self.limits
+
     def run_target(self,role,parent='claude-code',now=NOW,mac=True,extra=()):
         stream=StringIO()
-        with patch.dict(os.environ,{'PSTACK_CONFIG':str(self.config),'CODEX_HOME':str(self.home),'XDG_CACHE_HOME':str(self.home/'cache')}),patch.object(sys,'argv',['target.py','--parent',parent,*extra,role]),patch.object(target.time,'time',return_value=now),patch.object(target,'fetch_reset_credits',self.fetch),patch.object(target,'has_mac_desktop',return_value=mac),redirect_stdout(stream):
+        with patch.dict(os.environ,{'PSTACK_CONFIG':str(self.config),'CODEX_HOME':str(self.home),'XDG_CACHE_HOME':str(self.home/'cache')}),patch.object(sys,'argv',['target.py','--parent',parent,*extra,role]),patch.object(target.time,'time',return_value=now),patch.object(target,'fetch_reset_credits',self.fetch),patch.object(target,'read_rate_limits',self.read_limits),patch.object(target,'has_mac_desktop',return_value=mac),redirect_stdout(stream):
             self.assertEqual(target.main(),0)
         return json.loads(stream.getvalue())
 
@@ -169,6 +175,55 @@ class TargetResolution(unittest.TestCase):
             self.log('a.jsonl',event(96,resets=resets))
             (self.home/'cache'/'pstack'/'codex-reset-credits.json').unlink()
             self.assertNotIn('banked reset',self.run_target('review-full')['reason'],resets)
+
+    def reserve(self,reserve,balance='12345.6789010000',usage=CONFIG['codexUsage'],spend_control=False,**credits):
+        self.config.write_text(json.dumps({**CONFIG,'codexUsage':{**usage,'creditReserve':reserve}}))
+        self.limits={'rateLimits':{'limitId':'codex','credits':{'hasCredits':True,'unlimited':False,'balance':balance,**credits},'spendControlReached':spend_control}}
+
+    def test_credits_above_the_reserve_keep_codex_running_at_standard_speed(self):
+        # A lapsing banked reset would keep fast mode, which costs double the credits.
+        self.credits=[NOW+DAY]
+        self.log('a.jsonl',event(100,resets=NOW+2*DAY))
+        for balance,unlimited,named in [('12345.6789010000',False,'12345.678901'),('5000.001',False,'5000.001'),('0',True,'unlimited')]:
+            self.reserve(5000,balance,unlimited=unlimited)
+            for role,extra in [('review-full',()),('computer-use',()),('review-full',('--review-loop',)),('review-delta',('--review-loop',))]:
+                result=self.run_target(role,extra=extra)
+                self.assertEqual((result['run'],result['model'],result['serviceTier']),('codex','gpt-fixture','default'),(role,extra))
+                self.assertEqual(result['note'],f'ChatGPT credits cover this run at standard speed: balance {named}, keeping 5000; Codex usage 0% left until 2027-01-17T08:00Z')
+            self.assertEqual(self.run_target('interrogate-reviewers')['seats'][2]['alternate']['serviceTier'],'default')
+
+    def test_credits_at_the_reserve_or_unread_fall_back(self):
+        self.log('a.jsonl',event(100))
+        for reserve,settings,named in [(5000,{'balance':'5000'},'5000.0'),(5000,{'hasCredits':False},'0'),(5000,{'spend_control':True},'0'),(5000,{'balance':'plenty'},'unknown'),(5000,{'balance':None},'unknown'),(5000,{'balance':'inf'},'unknown'),(-1,{'balance':'0'},'0.0')]:
+            self.reserve(reserve,**settings)
+            for extra in ((),('--review-loop',)):
+                result=self.run_target('review-full',extra=extra)
+                self.assertEqual(result['run'],'fallback',(settings,extra))
+                self.assertIn(f"ChatGPT credits don't cover it: balance {named}, keeping {reserve}",result['reason'])
+        self.reserve(5000)
+        self.limits=None
+        self.assertIn('balance unknown',self.run_target('review-full')['reason'])
+
+    def test_the_reserve_bounds_an_empty_window_that_no_other_rule_skips(self):
+        for usage,resets,extra in [({'skipWhenLeft':0},NOW+DAY,()),({},None,('--review-loop',))]:
+            self.log('a.jsonl',event(100,resets=resets))
+            for balance,run,tier in [('5001','codex','default'),('5000','fallback',None)]:
+                self.reserve(5000,balance,usage=usage)
+                result=self.run_target('review-full',extra=extra)
+                self.assertEqual((result['run'],result.get('serviceTier')),(run,tier),(usage,balance))
+
+    def test_credits_are_read_only_with_a_reserve_and_no_plan_usage_to_spend(self):
+        self.reserve(5000)
+        self.log('a.jsonl',event(10))
+        self.assertEqual(self.run_target('review-full')['serviceTier'],'priority')
+        self.reserve(5000,usage={'skipWhenLeft':0})
+        self.log('a.jsonl',event(99.9))
+        self.assertEqual(self.run_target('review-full')['run'],'codex')
+        self.log('a.jsonl',event(100))
+        for reserve in (None,'5000'):
+            self.reserve(reserve)
+            self.assertEqual(self.run_target('review-full')['run'],'fallback')
+        self.assertEqual(self.reads,0)
 
     def test_a_window_shorter_than_a_day_keeps_no_floor(self):
         # With a day's slack, even pace asks nothing of a 5-hour window, so only a floor could slow it.

@@ -3,7 +3,8 @@
 
 Reads PSTACK_CONFIG or ~/.config/pstack/config.json. Every key is optional:
 
-  {"codexUsage": {"skipWhenLeft": 5, "paceSlackHours": 24, "floorPercent": 25, "reservePerDay": 15},
+  {"codexUsage": {"skipWhenLeft": 5, "paceSlackHours": 24, "floorPercent": 25, "reservePerDay": 15,
+                  "creditReserve": 5000},
    "claude-code": {
      "review": {"providerInstanceId": "codex", "model": "gpt-6.3-astra",
                 "effort": {"full": "xhigh", "delta": "high"}, "serviceTier": "priority"},
@@ -30,7 +31,11 @@ still be spent down. A window under either line drops it to "default" unless a b
 expires before that window resets: such a reset lapses unless redeemed now, so fast mode runs
 on, to skipWhenLeft for a cross-vendor target, and the note names its expiry. A reset that outlasts the window keeps
 its worth for a later week and keeps nothing fast. Below skipWhenLeft percent left, a
-cross-vendor target becomes run "fallback", except with --review-loop, which requires zero remaining in a window with a future reset. Claude targets carry no speed.
+cross-vendor target becomes run "fallback", except with --review-loop, which requires zero remaining in a window, with a future reset unless creditReserve is set. Claude targets carry no speed.
+With creditReserve set, which has no default because credits cost money, a Codex target that would
+fall back, or whose window is empty, runs at "default" speed instead while the account's ChatGPT
+credits are above that reserve, and falls back at or below it or when the balance can't be read.
+`codex app-server` gives the balance at each such dispatch, so work already running can go below it.
 Usage comes from the newest local snapshot across $CODEX_HOME/sessions and
 $CODEX_HOME/archived_sessions. Banked resets come from
 `codex app-server`, cached for an hour per Codex account, and are read only when a window is
@@ -114,7 +119,7 @@ CLAUDE_MODELS = ('opus', 'sonnet', 'haiku', 'fable')
 ALIASES = ('inherit-parent', 'auto')
 EFFORTS = ('low', 'medium', 'high', 'xhigh')
 BUDGET_STEPS = {'large': 0, 'medium': -1, 'small': -2}
-THRESHOLDS = {'skipWhenLeft': 5, 'paceSlackHours': 24, 'floorPercent': 25, 'reservePerDay': 15}
+THRESHOLDS = {'skipWhenLeft': 5, 'paceSlackHours': 24, 'floorPercent': 25, 'reservePerDay': 15, 'creditReserve': None}
 # Bounds that keep the usage scan to a few small reads.
 DAY_DIRS, LOGS, TAIL_BYTES = 7, 8, 256 * 1024
 # Banked resets change a few times a month, so one app-server read serves an hour.
@@ -359,6 +364,20 @@ def codex_account(home):
     return f'{home.resolve()}:{account}'
 
 
+def credit_balance(result):
+    """Return the ChatGPT credits Codex may spend, infinity when unlimited, or None when the reading lacks them."""
+    limits = table(table(result).get('rateLimits'))
+    credits = table(limits.get('credits'))
+    if limits.get('spendControlReached') is True or credits.get('hasCredits') is False:
+        return 0
+    if credits.get('unlimited') is True:
+        return math.inf
+    try:
+        return number(float(credits.get('balance')))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def reset_credits(cache, account, now):
     """Return the expiry times of the account's banked resets, None for one that never expires, or None when unknown."""
     try:
@@ -498,12 +517,22 @@ def resolve_counterpart(parent, role, config, codex_model, usage, read_banked, *
     tightest = min(usage['windows'], key=lambda window: (window['left'], window['resets'] is None))
     left = tightest['left'] if review_loop else round(tightest['left'])
     target['usage'] = {'left': left, 'seenAt': usage['seen']}
+    settings = thresholds(config)
+    reserve = settings['creditReserve']
     if review_loop:
         skip = left == 0 and tightest['resets'] is not None
     else:
-        skip = left < thresholds(config)['skipWhenLeft']
-    if skip:
-        reason, expiries = describe(left, tightest['resets']), read_banked()
+        skip = left < settings['skipWhenLeft']
+    if skip or tightest['left'] == 0 and reserve is not None:
+        reason = describe(left, tightest['resets'])
+        if reserve is not None:
+            balance = credit_balance(read_rate_limits())
+            credits = f"balance {'unknown' if balance is None else 'unlimited' if balance == math.inf else balance}, keeping {reserve}"
+            if balance is not None and balance > max(reserve, 0):
+                target.update(serviceTier='default', note=f'ChatGPT credits cover this run at standard speed: {credits}; {reason}')
+                return target, effort
+            reason += f"; ChatGPT credits don't cover it: {credits}"
+        expiries = read_banked()
         if expiries and tightest['resets'] is not None and lapsing(expiries, tightest):
             reason += f'; a banked reset expiring {first_lapse(expiries, tightest)} lapses first; the reset guard redeems it before it expires'
         return {'role': role, 'run': 'fallback', 'reason': reason, 'usage': target['usage']}, effort

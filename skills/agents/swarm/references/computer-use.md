@@ -1,6 +1,6 @@
 # Computer Use delegate
 
-A Claude session hands a check that needs Computer Use to Codex, which runs it on the user's ChatGPT plan. The caller has already chosen Computer Use over agent-browser for the check; this route runs it.
+A Claude session hands a check that needs Computer Use to Codex, which runs it on the user's ChatGPT plan, or on credits when the target's note says so. The caller has already chosen Computer Use over agent-browser for the check; this route runs it.
 
 ## 1. Resolve the target
 
