@@ -32,7 +32,7 @@ expires before that window resets: such a reset lapses unless redeemed now, so f
 on, to skipWhenLeft for a cross-vendor target, and the note names its expiry. A reset that outlasts the window keeps
 its worth for a later week and keeps nothing fast. Below skipWhenLeft percent left, a
 cross-vendor target becomes run "fallback", except with --review-loop, which requires zero remaining in a window, with a future reset unless creditReserve is set. Claude targets carry no speed.
-With creditReserve set, which has no default because credits cost money, a Codex target that would
+With creditReserve set, which has no default because credits cost money, a cross-vendor Codex target that would
 fall back, or whose window is empty, runs at "default" speed instead while the account's ChatGPT
 credits are above that reserve, and falls back at or below it or when the balance can't be read.
 `codex app-server` gives the balance at each such dispatch, so work already running, or a run this
