@@ -32,7 +32,7 @@ const NOT_ATTACHED = /^\*\*Not attached:\*\*[ \t]*\S/m;
 // arbitrary CLI diagnostics and the older "Result: ...; the after shot ..." wording.
 const UPLOAD_REFUSAL =
   /\bgh\s+pr\s+(?:create|edit)\b[^\n]*?--attach\b[^\n]*?(?:\breturned\s+\S.*?\s+for\s+\w|\bResult:\s*\w.*?[.;]\s+(?:Capture:\s*)?\w)/i;
-const LIMITS = /^\*\*Limits:\*\*[ \t]*\S/m;
+const LIMITS = /^\*\*Limits:\*\*(?:[ \t]*\S|\s+(?:[-*+]|\d+\.)[ \t]+\S)/m;
 const REVIEW_STATUS = /^\*\*(?:Reviewed|Not reviewed):\*\*[ \t]*\S/;
 
 class UsageError extends Error {}
