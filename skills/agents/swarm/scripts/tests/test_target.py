@@ -195,13 +195,13 @@ class TargetResolution(unittest.TestCase):
 
     def test_credits_at_the_reserve_or_unread_fall_back(self):
         self.log('a.jsonl',event(100))
-        below,unknown='s are at or below the reserve of ',' balance unknown'
+        below,unknown='no spendable ChatGPT credits above the reserve of ','ChatGPT credit balance unknown'
         for reserve,settings,named in [(5000,{'balance':'5000'},below),(5000,{'balance':'4321.5'},below),(5000,{'hasCredits':False},below),(5000,{'spend_control':True},below),(5000,{'balance':'plenty'},unknown),(5000,{'balance':None},unknown),(5000,{'balance':'inf'},unknown),(-1,{'balance':'0'},below)]:
             self.reserve(reserve,**settings)
             for extra in ((),('--review-loop',)):
                 result=self.run_target('review-full',extra=extra)
                 self.assertEqual(result['run'],'fallback',(settings,extra))
-                self.assertIn(f'; ChatGPT credit{named}',result['reason'])
+                self.assertIn(f'; {named}',result['reason'])
                 self.assertNotIn('4321',result['reason'])
         self.reserve(5000)
         self.limits=None

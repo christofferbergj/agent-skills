@@ -535,7 +535,7 @@ def resolve_counterpart(parent, role, config, codex_model, usage, read_banked, *
             if balance is not None and balance > max(reserve, 0):
                 target.update(serviceTier='default', note=f'ChatGPT credits above the reserve of {reserve} cover this run at standard speed; {reason}')
                 return target, effort
-            reason += '; ChatGPT credit balance unknown' if balance is None else f'; ChatGPT credits are at or below the reserve of {reserve}'
+            reason += '; ChatGPT credit balance unknown' if balance is None else f'; no spendable ChatGPT credits above the reserve of {reserve}'
         expiries = read_banked()
         if expiries and tightest['resets'] is not None and lapsing(expiries, tightest):
             reason += f'; a banked reset expiring {first_lapse(expiries, tightest)} lapses first; the reset guard redeems it before it expires'
