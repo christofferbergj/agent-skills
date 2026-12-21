@@ -1,6 +1,6 @@
 ---
 name: benchmark-checklist
-description: "Use in a Pstack task before trusting measured performance, reporting a regression, or comparing eval results."
+description: "Vet a perf measurement (limiter, tuning, limits, errors, repeatability, relevance, and whether the work happened) before you report or act on it. Use in a Pstack task when you run a benchmark or report a speedup or regression you measured."
 ---
 
 # Benchmark checklist
