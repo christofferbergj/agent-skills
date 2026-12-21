@@ -223,6 +223,14 @@ class Picker(unittest.TestCase):
         _, result = self.run_picker("--held", f"work={newer}", "--held", f"work={older}")
         self.assertEqual((result["pick"], self.states(result)["work"]), ("own", "held"))
 
+    def test_one_flag_takes_several_values_like_listed(self):
+        self.reading("work", [window("seven_day", 30)], age=timedelta(minutes=2))
+        self.reading("own", [window("seven_day", 30)], age=timedelta(minutes=2))
+        now = stamp(-timedelta(minutes=1))
+        code, result = self.run_picker("--model", *models(), "--held", f"work={now}", f"own={now}", model=())
+        self.assertEqual(code, 0, result)
+        self.assertEqual((self.states(result)["work"], self.states(result)["own"]), ("held", "held"))
+
     def test_a_standing_rules_order_replaces_the_configured_one(self):
         self.out("work")
         self.assertEqual(self.run_picker("--order", "team", "own")[1]["pick"], "team")

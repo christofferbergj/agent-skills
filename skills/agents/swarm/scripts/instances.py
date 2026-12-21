@@ -3,8 +3,8 @@
 account's usage, so no launch or send starts on an account that is out of usage.
 /coordinator's references/usage-limits.md and /swarm's references/t3.md say when to run it.
 
-  instances.py [--home ID] --listed ID=DRIVER [ID=DRIVER...] --model ID=MODEL [--model ID=MODEL...]
-               [--order ID [ID...]] [--held ID=TIME [--held ID=TIME...]] [--unread]
+  instances.py [--home ID] --listed ID=DRIVER [ID=DRIVER...] --model ID=MODEL [ID=MODEL...]
+               [--order ID [ID...]] [--held ID=TIME [ID=TIME...]] [--unread]
 
 --listed names each instance a task may run on, with its driverKind, such as
 claudeAgent=claudeAgent or codex=codex, and must include the home when one is given. The order is the home, then
@@ -171,9 +171,9 @@ def main() -> None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--home", help="the project's home instance")
     parser.add_argument("--listed", required=True, nargs="+", type=_pair, metavar="ID=DRIVER")
-    parser.add_argument("--model", required=True, action="append", type=_pair, metavar="ID=MODEL")
+    parser.add_argument("--model", required=True, nargs="+", action="extend", type=_pair, metavar="ID=MODEL")
     parser.add_argument("--order", nargs="+", metavar="ID", help="an order in place of instanceOrder: a standing rule's, or the listing's own to set a broken configuration aside")
-    parser.add_argument("--held", action="append", default=[], type=_notice, metavar="ID=TIME")
+    parser.add_argument("--held", nargs="+", action="extend", default=[], type=_notice, metavar="ID=TIME")
     parser.add_argument("--unread", action="store_true", help="set T3's readings aside, for another machine")
     args = parser.parse_args()
     drivers, models = dict(args.listed), dict(args.model)

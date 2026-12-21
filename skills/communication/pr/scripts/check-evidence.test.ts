@@ -64,14 +64,27 @@ test("a UI diff needs a screenshot or a Not verified line, and every diff needs 
   );
 });
 
-test("every diff needs a Limits line with text", () => {
+test("every diff needs Limits with text, on its line or as a list below it", () => {
   const missing = [
     "Evidence has no `**Limits:**` line naming what failed, couldn't run, or nobody checked.",
   ];
 
   assert.deepEqual(checkEvidence(body(REVIEWED, ""), ["src/lib/date.ts"]), missing);
-  assert.deepEqual(checkEvidence(body(REVIEWED, "**Limits:**"), ["src/lib/date.ts"]), missing);
+  for (const empty of ["", "\n\n- - -", "\n\n* * *", "\n\n-"]) {
+    assert.deepEqual(
+      checkEvidence(body(REVIEWED, `**Limits:**${empty}`), ["src/lib/date.ts"]),
+      missing,
+    );
+  }
   assert.deepEqual(checkEvidence(body(REVIEWED, "**Limits:** none."), ["src/lib/date.ts"]), []);
+  for (const list of [
+    "\n- no phone",
+    "\n\n- **iOS:** no phone",
+    "\n\n1. no phone",
+    "\n\n1) no phone",
+  ]) {
+    assert.deepEqual(checkEvidence(body(REVIEWED, `**Limits:**${list}`), ["src/lib/date.ts"]), []);
+  }
 });
 
 test("accepts an inline image, an <img> tag, captures GitHub refused, or a surface with a colon, read across line endings", () => {
