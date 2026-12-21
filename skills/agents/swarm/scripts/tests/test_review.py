@@ -77,7 +77,7 @@ class ReviewRestrictions(unittest.TestCase):
     def test_unsupported_model_override_is_unavailable_rather_than_dropped(self):
         help_text='\n'.join(['--safe-mode', '--strict-mcp-config', '--tools', '--permission-mode', '--permission-prompts', '--mcp-config', '--no-session-persistence', '--output-format'])
         with patch.object(review.shutil,'which',return_value='/fixture/claude'),patch.object(review,'run',return_value=subprocess.CompletedProcess([],0,help_text,'')):
-            _,command,reason=review.prepare('codex',Path('.'),'claude-opus-5-5','xhigh')
+            _,command,reason=review.prepare('codex',Path('.'),'claude-opus-5-6','xhigh')
         self.assertIsNone(command)
         self.assertIn('required review restrictions',reason)
 

@@ -91,6 +91,8 @@ Local maintenance on 2026-12-13: `references/execution.md` defers to T3 Code's o
 
 Local maintenance on 2026-12-12: the owner moved Codex work to GPT-6.3 Astra. The sample configuration, T3 reviewer title and test fixtures use that model. The resolver still takes personal choices from configuration. The 131 swarm tests passed.
 
+Local maintenance on 2026-12-21: the owner moved Claude work to Opus 5.6 and Sonnet 5.6. The sample configuration, the `--model` example and the test fixtures name `claude-opus-5-6`; the fixtures' model-scoped usage windows moved with it, since T3 matches those by version. The `opus` and `sonnet` aliases stay, and Claude Code resolves them to 5.6 from 2.1.354. The 133 swarm tests passed.
+
 ## Second source: T3 delegation
 
 - Original author: Oliver Cederborg.
