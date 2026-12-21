@@ -93,6 +93,8 @@ Local maintenance on 2026-12-12: the owner moved Codex work to GPT-6.3 Astra. Th
 
 Local maintenance on 2026-12-21: the owner moved Claude work to Opus 5.6 and Sonnet 5.6. The sample configuration, the `--model` example and the test fixtures name `claude-opus-5-6`; the fixtures' model-scoped usage windows moved with it, since T3 matches those by version. The `opus` and `sonnet` aliases stay, and Claude Code resolves them to 5.6 from 2.1.354. The 133 swarm tests passed.
 
+Local maintenance on 2026-12-21, by the owner's choice: with `codexUsage.creditReserve` set, `scripts/target.py` asks `codex app-server` for the ChatGPT credit balance and keeps a Codex target running at standard speed above that reserve where it would have returned `fallback` (ADR 0004, 2026-12-21). Without the setting nothing changes.
+
 ## Second source: T3 delegation
 
 - Original author: Oliver Cederborg.
