@@ -70,9 +70,19 @@ test("every diff needs Limits with text, on its line or as a list below it", () 
   ];
 
   assert.deepEqual(checkEvidence(body(REVIEWED, ""), ["src/lib/date.ts"]), missing);
-  assert.deepEqual(checkEvidence(body(REVIEWED, "**Limits:**"), ["src/lib/date.ts"]), missing);
+  for (const empty of ["", "\n\n- - -", "\n\n* * *", "\n\n-"]) {
+    assert.deepEqual(
+      checkEvidence(body(REVIEWED, `**Limits:**${empty}`), ["src/lib/date.ts"]),
+      missing,
+    );
+  }
   assert.deepEqual(checkEvidence(body(REVIEWED, "**Limits:** none."), ["src/lib/date.ts"]), []);
-  for (const list of ["\n- no phone", "\n\n- no phone", "\n\n1. no phone"]) {
+  for (const list of [
+    "\n- no phone",
+    "\n\n- **iOS:** no phone",
+    "\n\n1. no phone",
+    "\n\n1) no phone",
+  ]) {
     assert.deepEqual(checkEvidence(body(REVIEWED, `**Limits:**${list}`), ["src/lib/date.ts"]), []);
   }
 });
