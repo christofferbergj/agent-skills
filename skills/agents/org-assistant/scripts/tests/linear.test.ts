@@ -137,6 +137,29 @@ test("a comment on someone else's ticket is pulse, not news", (t) => {
   assert.equal(org.sent().length, 1);
 });
 
+test("a mention under a newer item on the same ticket is still read, once", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  org.note("n1", "issueCommentMention", "ENG-999", linearTime("09:30"));
+  org.note("n2", "issueSubscribed", "ENG-999", linearTime("09:40"));
+  org.save();
+  assert.deepEqual(org.found("10:05"), { "linear.other": 1, "ticket.mention": 1 });
+  assert.deepEqual(org.found("11:05"), {});
+});
+
+test("a team key Linear doesn't know fails the source by name", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  org.writeProfile((profile) => {
+    const [linear] = profile.sources;
+    assert.ok(linear);
+    linear.teams = ["GONE"];
+  });
+  org.scan("10:05");
+  const state = org.snapshot().health.linear;
+  assert.equal(state?.ok === false && state.message, "team GONE: not found");
+});
+
 test("inbox times in another format still compare in order", (t) => {
   const org = new Org(t);
   org.startDay();
@@ -154,14 +177,14 @@ test("the scan calls only the tools its profile lists", (t) => {
   org.writeProfile((profile) => {
     const [linear] = profile.sources;
     assert.ok(linear);
-    linear.tools = LINEAR_TOOLS.filter((tool) => !tool.endsWith("get_issue"));
+    linear.tools = LINEAR_TOOLS.filter((tool) => !tool.endsWith("RetrieveEntities"));
   });
   org.scan("08:30");
-  assert.ok(org.probed().every((call) => call.path !== "tools.linear.get_issue"));
+  assert.ok(org.probed().every((call) => call.path !== "tools.linear.RetrieveEntities"));
   const health = org.snapshot().health.linear;
   assert.equal(
     health?.ok === false && health.message,
-    "tools.linear.get_issue is not in this source's tools",
+    "tools.linear.RetrieveEntities is not in this source's tools",
   );
 });
 
@@ -201,7 +224,8 @@ test("an inbox read past the cap reads the newest items, says so, and next time 
   org.startDay();
   org.world.linear.page_size = 1; // twenty pages then hold 20 items
   // 21 items a second apart: the read past the cap takes the 20 newest, and the oldest stays unread.
-  for (let n = 0; n < 21; n++) org.note(`n${n}`, "issueSubscribed", "ENG-999", later("09:10", n));
+  for (let n = 0; n < 21; n++)
+    org.note(`n${n}`, "issueSubscribed", `ENG-${900 + n}`, later("09:10", n));
   org.save();
   assert.deepEqual(org.found("10:05"), { "linear.other": 20 });
   assert.equal(health(org, "10:10"), "ok, inbox capped at 1,000: older items unread");
@@ -216,7 +240,8 @@ test("an inbox read past the cap at one time reads the items at that time again,
   const org = new Org(t);
   org.startDay();
   org.world.linear.page_size = 1;
-  for (let n = 0; n < 21; n++) org.note(`n${n}`, "issueSubscribed", "ENG-999", linearTime("09:10"));
+  for (let n = 0; n < 21; n++)
+    org.note(`n${n}`, "issueSubscribed", `ENG-${900 + n}`, linearTime("09:10"));
   org.save();
   assert.deepEqual(org.found("10:05"), { "linear.other": 20 });
   org.world.linear.page_size = 50;
@@ -240,7 +265,8 @@ test("an inbox item at the watermark's time, paged after one already read, is st
     url: "https://linear.app/example/issue/ENG-103/x",
     createdAt: tie,
   });
-  for (let n = 1; n <= 49; n++) org.note(`n${n}`, "issueSubscribed", "ENG-999", later("10:30", n));
+  for (let n = 1; n <= 49; n++)
+    org.note(`n${n}`, "issueSubscribed", `ENG-${900 + n}`, later("10:30", n));
   org.save();
   assert.deepEqual(org.found("11:05"), { "linear.other": 49, "ticket.assigned": 1 });
   assert.equal(health(org, "11:10"), "ok");
@@ -251,7 +277,8 @@ test("a scan after a read past the cap starts the inbox from its first page", (t
   const org = new Org(t);
   org.startDay();
   org.world.linear.page_size = 1;
-  for (let n = 0; n < 25; n++) org.note(`n${n}`, "issueSubscribed", "ENG-999", later("09:10", n));
+  for (let n = 0; n < 25; n++)
+    org.note(`n${n}`, "issueSubscribed", `ENG-${900 + n}`, later("09:10", n));
   org.save();
   org.scan("10:05");
   const before = org.probed().length;
@@ -259,8 +286,9 @@ test("a scan after a read past the cap starts the inbox from its first page", (t
   const [first] = org
     .probed()
     .slice(before)
-    .filter((call) => call.path.endsWith("notifications"));
-  assert.deepEqual(first?.input, { limit: 50 });
+    .filter((call) => call.path.endsWith("Notifications"));
+  assert.equal(first?.input.limit, 50);
+  assert.equal(first.input.skip, undefined);
 });
 
 test("a status change whose inbox item is past the cap counts once, as the user's own", (t) => {
@@ -276,7 +304,8 @@ test("a status change whose inbox item is past the cap counts once, as the user'
   });
   Object.assign(ticket, { status: "In Review", updatedAt: linearTime("09:30") });
   org.note("n-status", "issueStatusChanged", ticket.id, linearTime("09:30"));
-  for (let n = 0; n < 20; n++) org.note(`n${n}`, "issueSubscribed", "ENG-999", later("09:40", n));
+  for (let n = 0; n < 20; n++)
+    org.note(`n${n}`, "issueSubscribed", `ENG-${900 + n}`, later("09:40", n));
   org.save();
   assert.deepEqual(org.found("10:05"), { "linear.other": 20, "ticket.moved": 1 });
   assert.deepEqual(org.found("11:05"), {});
@@ -294,7 +323,7 @@ test("an assigned list past the cap says so, and keeps the tickets it didn't rea
   org.scan("10:05");
   assert.equal(
     health(org, "10:10"),
-    "ok, assigned tickets capped at 5,000: the rest kept as last read",
+    "ok, assigned tickets capped at 1,000: the rest kept as last read",
   );
   org.note("n1", "issueNewComment", "ENG-101", linearTime("10:30"));
   org.save();
@@ -316,7 +345,7 @@ test("a team read past the cap says so, and the next scan reads on from its time
   org.world.linear.team.ENG?.push(...tickets);
   org.save();
   assert.deepEqual(org.found("10:05"), { "team.pulse": 40 });
-  assert.equal(health(org, "10:10"), "ok, team ENG capped at 5,000: the rest unread");
+  assert.equal(health(org, "10:10"), "ok, team ENG capped at 1,000: the rest unread");
   assert.deepEqual(org.found("11:05"), {});
   assert.equal(health(org, "11:10"), "ok");
 });

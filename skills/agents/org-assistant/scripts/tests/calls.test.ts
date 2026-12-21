@@ -28,23 +28,36 @@ function fakeExecutor(t: { after(fn: () => void): void }, listed: string[], name
 }
 
 test("the executor refuses a write tool even when the source lists it, and calls nothing", (t) => {
-  const tool = "tools.linear.mark_notification";
-  const { executor, probed } = fakeExecutor(t, [tool]);
-  assert.throws(
-    () => executor.call([{ path: tool, input: { id: "n1", read: true } }]),
-    (error) => {
-      assert.ok(error instanceof SourceError);
-      assert.equal(error.message, `${tool} looks like a write, and the scan only reads`);
-      return true;
-    },
-  );
-  assert.equal(probed(), false);
+  for (const name of [
+    "linear.mark_notification",
+    "linear.UpdateInboxNotification",
+    "linear.BulkUpdateIssue",
+    "linear.EditComment",
+    "linear.MergePullRequest",
+    "linear.PostComment",
+    "linear.ResolveComment",
+    "linear.RunAutomation",
+    "linear.SubmitPullRequestReview",
+    "linear.UpsertProjectUpdateDraft",
+  ]) {
+    const tool = `tools.${name}`;
+    const { executor, probed } = fakeExecutor(t, [tool]);
+    assert.throws(
+      () => executor.call([{ path: tool, input: { id: "n1", read: true } }]),
+      (error) => {
+        assert.ok(error instanceof SourceError);
+        assert.equal(error.message, `${tool} looks like a write, and the scan only reads`);
+        return true;
+      },
+    );
+    assert.equal(probed(), false);
+  }
 });
 
 test("the executor refuses a tool the adapter doesn't name, even when the source lists it", (t) => {
-  const { executor, probed } = fakeExecutor(t, ["tools.linear.list_issues"], []);
+  const { executor, probed } = fakeExecutor(t, ["tools.linear.ListIssues"], []);
   assert.throws(
-    () => executor.call([{ path: "tools.linear.list_issues", input: {} }]),
+    () => executor.call([{ path: "tools.linear.ListIssues", input: {} }]),
     /is not in this source's tools/,
   );
   assert.equal(probed(), false);

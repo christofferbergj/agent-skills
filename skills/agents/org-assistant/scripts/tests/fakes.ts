@@ -1,7 +1,7 @@
 /**
  * Fake `probe.ts`, `gh`, and `t3` for the scan's tests: `node fakes.ts probe|gh|t3 …`. Each serves
  * `world.json` in the folder $FAKE names, shaped like the responses recorded from the live tools on
- * 26 Nov 2026, and logs every call, so a test can assert what a source and a thread received. Every
+ * 26 Nov 2026 (Linear's on 22 Dec 2026), and logs every call, so a test can assert what a source and a thread received. Every
  * value in the fixtures is invented: no real ticket text, message text, or person.
  */
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
@@ -36,6 +36,13 @@ export type IssueDetail = {
   statusType?: string;
   assignee?: string;
   updatedAt?: string;
+  comments?: Comment[];
+};
+export type Comment = {
+  createdAt: string;
+  body: string;
+  author: { id: string; name: string } | null;
+  replies?: Comment[];
 };
 export type TeamIssue = {
   id: string;
@@ -103,7 +110,7 @@ export type World = {
   boards?: number[];
   linear: {
     notifications: Note[];
-    /** The user's tickets, in the order `list_issues` pages them. */
+    /** The user's tickets, in the order `ListIssues` pages them. */
     mine: MineIssue[];
     issues: Record<string, IssueDetail>;
     team: Record<string, TeamIssue[]>;
@@ -124,7 +131,7 @@ export type World = {
   };
   /** A source's app (`linear`, `slack`, `github`) → `auth`, or the text its error should carry. */
   fail?: Record<string, string>;
-  /** Linear tickets `get_issue` fails to load, as for a ticket since deleted. */
+  /** Linear tickets `RetrieveEntities` leaves out, as for a ticket since deleted. */
   unreadable?: string[];
 };
 
@@ -190,46 +197,115 @@ function slack(args: Record<string, unknown>, state: World["slack"]) {
   return slackPage(picked, Number(args.limit ?? 20), Number(args.cursor ?? "0"));
 }
 
+/** The inbox category Linear files each notification type under. */
+const CATEGORY: Record<string, string> = {
+  issueAssignedToYou: "assignments",
+  issueUnassignedFromYou: "assignments",
+  issueStatusChanged: "statusChanges",
+  issueNewComment: "commentsAndReplies",
+  issueCommentMention: "mentions",
+  issueMention: "mentions",
+};
+const teamId = (key: string) => `uuid-${key}`;
+
 /**
- * One page of `items`, after the item the cursor names, as Linear pages them: at most the `limit`
- * asked for, or the world's smaller `page_size`, with the last item's id as the next cursor.
+ * One page of `items` from `skip`: at most the `limit` asked for, or the world's smaller
+ * `page_size`. Issue lists leave `hasMore` out on their last page.
  */
-function page<T extends { id: string }>(
-  items: T[],
-  args: Record<string, unknown>,
-  state: World["linear"],
-): { items: T[]; hasNextPage: boolean; cursor: string | null } {
-  const start =
-    args.cursor === undefined ? 0 : items.findIndex((item) => item.id === args.cursor) + 1;
-  const size = Math.min(Number(args.limit ?? 50), state.page_size ?? Infinity);
-  const shown = items.slice(start, start + size);
-  const more = start + size < items.length;
-  return { items: shown, hasNextPage: more, cursor: more ? (shown.at(-1)?.id ?? null) : null };
+function page<T>(items: T[], args: Record<string, unknown>, state: World["linear"]) {
+  const offset = Number(args.skip ?? 0);
+  const size = Math.min(Number(args.limit ?? 25), 50, state.page_size ?? Infinity);
+  const shown = items.slice(offset, offset + size);
+  const more = offset + size < items.length;
+  return {
+    items: shown,
+    page: { offset, count: shown.length, ...(more ? { hasMore: true } : {}) },
+  };
 }
 
+/** Only the fields a read selects, beside the id Linear always gives. */
+function selected(entity: Record<string, unknown>, select: unknown) {
+  const fields = Object.keys((select ?? {}) as Record<string, unknown>);
+  return Object.fromEntries(["id", ...fields].map((field) => [field, entity[field]]));
+}
+
+/** A world ticket as Linear's issue entity. */
+function entity(ticket: Partial<MineIssue & TeamIssue> & IssueDetail) {
+  const { id, priority, assignee, assigneeId, project, projectId, relations, ...rest } = ticket;
+  return {
+    ...rest,
+    id: `uuid-${id}`,
+    identifier: id,
+    priority: priority?.name ?? "No priority",
+    assignee:
+      assignee || assigneeId ? { id: assigneeId ?? `u-${assignee}`, name: assignee ?? "Me" } : null,
+    project: project ? { id: projectId ?? `p-${project}`, name: project } : null,
+    relations: (relations?.blockedBy ?? []).flatMap((blocker) => [
+      { relationType: "blockedBy", direction: "inbound", issue: { identifier: blocker.id } },
+      { relationType: "related", direction: "outbound", issue: { identifier: "ENG-998" } },
+    ]),
+  };
+}
+
+type IssueQuery = {
+  view: { type: string; teamId?: string };
+  filter?: {
+    assignee?: { $is: string };
+    project?: { $is: string };
+    statusType?: { $not: string[] };
+  };
+};
+
 function linear(path: string, args: Record<string, unknown>, state: World["linear"]) {
-  if (path.endsWith("get_notifications")) {
-    const sorted = [...state.notifications].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-    const { items, ...rest } = page(sorted, args, state);
-    return { notifications: items, ...rest };
+  if (path === "tools.linear.ListInboxNotifications") {
+    // Each ticket shows only its newest item among the categories asked for.
+    const categories = args.categories as string[] | undefined;
+    const shown = new Set<string>();
+    const visible = [...state.notifications]
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+      .filter((item) => !categories || categories.includes(CATEGORY[item.type] ?? "subscriptions"))
+      .filter((item) => {
+        const stack = /\/issue\/([A-Z]+-\d+)/.exec(item.url)?.[1] ?? item.id;
+        return !shown.has(stack) && shown.add(stack);
+      });
+    const { items, page: at } = page(visible, args, state);
+    return { page: at, notifications: items.map((item) => selected(item, args.select)) };
   }
-  if (path.endsWith("list_issues")) {
-    const updated = (state.team[String(args.team)] ?? []).filter(
-      (issue) => issue.updatedAt > String(args.updatedAt ?? ""),
+  if (path === "tools.linear.ListIssues") {
+    const { view, filter } = args as unknown as IssueQuery;
+    const key = Object.keys(state.team).find((name) => teamId(name) === view.teamId);
+    if (view.type === "Team" && key === undefined) throw new Error("no such team");
+    const all: Partial<MineIssue & TeamIssue>[] =
+      filter?.assignee?.$is === "current"
+        ? state.mine.filter((issue) => !key || issue.id.startsWith(`${key}-`))
+        : [...(state.team[key ?? ""] ?? [])];
+    const matching = all.filter(
+      (issue) =>
+        (!filter?.project || filter.project.$is === issue.projectId) &&
+        !filter?.statusType?.$not.includes(issue.statusType ?? ""),
     );
-    const mine = state.mine.filter(
-      (i) =>
-        (!args.team || i.id.startsWith(String(args.team) + "-")) &&
-        (!args.project || args.project === i.projectId),
+    if (args.orderBy === "updatedAt")
+      matching.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const { items, page: at } = page(matching, args, state);
+    const issues = items.map((issue) =>
+      selected(entity(issue as Partial<MineIssue & TeamIssue> & IssueDetail), args.select),
     );
-    const { items, ...rest } =
-      args.assignee === "me" ? page(mine, args, state) : page(updated, args, state);
-    return { issues: items, ...rest };
+    return { totalCount: matching.length, page: at, issues };
   }
-  if (path.endsWith("list_comments")) return [];
-  if (path.endsWith("get_issue")) {
-    const id = String(args.id);
-    return state.issues[id] ?? { id, relations: { blockedBy: [] }, stateHistory: [] };
+  if (path === "tools.linear.RetrieveEntities") {
+    // An entity Linear can't find is left out of the answer, without an error.
+    const { entities, selectByType } = args as {
+      entities: { type: string; id: string }[];
+      selectByType?: Record<string, unknown>;
+    };
+    return {
+      entities: entities.flatMap(({ type, id }) => {
+        if (type === "Team")
+          return id in state.team ? [{ id: teamId(id), key: id, entityName: type }] : [];
+        if (world().unreadable?.includes(id)) return [];
+        return [selected(entity(state.issues[id] ?? { id }), selectByType?.[type])];
+      }),
+    };
   }
   throw new Error(`the fake has no ${path}`);
 }
@@ -266,9 +342,6 @@ function probe(args: string[], project = false): void {
       };
     }
     if (failure) return { path, ok: false, error: { kind: "ToolFailure", message: failure } };
-    if (path.endsWith("get_issue") && state.unreadable?.includes(String(input.id))) {
-      return { path, ok: false, error: { kind: "ToolFailure", message: "Entity not found" } };
-    }
     const payload = path.endsWith("slack_read_thread")
       ? state.slack.messages.filter(
           (m) => m.channel === input.channel_id && (m.thread ?? m.ts) === input.message_ts,

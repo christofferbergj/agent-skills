@@ -7,7 +7,11 @@ import { Org, THU, linearTime, slackTs, utc } from "./helpers.ts";
 const project = "00000000-0000-4000-8000-000000000002";
 const team = "ENG";
 
-function scoped(org: Org, action = false, linearTools = ["tools.linear.list_issues"]) {
+function scoped(
+  org: Org,
+  action = false,
+  linearTools = ["tools.linear.ListIssues", "tools.linear.RetrieveEntities"],
+) {
   org.writeProfile((p) => {
     const [linear, slack] = p.sources;
     assert.ok(linear && slack);
@@ -39,11 +43,18 @@ test("scoped assignment wakes through the filtered list and each channel has onl
   const calls = org.probed();
   assert.ok(calls.some((c) => c.input.filters === "in:<#C2DEV>"));
   for (const { path, input } of calls) {
-    if (path === "tools.linear.list_issues") {
-      assert.equal(input.project, project);
-      assert.equal(input.team, team);
-      assert.equal(input.assignee, "me");
-      assert.equal(input.includeSubTeams, false);
+    if (path === "tools.linear.ListIssues") {
+      const { view, filter } = input as { view: unknown; filter: Record<string, unknown> };
+      assert.deepEqual(view, {
+        type: "Team",
+        teamId: `uuid-${team}`,
+        facet: "all",
+        includeSubTeams: false,
+      });
+      assert.deepEqual(filter.project, { $is: project });
+      assert.deepEqual(filter.assignee, { $is: "current" });
+    } else if (path === "tools.linear.RetrieveEntities") {
+      assert.deepEqual(input.entities, [{ type: "Team", id: team }]);
     } else {
       assert.equal(path, "tools.slack.mcp.slack_search_public_and_private");
       assert.match(String(input.filters), /^in:<#(?:C0DEV|C2DEV)>( |$)/);
@@ -270,7 +281,7 @@ test("status flags a radar written under another scope, and a scoped profile's l
   radar(line);
   assert.equal(otherScope(), false);
 
-  scoped(org, false, ["tools.linear.list_issues", "tools.linear.list_comments"]);
+  scoped(org, false, ["tools.linear.ListIssues"]);
   assert.notEqual(scopeLine(), line, "a source edit starts a new scope");
   assert.equal(otherScope(), true);
 
