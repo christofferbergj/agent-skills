@@ -24,7 +24,7 @@ Store `{url, key}` in that UI's own directory. Buttons POST to this local server
 
 Bind the server to `127.0.0.1` unless the user asks for Tailscale exposure. For that exposure, bind to `0.0.0.0:<port>`, not `127.0.0.1`. Tailscale peers cannot reach a localhost-only bind.
 
-The server POSTs one JSON object with the fields named in the receiver's prompt, using the receiver's documented method, headers, timeout, and retry rule.
+The server POSTs one JSON object with the fields named in the receiver's prompt, using the receiver's documented method, headers, body shape, timeout, and retry rule. A Claude Code scheduled task reads only the body's `text` field and ignores every other field, so send it that object as a JSON string in `text`, and have the task's prompt say to act on the `<routine-fire-payload>` block that carries it.
 
 Before you tell the user that the UI is live, probe once with a harmless payload. Use an action that the receiver ignores, and check the receiver's documented success signal.
 
