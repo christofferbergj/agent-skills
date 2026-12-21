@@ -35,7 +35,9 @@ cross-vendor target becomes run "fallback", except with --review-loop, which req
 With creditReserve set, which has no default because credits cost money, a Codex target that would
 fall back, or whose window is empty, runs at "default" speed instead while the account's ChatGPT
 credits are above that reserve, and falls back at or below it or when the balance can't be read.
-`codex app-server` gives the balance at each such dispatch, so work already running can go below it.
+`codex app-server` gives the balance at each such dispatch, so work already running, or a run this
+machine's logs still show plan usage for, can go below it. The balance itself is never printed,
+because callers publish the note and the reason.
 Usage comes from the newest local snapshot across $CODEX_HOME/sessions and
 $CODEX_HOME/archived_sessions. Banked resets come from
 `codex app-server`, cached for an hour per Codex account, and are read only when a window is
@@ -80,6 +82,7 @@ counterpart seats print none.
 import argparse
 import contextlib
 from datetime import datetime, timezone
+import functools
 from itertools import islice
 import json
 import math
@@ -298,8 +301,9 @@ def app_server_call(method, params, timeout, client='pstack-target'):
         return None
 
 
+@functools.cache
 def read_rate_limits():
-    """Return the result of `codex app-server`'s account/rateLimits/read, or None."""
+    """Return the result of `codex app-server`'s account/rateLimits/read, or None, asked once per process so a panel's seats agree and a hung server costs one timeout."""
     return app_server_call('account/rateLimits/read', {}, RESETS_TIMEOUT)
 
 
@@ -523,15 +527,15 @@ def resolve_counterpart(parent, role, config, codex_model, usage, read_banked, *
         skip = left == 0 and tightest['resets'] is not None
     else:
         skip = left < settings['skipWhenLeft']
-    if skip or tightest['left'] == 0 and reserve is not None:
+    # Codex spends credits once a window is empty, so the reserve also bounds an empty window the rules above let through.
+    if skip or (reserve is not None and tightest['left'] == 0):
         reason = describe(left, tightest['resets'])
         if reserve is not None:
             balance = credit_balance(read_rate_limits())
-            credits = f"balance {'unknown' if balance is None else 'unlimited' if balance == math.inf else balance}, keeping {reserve}"
             if balance is not None and balance > max(reserve, 0):
-                target.update(serviceTier='default', note=f'ChatGPT credits cover this run at standard speed: {credits}; {reason}')
+                target.update(serviceTier='default', note=f'ChatGPT credits above the reserve of {reserve} cover this run at standard speed; {reason}')
                 return target, effort
-            reason += f"; ChatGPT credits don't cover it: {credits}"
+            reason += '; ChatGPT credit balance unknown' if balance is None else f'; ChatGPT credits are at or below the reserve of {reserve}'
         expiries = read_banked()
         if expiries and tightest['resets'] is not None and lapsing(expiries, tightest):
             reason += f'; a banked reset expiring {first_lapse(expiries, tightest)} lapses first; the reset guard redeems it before it expires'
