@@ -15,7 +15,7 @@ The email and password fields and the submit button sit on one page.
 
   `--url` points the saved login at the current environment's login page, so one saved login serves every environment that shares the test users.
 
-- **Hosted pages**: when the login path redirects to a provider on its own host, replace that line. The template has already opened `$login_url`, so wait for the provider's page and fill it in place, with `provider_login_url` set beside `login_url`:
+- **Hosted pages**: when the login path redirects to a provider on its own host, replace that line. The template has already opened `$login_url`, so wait for the provider's page and fill it in place, with `provider_login_url` set beside `login_url`, and picked with its URL glob by `$app_origin` when environments use different provider hosts:
 
   ```bash
   agent-browser wait --url '<provider-login-url-glob>' >/dev/null
