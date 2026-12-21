@@ -13,7 +13,7 @@ ORDER = ["work", "own", "team"]  # the user's order: work and own fall back to e
 LISTING = {"team": "claudeAgent", "own": "claudeAgent", "work": "claudeAgent"}  # T3's Claude listing, not the user's order
 
 
-def models(claude: str = "claude-opus-5-5", **chosen: str) -> tuple:
+def models(claude: str = "claude-opus-5-6", **chosen: str) -> tuple:
     """--model values: every Claude instance on `claude` and Codex on gpt-6.3-astra, unless chosen."""
     picked = {i: claude for i, d in DRIVERS.items() if d == "claudeAgent"} | {"codex": "gpt-6.3-astra"} | chosen
     return tuple(f"{i}={m}" for i, m in picked.items())
@@ -123,10 +123,10 @@ class Picker(unittest.TestCase):
         self.assert_rechecks_within_the_hour(result)
 
     def test_a_scoped_window_limits_only_its_model(self):
-        self.reading("work", [window("seven_day", 50), window("seven_day_fable", 100), window("seven_day_opus_5_5", 90)])
+        self.reading("work", [window("seven_day", 50), window("seven_day_fable", 100), window("seven_day_opus_5_6", 90)])
         self.assertEqual(self.run_picker(model=models("claude-fable-5-2"))[1]["pick"], "own")
         self.assertEqual(self.run_picker()[1]["pick"], "work")
-        self.reading("work", [window("seven_day", 50), window("seven_day_opus_5_5", 100)])
+        self.reading("work", [window("seven_day", 50), window("seven_day_opus_5_6", 100)])
         self.assertEqual(self.run_picker()[1]["pick"], "own")
 
     def test_each_vendor_is_read_against_its_own_model(self):
@@ -280,7 +280,7 @@ class Picker(unittest.TestCase):
         self.assertEqual(self.run_picker()[1]["pick"], "own")
 
     def test_a_model_without_its_instance_is_a_usage_error(self):
-        code, error = self.run_picker(model=("claude-opus-5-5",))
+        code, error = self.run_picker(model=("claude-opus-5-6",))
         self.assertEqual(code, 2)
         self.assertIn("ID=VALUE", error)
 

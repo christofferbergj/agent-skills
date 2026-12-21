@@ -349,13 +349,13 @@ class TargetResolution(unittest.TestCase):
             self.assertNotIn('effort',self.run_target('bug-fix',parent='codex'),budget)
 
     def test_configured_native_role_wins_and_inherit_aliases_keep_the_parent_model(self):
-        self.config.write_text(json.dumps({'claude-code':{'roles':{'perf-issue':{'model':'haiku','effort':'low'},'swarm-workers':{'model':'inherit-parent'},'hillclimb':{'model':'auto','effort':'max'},'judgment-and-prose':{'model':'sonnet'},'bug-fix':{'model':'fable','effort':'ultra'},'long-running':{'model':'claude-opus-5-5','effort':'high'}}},'codex':{'roles':{'judgment-and-prose':{'model':'gpt-small','effort':'ultra'}}}}))
+        self.config.write_text(json.dumps({'claude-code':{'roles':{'perf-issue':{'model':'haiku','effort':'low'},'swarm-workers':{'model':'inherit-parent'},'hillclimb':{'model':'auto','effort':'max'},'judgment-and-prose':{'model':'sonnet'},'bug-fix':{'model':'fable','effort':'ultra'},'long-running':{'model':'claude-opus-5-6','effort':'high'}}},'codex':{'roles':{'judgment-and-prose':{'model':'gpt-small','effort':'ultra'}}}}))
         self.assertEqual(self.run_target('perf-issue'),{'role':'perf-issue','run':'claude-code','model':'haiku','effort':'low'})
         self.assertEqual(self.run_target('swarm-workers'),{'role':'swarm-workers','run':'claude-code'})
         self.assertEqual(self.run_target('hillclimb'),{'role':'hillclimb','run':'claude-code','effort':'xhigh'})
         self.assertEqual(self.run_target('judgment-and-prose'),{'role':'judgment-and-prose','run':'claude-code','model':'sonnet','effort':'xhigh'})
         self.assertEqual(self.run_target('bug-fix'),{'role':'bug-fix','run':'claude-code','model':'fable','effort':'xhigh'})
-        self.assertEqual(self.run_target('long-running'),{'role':'long-running','run':'claude-code','model':'claude-opus-5-5','effort':'high'})
+        self.assertEqual(self.run_target('long-running'),{'role':'long-running','run':'claude-code','model':'claude-opus-5-6','effort':'high'})
         self.assertEqual(self.run_target('judgment-and-prose',parent='codex'),{'role':'judgment-and-prose','run':'codex','model':'gpt-small','serviceTier':'priority','effort':'xhigh'})
 
     def test_codex_native_roles_run_fast_while_usage_allows_and_claude_never_does(self):

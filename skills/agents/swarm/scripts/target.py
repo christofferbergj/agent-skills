@@ -12,7 +12,7 @@ Reads PSTACK_CONFIG or ~/.config/pstack/config.json. Every key is optional:
      "budget": "large",
      "roles": {"swarm-workers": {"model": "sonnet", "effort": "medium"},
                "arena-runners": ["fable", "opus", "gpt-6.3-astra"]}},
-   "codex": {"review": {"model": "claude-opus-5-5", "effort": {"full": "xhigh", "delta": "high"}}}}
+   "codex": {"review": {"model": "claude-opus-5-6", "effort": {"full": "xhigh", "delta": "high"}}}}
 
 A review or computerUse "model" may instead be a table keyed like its "effort", one model per
 kind; a kind the table leaves out runs as if no model were set.

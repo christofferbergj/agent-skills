@@ -15,7 +15,7 @@ home, Claude for a Codex home. Without --home, the order is --order or `instance
 the other listed instances in the order --listed gives them.
 
 --model names the model a task would run on each instance in the order, as
-claude_work=claude-opus-5-5. A window T3 scopes to one model, such as seven_day_fable, limits
+claude_work=claude-opus-5-6. A window T3 scopes to one model, such as seven_day_fable, limits
 only that model, by T3's own rule; every other window limits every model. --held names an
 instance whose usage-limit notice arrived at TIME (ISO 8601); the newest per instance counts, and
 a notice older than seven days, the longest usage window, no longer does.
