@@ -16,6 +16,22 @@ class GitGuardrails(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNotNone(guardrails.denied(command))
 
+    def test_operations_behind_shell_keywords_and_prefixes_are_denied(self):
+        for command in ['if true; then git push; fi', 'if git push; then echo done; fi', 'for b in a b; do git push origin $b; done', 'while read b; do git branch -D $b; done', '! git push', '{ git push; }', 'time git push', 'time -p git push', 'sudo git push', 'sudo -u deploy git push', 'nohup git push &', 'if sudo env MODE=fixture git push; then :; fi', 'if true; then MODE=fixture git push; fi']:
+            with self.subTest(command=command):
+                self.assertIsNotNone(guardrails.denied(command))
+        for command in ['echo do git push', 'if git status; then git diff; fi', 'sudo -u git push']:
+            with self.subTest(command=command):
+                self.assertIsNone(guardrails.denied(command))
+
+    def test_unstaging_is_allowed_but_restoring_the_working_tree_is_not(self):
+        for command in ['git restore --staged .', 'git restore -S .']:
+            with self.subTest(command=command):
+                self.assertIsNone(guardrails.denied(command))
+        for command in ['git restore --staged --worktree .', 'git restore -SW .', 'git restore --source HEAD .']:
+            with self.subTest(command=command):
+                self.assertIsNotNone(guardrails.denied(command))
+
     def test_quoted_mentions_and_read_only_git_commands_are_allowed(self):
         for command in ['echo "git push is denied"', 'git status --short', 'git -C /tmp/fixture diff --check', 'git clean -n', 'git branch --list', 'printf "%s" "git reset --hard"', 'git log --format="git push"']:
             with self.subTest(command=command):
