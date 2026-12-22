@@ -102,10 +102,10 @@ def without_inert_heredocs(command):
                 for heredoc in waiting:
                     delimiter = heredoc['single'] or heredoc['double'] or heredoc['bare']
                     # Inside $(…), Bash also ends the text at a line that starts with the delimiter and holds a parenthesis.
-                    closing = r'(?:$|(?!\w)[^\n]*\))' if any(opener == '$(' for *_, opener, _ in outer) else '$'
+                    closing = r'(?:$|((?!\w)[^\n]*\)))' if any(opener == '$(' for *_, opener, _ in outer) else '$'
                     end = re.compile('^' + '\\t*' * bool(heredoc['dash']) + re.escape(delimiter) + closing, re.MULTILINE).search(command, index)
                     expands = heredoc['bare'] and not heredoc['escape']
-                    if not end or end[0].lstrip('\t') != delimiter or (expands and EXPANSION.search(command, index, end.start())):
+                    if not end or end.lastindex or (expands and EXPANSION.search(command, index, end.start())):
                         return command
                     index = end.end()
                 waiting = []

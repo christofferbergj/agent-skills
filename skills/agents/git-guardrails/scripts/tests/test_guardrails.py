@@ -44,6 +44,7 @@ class GitGuardrails(unittest.TestCase):
                         "LC_ALL=${LC_ALL:-$LANG} P=a$ >${DEST:-$PWD/out} cat <<'EOF'\ngit push\nEOF",
                         'A="$PWD"/git B=$(pwd)/git C+=:"$(pwd)${x}" D=$? cat <<EOF\ngit push\nEOF',
                         "(cat <<'EOF'\nEOF)\ngit push\nEOF\n)",
+                        "cat <<'\tEOF'\ngit push\n\tEOF",
                         "cat \"$(cat <<'E)'\ngit push\nE)\n)\"",
                         "cat $(cat <<'E'\nEnsure (a)\ngit push\nE\n)",
                         "cat ${x%(*} \"${x# (}\" <<'EOF'\ngit push\nEOF",
