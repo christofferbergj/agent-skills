@@ -6,7 +6,7 @@ The owner asked for a thorough review of every skill: correct, current with its 
 
 ## Upstreams
 
-All nine sources fetched, and none changed a tracked file since its last review. Pstack's newest commit is `aa9d1df` (2026-12-03), and `559923e` was cursor/plugins' live `main`. Every skill on Emil Kowalski's skills page is mapped or excluded. All 24 Pstack principles are present and discoverable. Two differences from upstream's inventory stay on purpose: `/no-prose` is excluded because `/audit-agent-documentation` does its job, and the Orchestrate playbook stays although `2f87c85` removed it upstream, because /coordinator runs it.
+All nine sources fetched, and none changed a tracked file since its last review. Pstack's newest commit is `aa9d1df` (2026-12-03), and `559923e` was cursor/plugins' live `main`. Every skill on Emil Kowalski's skills page is mapped or excluded. All 24 Pstack principles are present and discoverable. Two differences from upstream's inventory stay on purpose: `/no-prose` is excluded because `/audit-agent-documentation` does its job, and the Orchestrate playbook stays although `2f87c85` removed it upstream, because /coordinator points to it on hosts without T3 Code.
 
 ## Slices
 
@@ -32,3 +32,11 @@ The coordinator read the normalized upstream diffs for Pstack's skills and playb
 ## Not checked
 
 Safari's tint on a real iPhone, statechart's 18 live Lean tests, a live panel or Computer Use dispatch, an org-assistant scan (no profile on this machine), glab (not installed, docs only), and Codex's own skill index.
+
+## Final review
+
+A /review-loop read the change in three rounds: Codex GPT-6.3 Astra in each, joined in round 1 by a Codex correctness pass and Claude Opus 5.6 Standards, Spec and correctness critics.
+
+- **Round 1** found 12 points, all fixed. Two were regressions from this run's own repairs: the new `git restore --staged` exemption let some working-tree restores through, and a worktree containing another worktree became a removal candidate.
+- **Round 2** found two, both fixed: recall forgot to disclose a turn that a retry discarded, and counted omitted tool records past the end of the excerpt.
+- **Round 3** found one wrong clause in this record, corrected here, and no behavior finding.
