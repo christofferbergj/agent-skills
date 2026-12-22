@@ -117,7 +117,10 @@ export type World = {
     /** The most items a page holds, when it is fewer than a call's `limit`. */
     page_size?: number;
     /** What Linear holds from right after the first call of one kind, while the scan reads on. */
-    meanwhile?: { after: "mentions" | "assigned" | "team"; then: Partial<World["linear"]> };
+    meanwhile?: {
+      after: "inbox" | "mentions" | "assigned" | "team";
+      then: Partial<World["linear"]>;
+    };
     /** The key of a team under every other one, whose tickets a team's list brings along. */
     subteam?: string;
   };
@@ -271,7 +274,7 @@ function moveOn(path: string, args: Record<string, unknown>): void {
   const now = world();
   const { meanwhile } = now.linear;
   const list = "filter" in args ? "assigned" : "team";
-  const kind = path.endsWith("ListIssues") ? list : String(args.categories);
+  const kind = path.endsWith("ListIssues") ? list : String(args.categories ?? "inbox");
   if (meanwhile?.after !== kind) return;
   delete now.linear.meanwhile;
   Object.assign(now.linear, meanwhile.then);

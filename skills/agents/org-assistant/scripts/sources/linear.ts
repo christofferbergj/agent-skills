@@ -201,6 +201,8 @@ const section = object({
   mine: record(
     object({ priority: nullable(number), due: nullable(calendarDate), blockedBy: array(string) }),
   ),
+  /** The tickets that stopped being the user's between the last scan and this one. */
+  left: array(string),
   deps: record(object({ status: nullable(string) })),
   /** The due date each deadline change was raised for, so each due date wakes once. */
   deadlines: record(string),
@@ -215,8 +217,8 @@ type Mark = { at: Stamp; ids: string[] };
  * Up to `cap` items of `tool`, page by page; `stop(item)` ends the walk early. `capped` says the walk
  * reached the cap with pages left; the next scan doesn't go on from there, so the health line says
  * what this one left unread. Pages go by position, so an item that leaves the list or moves up it
- * meanwhile would hide another: each page starts at the last item read, and a list with another item
- * there, or whose total changed, is read again from its start.
+ * meanwhile would hide another: each page starts at the last item read, and a list that has another
+ * item there, repeats an earlier one, or changed its total is read again from its start.
  */
 function walk<T extends { id: string } | { identifier: string }>(
   executor: Executor,
@@ -226,27 +228,36 @@ function walk<T extends { id: string } | { identifier: string }>(
   cap: number,
   stop: (item: T) => boolean = () => false,
 ): { items: T[]; capped: boolean } {
-  let items: T[] = [];
-  let total: number | null = null;
-  let restarts = 0;
-  const idOf = (item: T | undefined) =>
-    item === undefined ? null : "id" in item ? item.id : item.identifier;
-  for (let count = 0; count < cap / PAGE; count++) {
-    const last = items.at(-1);
-    const paged = { ...input, limit: PAGE, ...(last ? { skip: items.length - 1 } : {}) };
-    const [value] = executor.call([{ path: tool, input: paged }]);
-    const got = read(page, value, tool);
-    if (last && (got.total !== total || idOf(got.items[0]) !== idOf(last))) {
-      if (++restarts > RESTARTS) throw new SourceError(`${tool}: the list kept changing`);
-      items = [];
-      continue;
+  const idOf = (item: T) => ("id" in item ? item.id : item.identifier);
+  /** One try from the start, or null once the list moved under it. */
+  const attempt = (): { items: T[]; capped: boolean } | null => {
+    const items: T[] = [];
+    const seen = new Set<string>();
+    let total: number | null = null;
+    for (let count = 0; count < cap / PAGE; count++) {
+      const last = items.at(-1);
+      const paged = { ...input, limit: PAGE, ...(last ? { skip: items.length - 1 } : {}) };
+      const [value] = executor.call([{ path: tool, input: paged }]);
+      const got = read(page, value, tool);
+      const next = last ? got.items.slice(1) : got.items;
+      if (last) {
+        const [first] = got.items;
+        const met = first !== undefined && idOf(first) === idOf(last);
+        if (!met || got.total !== total || next.some((item) => seen.has(idOf(item)))) return null;
+      }
+      total = got.total;
+      items.push(...next);
+      for (const item of next) seen.add(idOf(item));
+      if (!got.more || got.items.length === 0 || got.items.some(stop))
+        return { items, capped: false };
     }
-    total = got.total;
-    items.push(...got.items.slice(last ? 1 : 0));
-    if (!got.more || got.items.length === 0 || got.items.some(stop))
-      return { items, capped: false };
+    return { items, capped: true };
+  };
+  for (let tries = 0; tries <= RESTARTS; tries++) {
+    const done = attempt();
+    if (done) return done;
   }
-  return { items, capped: true };
+  throw new SourceError(`${tool}: the list kept changing`);
 }
 
 /** What a read past the cap left out, for the health line. */
@@ -323,9 +334,18 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   const changes: Change[] = [];
   const notes: string[] = [];
 
-  // The user's open tickets, read before the inbox: an inbox item that waits for the next scan then
-  // finds its ticket in this one's snapshot, even when the ticket closed in between.
   const scope = source.scope;
+  const inbox = scope
+    ? { fresh: [], capped: false, mark: { inbox_at: now, inbox_ids: [] } }
+    : readInbox(executor, prev, since);
+  if (inbox.capped) notes.push(capNote("inbox", INBOX_CAP, "older items unread"));
+  const { fresh } = inbox;
+  const ticketOf = (item: Note) => ISSUE.exec(item.url ?? "")?.[1] ?? null;
+  const noted = (type: string) =>
+    new Set(fresh.filter((item) => item.type === type).flatMap((item) => ticketOf(item) ?? []));
+  const statusNoted = noted("issueStatusChanged");
+
+  // The user's open tickets.
   const [scopedTeam] = scope?.team ? teamIds(executor, [scope.team], () => "scope.team") : [];
   const assigned = walk(
     executor,
@@ -370,17 +390,6 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     const [value] = executor.call([{ path: TOOLS.list, input }]);
     me = assignee(read(issues(mineIssue), value, TOOLS.list).items);
   }
-
-  const inbox = scope
-    ? { fresh: [], capped: false, mark: { inbox_at: now, inbox_ids: [] } }
-    : readInbox(executor, prev, since);
-  if (inbox.capped) notes.push(capNote("inbox", INBOX_CAP, "older items unread"));
-  const { fresh } = inbox;
-  const ticketOf = (item: Note) => ISSUE.exec(item.url ?? "")?.[1] ?? null;
-  const noted = (type: string) =>
-    new Set(fresh.filter((item) => item.type === type).flatMap((item) => ticketOf(item) ?? []));
-  const statusNoted = noted("issueStatusChanged");
-
   const before = prev?.mine ?? {};
   const stale = listed.items
     .filter((issue) => baseline || !(issue.identifier in before) || (issue.updatedAt ?? "") > since)
@@ -459,12 +468,12 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
       .filter((item) => "field" in item.detail && item.detail.field === "status")
       .map((item) => item.ref),
   );
-  // A ticket closed or reassigned since was still theirs, and so is one assigned since the list was read.
-  const owned = new Set([
-    ...Object.keys(mine),
-    ...Object.keys(before),
-    ...noted("issueAssignedToYou"),
-  ]);
+  // A ticket closed or reassigned since the last scan was still theirs. It counts for one scan more,
+  // since an inbox item from before it left can come after this scan's inbox read.
+  const left = [...new Set([...Object.keys(before), ...noted("issueAssignedToYou")])].filter(
+    (ref) => !(ref in mine),
+  );
+  const owned = new Set([...Object.keys(mine), ...left, ...(prev?.left ?? [])]);
   for (const item of baseline ? [] : fresh) {
     const ref = ticketOf(item) ?? "linear";
     let kind = INBOX[item.type ?? ""] ?? "linear.other";
@@ -600,7 +609,7 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   }
 
   return {
-    section: { at: now, ...inbox.mark, me, mine, deps, deadlines, team },
+    section: { at: now, ...inbox.mark, me, mine, left, deps, deadlines, team },
     changes,
     ...(scope ? { still: (item: Change) => Object.hasOwn(mine, item.ref) } : {}),
     ...(notes.length > 0 ? { note: notes.join("; ") } : {}),

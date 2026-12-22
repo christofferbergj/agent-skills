@@ -207,50 +207,63 @@ test("a ticket commented on and closed while the inbox is read is still the user
   assert.deepEqual(org.found("12:05"), {});
 });
 
-test("a comment on a ticket assigned after the list was read counts as on the user's own", (t) => {
+test("a ticket assigned, commented on and closed between two scans was still the user's", (t) => {
   const org = new Org(t);
   org.startDay();
-  org.world.linear.meanwhile = {
-    after: "assigned",
-    then: {
-      notifications: [
-        ...org.world.linear.notifications,
-        inbox("n1", "issueAssignedToYou", "ENG-103", later("10:05", 0.01)),
-        inbox("n2", "issueNewComment", "ENG-103", later("10:05", 0.02)),
-      ],
-    },
-  };
+  org.note("n1", "issueAssignedToYou", "ENG-103", linearTime("09:30"));
   org.save();
-  assert.deepEqual(org.found("10:05"), { "ticket.assigned": 1, "ticket.comment": 1 });
+  assert.deepEqual(org.found("10:05"), { "ticket.assigned": 1 });
+  org.deliver();
+  org.note("n2", "issueNewComment", "ENG-103", linearTime("10:30"));
+  org.note("n3", "issueStatusChanged", "ENG-103", linearTime("10:31"));
+  org.save();
+  assert.deepEqual(org.found("11:05"), { "ticket.changed": 1, "ticket.comment": 1 });
+  org.deliver();
+  org.note("n4", "issueNewComment", "ENG-103", linearTime("11:30"));
+  org.save();
+  assert.deepEqual(org.found("12:05"), { "linear.other": 1 });
 });
+
+/** `count` tickets a second apart, the newest update first and the last one new since the last scan. */
+function teamRows(org: Org, count: number) {
+  const [sam] = org.world.linear.team.ENG ?? [];
+  assert.ok(sam);
+  return Array.from({ length: count }, (_, n) => ({
+    ...sam,
+    id: `ENG-${601 + n}`,
+    createdAt: linearTime(n === count - 1 ? "09:30" : "08:00"),
+    updatedAt: later("09:30", count - n),
+  }));
+}
+
+/** The team's list changes to `then` once its first page was read, three tickets a page. */
+function movesTo(org: Org, rows: ReturnType<typeof teamRows>, then: ReturnType<typeof teamRows>) {
+  const team = org.world.linear.team;
+  org.world.linear.page_size = 3;
+  org.world.linear.team = { ...team, ENG: rows };
+  org.world.linear.meanwhile = { after: "team", then: { team: { ...team, ENG: then } } };
+  org.save();
+}
 
 test("a new ticket updated to the top of a team's list while it is read still counts", (t) => {
   const org = new Org(t);
   org.startDay();
-  const [sam] = org.world.linear.team.ENG ?? [];
-  assert.ok(sam);
-  const row = (id: string, seconds: number, createdAt: string) => ({
-    ...sam,
-    id,
-    createdAt,
-    updatedAt: later("09:30", seconds),
-  });
-  const old = linearTime("08:00");
-  const made = linearTime("09:30");
-  const [top, next] = [row("ENG-601", 2, old), row("ENG-602", 1, old)];
-  org.world.linear.page_size = 2;
-  const team = org.world.linear.team;
-  org.world.linear.team = { ...team, ENG: [top, next, row("ENG-603", 0, made)] };
-  org.world.linear.meanwhile = {
-    after: "team",
-    then: {
-      team: {
-        ...team,
-        ENG: [top, next, { ...row("ENG-603", 0, made), updatedAt: later("10:05", 1) }],
-      },
-    },
-  };
-  org.save();
+  const rows = teamRows(org, 4);
+  movesTo(org, rows, rows.with(3, { ...rows[3]!, updatedAt: later("10:05", 1) }));
+  assert.deepEqual(org.found("10:05"), { "team.pulse": 1 });
+});
+
+test("a list that moved around the ticket a page starts at is read again", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  // All but the first are updated, the last one latest: the third stays where the next page starts.
+  const rows = teamRows(org, 4);
+  const at = [null, 2, 1, 3];
+  movesTo(
+    org,
+    rows,
+    rows.map((row, n) => (at[n] ? { ...row, updatedAt: later("10:05", at[n]) } : row)),
+  );
   assert.deepEqual(org.found("10:05"), { "team.pulse": 1 });
 });
 
@@ -367,6 +380,23 @@ test("an inbox read past the cap reads the newest items, says so, and next time 
   assert.deepEqual(org.found("11:05"), { "ticket.assigned": 1 });
   assert.equal(health(org, "11:10"), "ok");
   assert.deepEqual(org.found("12:05"), {});
+});
+
+test("a list read again from its start still reads up to its cap", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  org.world.linear.page_size = 2;
+  for (let n = 0; n < 19; n++)
+    org.note(`n${n}`, "issueSubscribed", `ENG-${900 + n}`, later("09:10", n));
+  const { notifications } = org.world.linear;
+  const added = inbox("n-new", "issueSubscribed", "ENG-950", linearTime("09:40"));
+  org.world.linear.meanwhile = {
+    after: "inbox",
+    then: { notifications: [...notifications, added] },
+  };
+  org.save();
+  assert.deepEqual(org.found("10:05"), { "linear.other": 20 });
+  assert.equal(health(org, "10:10"), "ok");
 });
 
 test("an inbox read past the cap at one time reads the items at that time again, once each", (t) => {

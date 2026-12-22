@@ -28,7 +28,7 @@ Azure Boards records a baseline on its first complete read, including after a sc
 
 `KINDS` in `scripts/changes.ts` gives each kind its tier, as [the wake rules](rules.md#what-wakes-the-thread) define them, and marks the urgent ones that still wake on a weekend and past the day's sixth delta. Three kinds need a judgement the scan makes:
 
-- A status change on the user's ticket counts as someone else's (`ticket.changed`) when the inbox holds a status notification for it, and as the user's own (`ticket.moved`, pulse) when it doesn't. A ticket closed or reassigned since the last scan still counts as theirs.
+- A status change on the user's ticket counts as someone else's (`ticket.changed`) when the inbox holds a status notification for it, and as the user's own (`ticket.moved`, pulse) when it doesn't. A ticket closed or reassigned still counts as theirs in the scan that finds it gone and in the next one.
 - Linear's tools don't say who changed a priority or due date, so those always count as `ticket.changed`, marked `by: unknown`.
 - A T3 thread waits, fails, or finishes when its status or its latest run changed since the last scan, so a second run that ends the same way counts again. It is `thread.stalled` once it has run for an hour with the same item count; a new item, status, or run ends the stall, and the next one counts again. A finished or failed run is reported once, when it ends, and stays gathered while the thread is watched, even after its next run starts. Each scan reports a wait or a stall again while it holds, for up to 7 days from its first report, the time a delivered id is kept, so a new status or run takes a gathered one out.
 
