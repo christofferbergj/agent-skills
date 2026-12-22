@@ -274,7 +274,8 @@ function moveOn(path: string, args: Record<string, unknown>): void {
   const now = world();
   const { meanwhile } = now.linear;
   const list = "filter" in args ? "assigned" : "team";
-  const kind = path.endsWith("ListIssues") ? list : String(args.categories ?? "inbox");
+  const inbox = path.endsWith("ListInboxNotifications") ? String(args.categories ?? "inbox") : null;
+  const kind = path.endsWith("ListIssues") ? list : inbox;
   if (meanwhile?.after !== kind) return;
   delete now.linear.meanwhile;
   Object.assign(now.linear, meanwhile.then);

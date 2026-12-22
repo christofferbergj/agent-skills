@@ -399,6 +399,38 @@ test("a list read again from its start still reads up to its cap", (t) => {
   assert.equal(health(org, "10:10"), "ok");
 });
 
+test("a list that changes on every try fails the source, and its items come with the next scan", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  const linear = org.world.linear;
+  linear.page_size = 2;
+  const start = linear.notifications;
+  const items = Array.from({ length: 10 }, (_, n) =>
+    inbox(`n${n}`, "issueAssignedToYou", `ENG-${900 + n}`, later("09:10", n)),
+  );
+  // One more item arrives after each inbox page, so each of the four tries finds its second moved.
+  let meanwhile: typeof linear.meanwhile;
+  for (let count = 10; count > 3; count--)
+    meanwhile = {
+      after: "inbox",
+      then: { notifications: [...start, ...items.slice(0, count)], meanwhile },
+    };
+  linear.notifications = [...start, ...items.slice(0, 3)];
+  linear.meanwhile = meanwhile;
+  org.save();
+  const before = org.snapshot().sources.linear;
+  assert.deepEqual(org.found("10:05"), {});
+  const failed = org.snapshot();
+  assert.equal(
+    failed.health.linear?.ok === false && failed.health.linear.message,
+    "tools.linear.ListInboxNotifications: the list kept changing",
+  );
+  assert.deepEqual(failed.sources.linear, before);
+  assert.deepEqual(org.found("11:05"), { "ticket.assigned": 10 });
+  org.deliver();
+  assert.deepEqual(org.found("12:05"), {});
+});
+
 test("an inbox read past the cap at one time reads the items at that time again, once each", (t) => {
   const org = new Org(t);
   org.startDay();
