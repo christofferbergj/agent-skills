@@ -29,7 +29,7 @@ EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
 PARAMETER = r'\$\{(?![\s|])[^{}\'"`\\\n]*\}'
 PLAIN = re.compile(r'\$\$|' + PARAMETER + r"""|\\.|'[^']*'|\$'(?:\\.|[^'\\])*'|<<<|[<>]&|&>|>\||[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
 QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
-BACKTICKS = re.compile(r'`(?:\\.|[^`\\])*`?', re.DOTALL)
+BACKTICKS = re.compile(r'`((?:\\.|[^`\\])*)`?', re.DOTALL)
 # Assignments and redirects that stand before a command name.
 PREFIXES = re.compile(r'(?:(?:\w+(?:\[\S*?\])?\+?=|\d*[<>]+[&|]?[ \t]*)\S*\s+)*')
 # The words after `gh` that hand its input to a shell.
@@ -157,7 +157,7 @@ def split_heredocs(command):
     # In expanded text, quotes mean nothing around a `$(…)`, and backticks hold commands unless a backslash escapes them.
     scripts += [re.sub('[\'"]', '', re.sub(r'\\[`$\\]', '_', text)).replace('`', '\n') for text, _, expands in texts if expands]
     # The quotes inside a `$(…)` do count, as in `$(git commit -m "Fix #12" && git push)`.
-    scripts += [script for text, _, expands in texts if expands for script in substitutions(text)]
+    scripts += [re.sub(r'\\?`', '\n', script) for text, _, expands in texts if expands for script in substitutions(text)]
     return ''.join(result), scripts
 
 
@@ -167,9 +167,11 @@ def substitutions(text):
     start = index = 0
     while index < len(text):
         token = (PLAIN if quoted and not quoted[-1] else QUOTED).match(text, index)[0]
-        if not quoted and token == '`':
-            token = BACKTICKS.match(text, index)[0]
-            yield token.strip('`')
+        if token == '`':
+            token, script = BACKTICKS.match(text, index).group(0, 1)
+            yield script
+        elif token == '#' and quoted and not quoted[-1] and text[index - 1] in ' \t\r\n;&|()<>':
+            token = text[index:].split('\n', 1)[0]
         elif token == '$(' or (token in ['(', '<(', '>('] and quoted and not quoted[-1]):
             if not quoted:
                 start = index + len(token)
