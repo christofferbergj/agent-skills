@@ -29,6 +29,7 @@ EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
 PARAMETER = r'\$\{(?![\s|])[^{}\'"`\\\n]*\}'
 PLAIN = re.compile(r'\$\$|' + PARAMETER + r"""|\\.|'[^']*'|\$'(?:\\.|[^'\\])*'|<<<|[<>]&|&>|>\||[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
 QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
+BACKTICKS = re.compile(r'`(?:\\.|[^`\\])*`?', re.DOTALL)
 # Assignments and redirects that stand before a command name.
 PREFIXES = re.compile(r'(?:(?:\w+(?:\[\S*?\])?\+?=|\d*[<>]+[&|]?[ \t]*)\S*\s+)*')
 # The words after `gh` that hand its input to a shell.
@@ -155,7 +156,33 @@ def split_heredocs(command):
     scripts = [text for text, runs, _ in texts if runs or doubt]
     # In expanded text, quotes mean nothing around a `$(…)`, and backticks hold commands unless a backslash escapes them.
     scripts += [re.sub('[\'"]', '', re.sub(r'\\[`$\\]', '_', text)).replace('`', '\n') for text, _, expands in texts if expands]
+    # The quotes inside a `$(…)` do count, as in `$(git commit -m "Fix #12" && git push)`.
+    scripts += [script for text, _, expands in texts if expands for script in substitutions(text)]
     return ''.join(result), scripts
+
+
+def substitutions(text):
+    """Yield the commands in each `$(…)` and pair of backticks in expanded text."""
+    quoted = []  # For each open parenthesis: whether a double quote is open in it.
+    start = index = 0
+    while index < len(text):
+        token = (PLAIN if quoted and not quoted[-1] else QUOTED).match(text, index)[0]
+        if not quoted and token == '`':
+            token = BACKTICKS.match(text, index)[0]
+            yield token.strip('`')
+        elif token == '$(' or (token in ['(', '<(', '>('] and quoted and not quoted[-1]):
+            if not quoted:
+                start = index + len(token)
+            quoted.append(False)
+        elif quoted and token == '"':
+            quoted[-1] = not quoted[-1]
+        elif quoted and token == ')' and not quoted[-1]:
+            quoted.pop()
+            if not quoted:
+                yield text[start:index]
+        index += len(token)
+    if quoted:
+        yield text[start:]
 
 
 def without_comments(command):
