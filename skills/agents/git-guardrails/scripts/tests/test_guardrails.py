@@ -31,22 +31,61 @@ class GitGuardrails(unittest.TestCase):
                         "cat << 'END-1.x+' > a\ngit push\nEND-1.x+", "cat <<'; git push; #'\nnotes\n; git push; #", 'cat > a <<EOF\nRun \\`git push\\` or \\$(git push)\nEOF', "bash setup.sh\ncat > a <<'EOF'\ngit push\nEOF", 'cat > a <<A\nnotes\nA\ncat > b <<B\ngit push\nB',
                         "git commit -m \"$(cat <<'EOF'\n\"Don't\" run git push\nEOF\n)\"", "cat <<'EOF' | grep bash\ngit push\nEOF", "cat <<'EOF' 2>&1 |\ngit push\nEOF\n\ntail -1", "A=1 python3 - <<'EOF' # don't\nDon't\nEOF", "cat a#b 2>&1 <<'EOF' || true\ngit push\nEOF", "if true; then cat <<'EOF'; fi\ngit push\nEOF", "(cat <<'EOF'\ngit push\nEOF\n)", "cat 'a' \"b\" \\' <<'EOF'\ngit push\nEOF",
                         "echo x | rev\ncat>a <<'EOF'\ngit push\nEOF\necho x | rev", "cat <<'EOF' | \\\n grep x\ngit push\nEOF", "{ echo x; } | rev; cat <<'EOF'\ngit push\nEOF", 'cat <<EOF\n$HOME git push\nEOF', "cat <<'EOF' | # count\ngit push\nEOF\nwc -w",
-                        "A=\"b c\" >a cat <<'EOF'\ngit push\nEOF", "cat <<'EOF'\ngit push\nEOF\n{ echo x; } | rev", "cat <<'EOF'\ngit push\nEOF\nif true; then echo x; fi | rev", "cat <<'EOF'\ngit push\nEOF\n! { echo x; } | rev", "cat <<'EOF'\nEOF)\ngit push\nEOF", "gh pr create --body-file - <<'EOF'\ngit push\nEOF", "cat >| a <<'EOF'\ngit push\nEOF", "gh pr create --title 'Fix ssh login' --body-file - <<'EOF'\ngit push\nEOF", "gh repo clone cs ssh <<'EOF'\ngit push\nEOF",
-                        "cat \"a; b # c\" <<'EOF'\ngit push\nEOF", "cat>a=b <<'EOF'\ngit push\nEOF", "gh cs view -c ssh <<'EOF'\ngit push\nEOF", "${BINDIR:=/bin}/cat <<'EOF'\ngit push\nEOF", "LC_ALL=${LC_ALL:-$LANG} P=a$ >${DEST:-$PWD/out} cat <<'EOF'\ngit push\nEOF", 'A="$PWD"/git B=$(pwd)/git C+=:"$(pwd)${x}" D=$? cat <<EOF\ngit push\nEOF', "(cat <<'EOF'\nEOF)\ngit push\nEOF\n)", "cat \"$(cat <<'E)'\ngit push\nE)\n)\"", "cat $(cat <<'E'\nEnsure (a)\ngit push\nE\n)", "cat ${x%(*} \"${x# (}\" <<'EOF'\ngit push\nEOF", "$HOME/bin/python3 - <<'EOF'\ngit push\nEOF"]:
+                        "A=\"b c\" >a cat <<'EOF'\ngit push\nEOF", "cat <<'EOF'\ngit push\nEOF\n{ echo x; } | rev", "cat <<'EOF'\ngit push\nEOF\nif true; then echo x; fi | rev", "cat <<'EOF'\ngit push\nEOF\n! { echo x; } | rev",
+                        "cat <<'EOF'\nEOF)\ngit push\nEOF",
+                        "gh pr create --body-file - <<'EOF'\ngit push\nEOF",
+                        "cat >| a <<'EOF'\ngit push\nEOF",
+                        "gh pr create --title 'Fix ssh login' --body-file - <<'EOF'\ngit push\nEOF",
+                        "gh repo clone cs ssh <<'EOF'\ngit push\nEOF",
+                        "cat \"a; b # c\" <<'EOF'\ngit push\nEOF",
+                        "cat>a=b <<'EOF'\ngit push\nEOF",
+                        "gh cs view -c ssh <<'EOF'\ngit push\nEOF",
+                        "${BINDIR:=/bin}/cat <<'EOF'\ngit push\nEOF",
+                        "LC_ALL=${LC_ALL:-$LANG} P=a$ >${DEST:-$PWD/out} cat <<'EOF'\ngit push\nEOF",
+                        'A="$PWD"/git B=$(pwd)/git C+=:"$(pwd)${x}" D=$? cat <<EOF\ngit push\nEOF',
+                        "(cat <<'EOF'\nEOF)\ngit push\nEOF\n)",
+                        "cat \"$(cat <<'E)'\ngit push\nE)\n)\"",
+                        "cat $(cat <<'E'\nEnsure (a)\ngit push\nE\n)",
+                        "cat ${x%(*} \"${x# (}\" <<'EOF'\ngit push\nEOF",
+                        "$HOME/bin/python3 - <<'EOF'\ngit push\nEOF"]:
             with self.subTest(command=command):
                 self.assertIsNone(guardrails.denied(command))
                 self.assertIsNotNone(guardrails.denied(command + '\ngit push'))
 
     def test_here_document_text_is_checked_when_another_command_can_receive_it(self):
         for command in ["bash <<'EOF'\ngit push\nEOF", 'ssh host <<EOF\ngit push\nEOF', "sudo -s <<'EOF'\ngit push\nEOF", "source /dev/stdin <<'EOF'\ngit push\nEOF", "$SHELL <<'EOF'\ngit push\nEOF", "while read -r c; do $c; done <<'EOF'\ngit push\nEOF",
-                        "cat <<'EOF' | sudo /bin/sh\ngit push\nEOF", "cat <<'EOF' |& sh\ngit push\nEOF", "cat <<'EOF' |\ngit push\nEOF\nsh", "{ cat <<'EOF'\ngit push\nEOF\n} | sh", "(cat <<'EOF'\ngit push\nEOF\n) | sh; true", "cat <<'EOF' | { sh; }\ngit push\nEOF", "cat <<'EOF' | (sh)\ngit push\nEOF", "cat <<'EOF' > >(sh)\ngit push\nEOF", "{ cat <<'EOF'\ngit push\nEOF\n} > >(sh)", "cat <<'EOF' |\ngit push\nEOF\n(sh)", "cat <<'EOF' | cat | sh\ngit push\nEOF", "tee <<'EOF' \\ # | sh\ngit push\nEOF", "if true; then cat <<'EOF'\ngit push\nEOF\nfi | sh", "f ( ) {\ncat <<'EOF'\ngit push\nEOF\n}\nf | sh", "{\ncat <<'EOF'\ngit push\nEOF\n}</dev/null | sh", "function f {\ncat <<'EOF'\ngit push\nEOF\n}\n$(f)", "case a in a) cat <<'EOF'\ngit push\nEOF\nesac | sh", "{\ncat <<'EOF'\ngit push\nEOF\necho {\n} | sh", "gh codespace ssh -c box -- bash -s <<'EOF'\ngit push\nEOF", 'REPO="$PWD"/git bash <<EOF\ngit push\nEOF', "D=$(pwd)/git bash <<'EOF'\ngit push\nEOF", "PATH+=:/opt/node bash <<'EOF'\ngit push\nEOF", "A=${x:-\"b\"}/git bash <<'EOF'\ngit push\nEOF", "((cat <<'EOF'\ngit push\nEOF\n) | cat)", "sh >| cat <<'EOF'\ngit push\nEOF", ">| cat sh <<'EOF'\ngit push\nEOF", "gh -cbox cs -c box --repo=a/b ssh <<'EOF'\ngit push\nEOF", "A=\"a $(echo b) c\"/git bash <<'EOF'\ngit push\nEOF", "a[0]=/bin/git bash <<'EOF'\ngit push\nEOF", "(cat <<'EOF'\ngit push\nEOF\n: ${x%%(*}) | sh", "(cat <<'EOF'\ngit push\nEOF\n: ${x%)*}\n) | sh", "cat <<'EOF' ${x/ #/} | sh\ngit push\nEOF", "(cat <<'EOF'\ngit push\nEOF\n: ${x%%(${y}*}\n) | sh", "{ { true; }; cat <<'EOF'\ngit push\nEOF\n} | sh", "A=$(echo cat ) sh <<'EOF'\ngit push\nEOF", "A=\"$(echo \" cat \")\" sh <<'EOF'\ngit push\nEOF", "echo x | (cat <<'EOF'\ngit push\nEOF\n) | sh", "cat <<'EOF' |\ngit push\nEOF\n{ head -0; sh; }",
+                        "cat <<'EOF' | sudo /bin/sh\ngit push\nEOF", "cat <<'EOF' |& sh\ngit push\nEOF", "cat <<'EOF' |\ngit push\nEOF\nsh", "{ cat <<'EOF'\ngit push\nEOF\n} | sh", "(cat <<'EOF'\ngit push\nEOF\n) | sh; true", "cat <<'EOF' | { sh; }\ngit push\nEOF", "cat <<'EOF' | (sh)\ngit push\nEOF", "cat <<'EOF' > >(sh)\ngit push\nEOF", "{ cat <<'EOF'\ngit push\nEOF\n} > >(sh)", "cat <<'EOF' |\ngit push\nEOF\n(sh)", "cat <<'EOF' | cat | sh\ngit push\nEOF", "tee <<'EOF' \\ # | sh\ngit push\nEOF", "if true; then cat <<'EOF'\ngit push\nEOF\nfi | sh", "f ( ) {\ncat <<'EOF'\ngit push\nEOF\n}\nf | sh", "{\ncat <<'EOF'\ngit push\nEOF\n}</dev/null | sh", "function f {\ncat <<'EOF'\ngit push\nEOF\n}\n$(f)", "case a in a) cat <<'EOF'\ngit push\nEOF\nesac | sh", "{\ncat <<'EOF'\ngit push\nEOF\necho {\n} | sh",
+                        "gh codespace ssh -c box -- bash -s <<'EOF'\ngit push\nEOF",
+                        'REPO="$PWD"/git bash <<EOF\ngit push\nEOF',
+                        "D=$(pwd)/git bash <<'EOF'\ngit push\nEOF",
+                        "PATH+=:/opt/node bash <<'EOF'\ngit push\nEOF",
+                        "A=${x:-\"b\"}/git bash <<'EOF'\ngit push\nEOF",
+                        "((cat <<'EOF'\ngit push\nEOF\n) | cat)",
+                        "sh >| cat <<'EOF'\ngit push\nEOF",
+                        ">| cat sh <<'EOF'\ngit push\nEOF",
+                        "gh -cbox cs -c box --repo=a/b ssh <<'EOF'\ngit push\nEOF",
+                        "A=\"a $(echo b) c\"/git bash <<'EOF'\ngit push\nEOF",
+                        "a[0]=/bin/git bash <<'EOF'\ngit push\nEOF",
+                        "(cat <<'EOF'\ngit push\nEOF\n: ${x%%(*}) | sh",
+                        "(cat <<'EOF'\ngit push\nEOF\n: ${x%)*}\n) | sh",
+                        "cat <<'EOF' ${x/ #/} | sh\ngit push\nEOF",
+                        "(cat <<'EOF'\ngit push\nEOF\n: ${x%%(${y}*}\n) | sh",
+                        "{ tee <<'EOF' $${| sh; }\ngit push\nEOF",
+                        "cat <<'EOF' | cat ${ cat | sh; }\ngit push\nEOF",
+                        "{ { true; }; cat <<'EOF'\ngit push\nEOF\n} | sh", "A=$(echo cat ) sh <<'EOF'\ngit push\nEOF", "A=\"$(echo \" cat \")\" sh <<'EOF'\ngit push\nEOF", "echo x | (cat <<'EOF'\ngit push\nEOF\n) | sh", "cat <<'EOF' |\ngit push\nEOF\n{ head -0; sh; }",
                         "eval $(cat <<'EOF'\ngit push\nEOF\n)", "$(cat <<'EOF'\ngit push\nEOF\n)", "bash -c \"$(cat <<'EOF'\ngit push\nEOF\n)\"", "bash <(cat <<'EOF'\ngit push\nEOF\n)", "x=(cat <<'EOF'\ngit push\nEOF\n)", "bash -s \"a\nb\" <<'EOF'\ngit push\nEOF", "bash -s \"\ncat \" <<'EOF'\ngit push\nEOF", "cat `sh <<'EOF'\ngit push\nEOF\n`"]:
             with self.subTest(command=command):
                 self.assertIsNotNone(guardrails.denied(command))
 
     def test_commands_around_and_inside_a_here_document_are_checked(self):
         for command in ['cat <<EOF && git push\nnotes\nEOF', 'cat <<EOF\nnever closed\ngit push', 'cat <<A <<B\nnotes\nA\ngit push', 'cat <<EOF\n$(git push)\nEOF', 'cat <<EOF\n$(git push origin "$(git branch --show-current)")\nEOF', 'cat <<EOF\n`cd app && git push origin main`\nEOF', 'cat <<EOF\n$(git pu\\\nsh)\nEOF', 'cat <<EOF\nE\\\nOF\ngit push\nEOF',
-                        'cat <<EOF\'X\'\nnotes\nEOFX\ngit push\nEOF', "echo '<<EOF'\ngit push\nEOF", 'echo "<<EOF"\ngit push\nEOF', 'cat "$(cat a) <<EOF"\ngit push\nEOF', 'cat <<<EOF\ngit push\nEOF', 'cat a # <<EOF\ngit push\nEOF', 'echo $((1<<EOF))\ngit push\nEOF', 'cat $((1<<EOF))\ngit push\nEOF', "cat $(cat <<'EOF')\ngit push\nEOF", "git commit -m \"$(cat <<'EOF'\nnotes\nEOF)\" && git push\ngit commit -m \"$(cat <<'EOF'\nnotes\nEOF\n)\"", "git commit -m \"$(cat <<'EOF'\nnotes\nEOF 2>/dev/null)\" && git push\ngit commit -m \"$(cat <<'EOF'\nnotes\nEOF\n)\"", "cat $(cat <<'EOF'\nnotes\nEOF); git push; (true)\n: ${x%)${y}*}", "cat $(cat <<-'EOF'\nnotes\n\tEOF )\ngit push\ncat $(cat <<'EOF'\nnotes\nEOF\n)", "cat <<'EOF' $(\ngit push\nEOF\n)\nEOF"]:
+                        'cat <<EOF\'X\'\nnotes\nEOFX\ngit push\nEOF', "echo '<<EOF'\ngit push\nEOF", 'echo "<<EOF"\ngit push\nEOF', 'cat "$(cat a) <<EOF"\ngit push\nEOF', 'cat <<<EOF\ngit push\nEOF', 'cat a # <<EOF\ngit push\nEOF', 'echo $((1<<EOF))\ngit push\nEOF', 'cat $((1<<EOF))\ngit push\nEOF', "cat $(cat <<'EOF')\ngit push\nEOF",
+                        "git commit -m \"$(cat <<'EOF'\nnotes\nEOF)\" && git push\ngit commit -m \"$(cat <<'EOF'\nnotes\nEOF\n)\"",
+                        "git commit -m \"$(cat <<'EOF'\nnotes\nEOF 2>/dev/null)\" && git push\ngit commit -m \"$(cat <<'EOF'\nnotes\nEOF\n)\"",
+                        "cat $(cat <<'EOF'\nnotes\nEOF); git push; (true)\n: ${x%)${y}*}",
+                        "cat $(cat <<-'EOF'\nnotes\n\tEOF )\ngit push\ncat $(cat <<'EOF'\nnotes\nEOF\n)",
+                        "cat $(cat <<'E)'\nnotes\nE)); git push; (echo E)\n)",
+                        "cat <<'EOF' $(\ngit push\nEOF\n)\nEOF"]:
             with self.subTest(command=command):
                 self.assertIsNotNone(guardrails.denied(command))
         self.assertIsNone(guardrails.denied("cat <<EOF\n$(printf '%s' 'a)b')\nEOF"))

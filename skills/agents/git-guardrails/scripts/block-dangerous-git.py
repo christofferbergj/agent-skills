@@ -23,14 +23,15 @@ TEXT_COMMANDS = {'awk', 'cat', 'cut', 'gh', 'git', 'grep', 'head', 'jq', 'node',
 HEREDOC = re.compile(r"""<<(?P<dash>-?)[ \t]*(?:'(?P<single>[^'\n]+)'|"(?P<double>[^"\\$`\n]+)"|(?P<escape>\\?)(?P<bare>[^\s;&|()<>'"\\$`]+))(?=[\s;&|()<>]|\Z)""")
 # What makes an unquoted here-document more than text: a command substitution, or a line joined to the next.
 EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
-# A `${…}` with nothing nested in it is one token, so that its parentheses and hashes mean nothing.
-PARAMETER = r'\$\{[^{}\'"`\\\n]*\}'
-PLAIN = re.compile(PARAMETER + r"""|\\.|'[^']*'|\$'|[<>]&|&>|>\||[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
+# A `${…}` with nothing nested in it is one token, so that its parentheses and hashes mean nothing. Bash 5.3 runs what `${ …; }` holds.
+PARAMETER = r'\$\{(?![\s|])[^{}\'"`\\\n]*\}'
+PLAIN = re.compile(r'\$\$|' + PARAMETER + r"""|\\.|'[^']*'|\$'|[<>]&|&>|>\||[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
 QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
 # Assignments and redirects that stand before a command name.
 PREFIXES = re.compile(r'(?:(?:\w+(?:\[\S*?\])?\+?=|\d*[<>]+[&|]?[ \t]*)\S*\s+)*')
 # The words after `gh` that hand its input to a shell.
-GH_SSH = re.compile(r'(?:OPTION )*(?:codespace|cs) (?:OPTION )*ssh\b'.replace('OPTION', r'(?:-\S*=\S*|-\w\S+|(?:-\w|--[\w-]+) \S+)'))
+GH_OPTIONS = r'(?:(?:-[^\s=]*=\S*|-\w[^\s=]+|(?:-\w|--[\w-]+) \S+) )*'
+GH_SSH = re.compile(GH_OPTIONS + '(?:codespace|cs) ' + GH_OPTIONS + r'ssh\b')
 GROUPS = {'{', 'if', 'while', 'until', 'for', 'select'}
 GROUP_ENDS = {'}', 'done', 'fi'}
 SEPARATORS = {';', '&', '|', '||', '|&', '\n', ')'}
@@ -101,10 +102,10 @@ def without_inert_heredocs(command):
                 for heredoc in waiting:
                     delimiter = heredoc['single'] or heredoc['double'] or heredoc['bare']
                     # Inside $(…), Bash also ends the text at a line that starts with the delimiter and holds a parenthesis.
-                    closing = r'(?:$|(?!\w)[^\n]*\))' if '$(' in [frame[5] for frame in outer] else '$'
+                    closing = r'(?:$|(?!\w)[^\n]*\))' if any(opener == '$(' for *_, opener, _ in outer) else '$'
                     end = re.compile('^' + '\\t*' * bool(heredoc['dash']) + re.escape(delimiter) + closing, re.MULTILINE).search(command, index)
                     expands = heredoc['bare'] and not heredoc['escape']
-                    if not end or not end[0].endswith(delimiter) or (expands and EXPANSION.search(command, index, end.start())):
+                    if not end or end[0].lstrip('\t') != delimiter or (expands and EXPANSION.search(command, index, end.start())):
                         return command
                     index = end.end()
                 waiting = []
