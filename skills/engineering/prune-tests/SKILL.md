@@ -45,6 +45,10 @@ For example:
 - Where one also covers behavior something relies on, rewrite it against that behavior instead.
 - Delete production code that only existed for the tests you removed.
 
+**3. Check what's left**
+
+Run the remaining tests and the project's type check. Rerun any failure on the code from before the pruning: fix what the pruning broke, and report what already failed.
+
 **What done looks like**
 
 - Every test left is anchored to intended behavior.
@@ -52,6 +56,7 @@ For example:
 - No test asserts code that no longer exists.
 - No two tests guard the same behavior.
 - No production code exists only for tests.
+- The step 3 checks pass, apart from failures that were there before.
 
 **Example**
 

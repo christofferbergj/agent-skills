@@ -33,7 +33,7 @@ Give each subagent the scope, applicable instructions, and Step 3 criteria. Requ
 
 Identify unit, component, integration, contract, end-to-end, visual, property, architecture, and tooling tests actually present, including colocated tests and embedded examples executed by CI. Record shared fixtures and cross-package consumers. Exclude generated or vendored files only with a stated reason; inspect their generators or owning tests when relevant.
 
-Record the starting revision and working-tree state when available. Run the relevant baseline commands before editing, using the same environment and selection intended for final validation. Distinguish product failures, flaky results, infrastructure failures, skipped tests, and tests not run. Investigate pre-existing failures while preserving meaningful coverage. Continue static inspection and independent work when execution is unavailable.
+Record the starting revision and working-tree state when available. Run the relevant baseline commands before editing, using the same environment and selection intended for final validation. For this baseline and for the final runs, record each suite's duration from an uncached run, and its slowest files where the runner reports them. Distinguish product failures, flaky results, infrastructure failures, skipped tests, and tests not run. Investigate pre-existing failures while preserving meaningful coverage. Continue static inspection and independent work when execution is unavailable.
 
 Complete when discovery results are reconciled and the requested scope has an inventory, discovered commands, and baseline results or explicit execution limits.
 
@@ -108,7 +108,7 @@ State whether the result is a read-only audit, completed cleanup, or partial wor
 - Scope and inventory reconciliation, including exclusions and unresolved items.
 - Deleted or consolidated tests and what protects their contracts now.
 - Repaired tests and retained false positives worth explaining.
-- Baseline versus final validation, failures, skipped or unexecuted checks.
+- Baseline versus final validation, durations, slowest files, failures, skipped or unexecuted checks.
 - Product defects or production simplifications requiring separate work.
 
 Report review coverage separately from execution results. Test counts and line reductions do not prove safety.
