@@ -1,7 +1,7 @@
 /**
  * The scan's only ways out: Executor tool calls through `probe.ts`, and the `gh` and `t3` CLIs.
- * Every Executor call must name a tool the profile's source lists under `tools` and must not look
- * like a write, so a profile typo can't make the scan change a source. Each response is parsed,
+ * Every Executor call must name a tool the profile's source lists under `tools` and must be
+ * named as a read, so a profile typo can't make the scan change a source. Each response is parsed,
  * here or in its adapter, before anything reads it; a shape the parser doesn't know fails a source.
  */
 import { spawnSync } from "node:child_process";
@@ -23,8 +23,8 @@ export class SourceError extends Error {
   }
 }
 
-const WRITE =
-  /(^|[._])(mark|save|create|update|upsert|bulk|edit|delete|archive|retire|restore|merge|resolve|submit|send|share|draft|schedule|post|pin|add|remove|set|enable|invite|upload|prepare|complete|react|report|rerun|retry|run)[_a-z]*$/i;
+/** How a tool that only reads is named. Any other name is refused, so a renamed write is too. */
+const READ = /^(slack_)?(list|retrieve|search|read|query)/i;
 export const LIMITED = /\b429\b|limiting requests|rate.?limit/i;
 const HTTP = /\bHTTP (\d{3})\b/;
 const AUTH =
@@ -146,8 +146,8 @@ export class Executor {
     if (calls.length === 0) return [];
     for (const { path } of calls) {
       if (!this.#allowed.has(path)) throw new SourceError(`${path} is not in this source's tools`);
-      if (WRITE.test(path.slice(path.lastIndexOf(".") + 1))) {
-        throw new SourceError(`${path} looks like a write, and the scan only reads`);
+      if (!READ.test(path.slice(path.lastIndexOf(".") + 1))) {
+        throw new SourceError(`${path} is not named as a read, and the scan only reads`);
       }
     }
     const { repo } = this.#source;

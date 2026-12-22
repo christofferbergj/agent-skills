@@ -27,25 +27,12 @@ function fakeExecutor(t: { after(fn: () => void): void }, listed: string[], name
   return { executor, probed: () => existsSync(join(fake, "probe.jsonl")) };
 }
 
-test("the executor refuses a write tool even when the source lists it, and calls nothing", (t) => {
+test("the executor refuses a tool not named as a read even when the source lists it, and calls nothing", (t) => {
   for (const name of [
     "linear.mark_notification",
     "linear.UpdateInboxNotification",
-    "linear.BulkUpdateIssue",
-    "linear.EditComment",
-    "linear.MergePullRequest",
-    "linear.PostComment",
-    "linear.ResolveComment",
-    "linear.RunAutomation",
-    "linear.SubmitPullRequestReview",
-    "linear.UpsertProjectUpdateDraft",
-    "linear.ShareDocument",
-    "linear.PinDocument",
-    "linear.EnablePullRequestAutoMerge",
-    "linear.PrepareFileUpload",
-    "linear.ReportMissingFeature",
-    "linear.RerunPullRequestReview",
-    "linear.RetryPullRequestCheck",
+    "linear.AssignIssue",
+    "slack.mcp.slack_send_message",
   ]) {
     const tool = `tools.${name}`;
     const { executor, probed } = fakeExecutor(t, [tool]);
@@ -53,7 +40,7 @@ test("the executor refuses a write tool even when the source lists it, and calls
       () => executor.call([{ path: tool, input: { id: "n1", read: true } }]),
       (error) => {
         assert.ok(error instanceof SourceError);
-        assert.equal(error.message, `${tool} looks like a write, and the scan only reads`);
+        assert.equal(error.message, `${tool} is not named as a read, and the scan only reads`);
         return true;
       },
     );
