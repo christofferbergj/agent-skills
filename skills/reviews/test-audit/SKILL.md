@@ -33,7 +33,7 @@ Give each subagent the scope, applicable instructions, and Step 3 criteria. Requ
 
 Identify unit, component, integration, contract, end-to-end, visual, property, architecture, and tooling tests actually present, including colocated tests and embedded examples executed by CI. Record shared fixtures and cross-package consumers. Exclude generated or vendored files only with a stated reason; inspect their generators or owning tests when relevant.
 
-Record the starting revision and working-tree state when available. Run the relevant baseline commands before editing, using the same environment and selection intended for final validation. Distinguish product failures, flaky results, infrastructure failures, skipped tests, and tests not run. Investigate pre-existing failures while preserving meaningful coverage. Continue static inspection and independent work when execution is unavailable.
+Record the starting revision and working-tree state when available. Run the relevant baseline commands before editing, using the same environment and selection intended for final validation. Record each suite's duration, and its slowest files where the runner reports them. Distinguish product failures, flaky results, infrastructure failures, skipped tests, and tests not run. Investigate pre-existing failures while preserving meaningful coverage. Continue static inspection and independent work when execution is unavailable.
 
 Complete when discovery results are reconciled and the requested scope has an inventory, discovered commands, and baseline results or explicit execution limits.
 
@@ -97,7 +97,7 @@ Keep files stable during validation. Finish or stop the relevant run before edit
 4. Validate repairs against their recorded defects. For high-risk or ambiguous assertions, use a focused negative control or small temporary mutation to show that the retained test catches the intended failure. Work in isolation and restore only the changes made for that check, preserving user edits. Do not require exhaustive mutation testing for routine cleanup.
 5. Run applicable formatting/static checks and inspect the final diff for accidental scope expansion, dead support, weakened assertions, and configuration changes. Before completing removal batches, run the project's existing unused-file, export, and dependency checks where available. Inspect findings against shared consumers and published contracts; report unavailable checks and propose production or public API removals separately.
 
-Reconcile baseline and final results. Report commands, test selection, outcomes, and unavailable environments accurately. Cached results do not prove newly edited tests ran. Stop optional validation once concrete risks are addressed and required gates are satisfied.
+Reconcile baseline and final results. Report commands, test selection, outcomes, and unavailable environments accurately. Cached results do not prove newly edited tests ran. Compare durations between uncached runs of the same commands in the same environment, and claim a speedup only when it exceeds the spread of repeated runs. Stop optional validation once concrete risks are addressed and required gates are satisfied.
 
 Complete when every affected contract has surviving evidence or a recorded unresolved gap, and every required check has a result or explicit execution blocker.
 
@@ -108,7 +108,7 @@ State whether the result is a read-only audit, completed cleanup, or partial wor
 - Scope and inventory reconciliation, including exclusions and unresolved items.
 - Deleted or consolidated tests and what protects their contracts now.
 - Repaired tests and retained false positives worth explaining.
-- Baseline versus final validation, failures, skipped or unexecuted checks.
+- Baseline versus final validation, durations, failures, skipped or unexecuted checks.
 - Product defects or production simplifications requiring separate work.
 
 Report review coverage separately from execution results. Test counts and line reductions do not prove safety.

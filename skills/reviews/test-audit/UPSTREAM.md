@@ -31,6 +31,7 @@ License: [MIT, copyright 2026 OpenClaw Foundation](./LICENSE), retained from the
 - Derive commands and CI requirements from the audited project. Keep validation proportional; exclude fixed time budgets, line-count targets and production-versus-test LOC reporting, mandatory mutation of every contract, and OpenClaw-specific proof or PR tooling.
 - Every in-scope test receives a decision, replacing upstream's preference for a few high-confidence candidates; uncertainty still preserves the test.
 - The campaign proposes durable test-ownership rules for the subsystem's agent instructions instead of writing them into `AGENTS.md`, because cleanup authority covers tests and test support only.
+- Record suite durations and the slowest files before and after cleanup, and claim a speedup only beyond the spread of repeated runs, because Step 3 weighs execution cost and nothing measured it (owner decision, 2026-12-22). This sets no time budget.
 - Keep campaign accounting separate from shared value rules. Actively delegate discovery and independent review, scaling to scope and capacity; retain the sequential fallback.
 - Discovery and the preservation reviewer run through /swarm, the shared owner of delegation and its fallback, and Step 3 applies /principle-test-behavior-not-implementation, the shared owner of test-quality criteria, through OpenClaw's six value questions, which stay in upstream's wording (owner decision, 2026-10-25).
 
