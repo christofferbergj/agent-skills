@@ -45,6 +45,11 @@ SEPARATORS = {';', '&', '|', '||', '|&', '\n', ')'}
 Scope = namedtuple('Scope', 'start before piped quoted opened opener inert')
 
 
+def ends_word(token):
+    """Whether a `#` after this token starts a comment."""
+    return token[0] != '\\' and token[-1] in ' \t\r\n;&|()<>'
+
+
 def split_heredocs(command):
     """Return the command without its here-document texts, and the scripts a shell can run from those texts."""
     if '<<' not in command:
@@ -96,7 +101,7 @@ def split_heredocs(command):
             continue
         elif quoted:
             pass
-        elif token == '#' and (not result or (result[-1][0] != '\\' and result[-1][-1] in ' \t\r\n;&|()<>')):
+        elif token == '#' and (not result or ends_word(result[-1])):
             index += len(command[index:].split('\n', 1)[0])
             continue
         elif token == '<<' and any(scope.opener == '((' for scope in outer):
@@ -157,7 +162,7 @@ def split_heredocs(command):
     # In expanded text, quotes mean nothing around a `$(…)`, and backticks hold commands unless a backslash escapes them.
     scripts += [re.sub('[\'"]', '', re.sub(r'\\[`$\\]', '_', text)).replace('`', '\n') for text, _, expands in texts if expands]
     # The quotes inside a `$(…)` do count, as in `$(git commit -m "Fix #12" && git push)`.
-    scripts += [re.sub(r'\\?`', '\n', script) for text, _, expands in texts if expands for script in substitutions(text)]
+    scripts += [script for text, _, expands in texts if expands for script in substitutions(text)]
     return ''.join(result), scripts
 
 
@@ -169,8 +174,8 @@ def substitutions(text):
         token = (PLAIN if quoted and not quoted[-1] else QUOTED).match(text, index)[0]
         if token == '`':
             token, script = BACKTICKS.match(text, index).group(0, 1)
-            yield script
-        elif token == '#' and quoted and not quoted[-1] and text[index - 1] in ' \t\r\n;&|()<>':
+            yield script.replace('\\`', '\n')
+        elif token == '#' and quoted and not quoted[-1] and ends_word(previous):
             token = text[index:].split('\n', 1)[0]
         elif token == '$(' or (token in ['(', '<(', '>('] and quoted and not quoted[-1]):
             if not quoted:
@@ -182,6 +187,8 @@ def substitutions(text):
             quoted.pop()
             if not quoted:
                 yield text[start:index]
+        if token != '\\\n':
+            previous = token
         index += len(token)
     if quoted:
         yield text[start:]

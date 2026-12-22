@@ -40,6 +40,8 @@ class GitGuardrails(unittest.TestCase):
                         'cat <<EOF\n$(git log --format="it\'s %h (#" -1) isn\'t "git push"\nEOF',
                         "cat <<EOF\n$(\n# don't (fetch\ngit log -1\n)\nIt's git\nEOF",
                         "cat <<EOF\n$(git show a#b) isn't\nEOF",
+                        "cat <<EOF\n$(git log -1 -- a\\ #1) isn't\nEOF",
+                        "cat <<EOF\n$(git status \\\n# `git status` doesn't write\n) isn't\nEOF",
                         "cat <<EOF\n`basename \\`git rev-parse --show-toplevel\\``\nEOF",
                         "cat <<EOF\nC:\\\\\nEOF\ncat <<'EOF'\nDon't git push\nEOF",
                         "cat <<'EOF'\nrun \\\nEOF\ncat <<'EOF'\nDon't git push\nEOF",
