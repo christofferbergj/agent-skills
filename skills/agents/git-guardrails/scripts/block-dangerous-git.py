@@ -116,7 +116,7 @@ def without_inert_heredocs(command):
                 shape[opened:] = '_' * (len(result) - opened)
             elif token != '\n' or ''.join(shape[start:]).strip():
                 pipe = token in ['|', '|&']
-                for word in re.findall(r'[^\s<>]+', ''.join(shape[start:])):
+                for word in re.findall(r'[<>]|[^\s<>]+', ''.join(shape[start:])):
                     if word in ['case', 'function']:
                         return command
                     if word in GROUPS:
