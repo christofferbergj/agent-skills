@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Deny configured literal Git operations from a Bash PreToolUse event."""
 
+from collections import namedtuple
+from functools import lru_cache
 import json
 from pathlib import PurePath
 import re
@@ -23,53 +25,71 @@ TEXT_COMMANDS = {'awk', 'cat', 'cut', 'gh', 'git', 'grep', 'head', 'jq', 'node',
 HEREDOC = re.compile(r"""<<(?P<dash>-?)[ \t]*(?:'(?P<single>[^'\n]+)'|"(?P<double>[^"\\$`\n]+)"|(?P<escape>\\?)(?P<bare>[^\s;&|()<>'"\\$`]+))(?=[\s;&|()<>]|\Z)""")
 # What makes an unquoted here-document more than text: a command substitution, or a line joined to the next.
 EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
-PLAIN = re.compile(r"""\\.|'[^']*'|\$'|[<>]&|&>|[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
+# A `${…}` with nothing nested in it is one token, so that its parentheses and hashes mean nothing. Bash 5.3 runs what `${ …; }` holds.
+PARAMETER = r'\$\{(?![\s|])[^{}\'"`\\\n]*\}'
+PLAIN = re.compile(r'\$\$|' + PARAMETER + r"""|\\.|'[^']*'|\$'(?:\\.|[^'\\])*'|<<<|[<>]&|&>|>\||[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
 QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
 # Assignments and redirects that stand before a command name.
-PREFIXES = re.compile(r"""(?:(?:\w+=|\d*[<>]+&?[ \t]*)(?:[^\s'"()`\\]|'[^']*'|"[^"$`\\]*")*\s+)*""")
+PREFIXES = re.compile(r'(?:(?:\w+(?:\[\S*?\])?\+?=|\d*[<>]+[&|]?[ \t]*)\S*\s+)*')
+# The words after `gh` that hand its input to a shell.
+GH_OPTIONS = r'(?:(?:-[^\s=]*=\S*|-\w[^\s=]+|(?:-\w|--[\w-]+) \S+) )*'
+GH_SSH = re.compile(GH_OPTIONS + '(?:codespace|cs) ' + GH_OPTIONS + r'ssh\b')
 GROUPS = {'{', 'if', 'while', 'until', 'for', 'select'}
 GROUP_ENDS = {'}', 'done', 'fi'}
+SHELLS = {'bash', 'sh', 'zsh'}
 SEPARATORS = {';', '&', '|', '||', '|&', '\n', ')'}
 
 
-def without_inert_heredocs(command):
-    """Remove here-document text that only text commands receive. In any other case, return the whole command."""
+# What an open parenthesis restores when it closes, its position and token, and whether a text command takes what it holds.
+Scope = namedtuple('Scope', 'start before piped quoted opened opener inert')
+
+
+def split_heredocs(command):
+    """Return the command without its here-document texts, and the scripts a shell can run from those texts."""
     if '<<' not in command:
-        return command
+        return command, []
+    texts = []  # Each text, whether something other than a text command receives it, and whether the shell expands commands in it.
+    doubt = False  # Whether any text can reach something else, because the scanner can't tell.
     result = []
-    outer = []  # For each open parenthesis: the state to restore, and whether a text command takes what it holds.
-    waiting = []  # Here-documents opened on this line, whose text starts on the next.
+    shape = []  # The same tokens, with `_` for the whitespace inside a word, so that splitting gives shell words.
+    outer = []  # A scope for each open parenthesis.
+    waiting = []  # Here-documents opened on this line, whose text starts on the next, and whether a shell may read it directly.
     start = index = 0  # Where the current command begins in result, and the position in command.
     documents = before = 0  # Here-documents opened so far, and how many of them opened before the current pipeline.
     groups = []  # For each open group: how many here-documents opened before it.
     piped = quoted = False
 
     def words():
-        found = ''.join(result[start:]).split()
+        found = ''.join(shape[start:]).split()
         while found and not piped and found[0] in SHELL_KEYWORDS:
             found.pop(0)
         return PREFIXES.sub('', ' '.join(found) + ' ', count=1).split()
 
     def takes_text():
-        return PurePath(re.split('[<>]', (words() or [''])[0])[0]).name in TEXT_COMMANDS
+        found = words() or ['']
+        name = PurePath(re.split('[<>]', found[0])[0]).name
+        return name in TEXT_COMMANDS and not (name == 'gh' and GH_SSH.match(' '.join(found[1:])))
 
     def leaks():
         return piped and documents > before and bool(words()) and not takes_text()
 
     while index < len(command):
         token = (QUOTED if quoted else PLAIN).match(command, index)[0]
-        if token == '`' or (not quoted and token in ["'", "$'", '<(', '>(']):
-            return command
+        if token in ['`', '<(', '>(']:
+            doubt = True
         if token == '\\\n':
             index += 2
             continue
         if token == '"':
             quoted = not quoted
-        elif token == '$(' or (token == '(' and not quoted):
+        elif token == '$(' or (token in ['(', '<(', '>('] and not quoted):
             if waiting or re.compile(r'\(\s*\)').match(command, index):
-                return command
-            outer.append((start, before, piped, quoted, takes_text() if token == '$(' else SHELL_KEYWORDS.issuperset(''.join(result[start:]).split())))
+                doubt = True
+            inert = takes_text() if token == '$(' else SHELL_KEYWORDS.issuperset(''.join(shape[start:]).split())
+            opener = '((' if command.startswith('(', index + len(token)) else token
+            outer.append(Scope(start, before, piped, quoted, len(result), opener, inert))
             result.append(token)
+            shape.append(token)
             index += len(token)
             start, piped, quoted = len(result), False, False
             continue
@@ -78,33 +98,46 @@ def without_inert_heredocs(command):
         elif token == '#' and (not result or (result[-1][0] != '\\' and result[-1][-1] in ' \t\r\n;&|()<>')):
             index += len(command[index:].split('\n', 1)[0])
             continue
+        elif token == '<<' and any(scope.opener == '((' for scope in outer):
+            pass  # A shift. When Bash reads `((` again as commands instead, the text counts as commands here too.
         elif token == '<<':
             heredoc = HEREDOC.match(command, index)
-            if not heredoc or not takes_text() or not all(inert for *_, inert in outer):
-                return command
-            waiting.append(heredoc)
+            if not heredoc:
+                return command, []
+            waiting.append((heredoc, not takes_text()))
             documents += 1
         elif token in SEPARATORS:
             if waiting and token == ')':
-                return command
-            if token == '\n':
-                for heredoc in waiting:
+                doubt = True
+            if token == '\n' and waiting:
+                # What a quoted "$(…)" prints is one word, which only a shell around it runs.
+                around = [PurePath(re.sub(r'[\\\'"]', '', word)).name for scope in outer for word in ''.join(shape[scope.start:scope.opened]).split()]
+                hidden = any(scope.quoted for scope in outer) and SHELLS.isdisjoint(around)
+                for heredoc, reads in waiting:
                     delimiter = heredoc['single'] or heredoc['double'] or heredoc['bare']
-                    end = re.compile('^' + '\\t*' * bool(heredoc['dash']) + re.escape(delimiter) + '$', re.MULTILINE).search(command, index)
+                    # Inside $(…) and <(…), Bash also ends the text at a line that starts with the delimiter and holds a parenthesis.
+                    closing = r'(?:$|([^\n]*\)))' if any(scope.opener in ['$(', '<(', '>('] for scope in outer) else '$'
+                    end = re.compile('^' + '\\t*' * bool(heredoc['dash']) + re.escape(delimiter) + closing, re.MULTILINE).search(command, index)
                     expands = heredoc['bare'] and not heredoc['escape']
-                    if not end or (expands and EXPANSION.search(command, index, end.start())):
-                        return command
-                    index = end.end()
+                    # A backslash that ends an expanded line joins the delimiter to it, so the text goes on.
+                    if not end or (expands and re.search(r'(?<!\\)(?:\\\\)*\\\n\Z', command[index:end.start()])):
+                        return command, []
+                    if reads or not hidden:
+                        texts.append((command[index:end.start()], reads or not all(scope.inert for scope in outer), expands and EXPANSION.search(command, index, end.start())))
+                    # The newline that ends the text, or the character before what an early ending leaves, is skipped below.
+                    index = end.start(1) - 1 if end.lastindex else end.end()
                 waiting = []
-            if leaks():
-                return command
+            doubt = doubt or leaks()
             if token == ')' and outer:
-                start, before, piped, quoted, _ = outer.pop()
-            elif token != '\n' or words():
+                # This can be the end of a pattern, as in `$(case x in x) …`.
+                doubt = doubt or words()[:1] == ['case']
+                start, before, piped, quoted, opened, *_ = outer.pop()
+                shape[opened:] = '_' * (len(result) - opened)
+            elif token != '\n' or ''.join(shape[start:]).strip():
                 pipe = token in ['|', '|&']
-                for word in re.findall(r'[^\s<>]+', ''.join(result[start:])):
+                for word in re.findall(r'[<>]|[^\s<>]+', ''.join(shape[start:])):
                     if word in ['case', 'function']:
-                        return command
+                        doubt = True
                     if word in GROUPS:
                         groups.append(before)
                     elif word in GROUP_ENDS:
@@ -114,9 +147,15 @@ def without_inert_heredocs(command):
                 if not pipe:
                     before = documents
                 start, piped = len(result) + 1, pipe
-        result.append(token)
+        # `segments` would end `$'…'` at an escaped quote, so leave its escapes out.
+        result.append(re.sub(r'\\.', '', token) if token[:2] == "$'" else token)
+        shape.append(token if token.isspace() and not quoted else re.sub(r'\s', '_', token))
         index += len(token)
-    return command if outer or leaks() else ''.join(result)
+    doubt = doubt or bool(outer) or leaks()
+    scripts = [text for text, runs, _ in texts if runs or doubt]
+    # In expanded text, quotes mean nothing around a `$(…)`, and backticks hold commands unless a backslash escapes them.
+    scripts += [re.sub('[\'"]', '', re.sub(r'\\[`$\\]', '_', text)).replace('`', '\n') for text, _, expands in texts if expands]
+    return ''.join(result), scripts
 
 
 def without_comments(command):
@@ -154,7 +193,7 @@ def without_comments(command):
 
 
 def segments(command):
-    lexer = shlex.shlex(without_comments(without_inert_heredocs(command)), posix=True, punctuation_chars=';&|()\n')
+    lexer = shlex.shlex(without_comments(command), posix=True, punctuation_chars=';&|()\n')
     lexer.whitespace = ' \t\r'
     lexer.whitespace_split = True
     lexer.commenters = ''
@@ -195,7 +234,7 @@ def operation(words):
     if not words:
         return None
     executable = PurePath(words[0]).name
-    if executable in ['bash', 'sh', 'zsh']:
+    if executable in SHELLS:
         for index, word in enumerate(words[1:], 1):
             if re.fullmatch(r'-[A-Za-z]*c[A-Za-z]*', word):
                 return denied(words[index + 1]) if index + 1 < len(words) else 'unrecognized shell command'
@@ -235,12 +274,26 @@ def operation(words):
     return None
 
 
+def first_reason(command):
+    return next(filter(None, map(operation, segments(command))), None)
+
+
+@lru_cache(maxsize=None)
 def denied(command):
-    for words in segments(command):
-        reason = operation(words)
-        if reason:
-            return reason
-    return None
+    # Read each text apart from the commands, so that a stray quote in it can't hide or break them.
+    commands, scripts = split_heredocs(command)
+    # Prose without the word can be unreadable as a script, and holds no Git command.
+    scripts = [script for script in scripts if 'git' in re.sub(r'[\\\'"\n]', '', script)]
+    return first_reason(commands) or next(filter(None, map(script_reason, scripts)), None)
+
+
+def script_reason(script):
+    """Read the script whole as well, because another shell can run what its own here-documents print."""
+    try:
+        reason = first_reason(script)
+    except ValueError:
+        reason = None
+    return reason or denied(script)
 
 
 def main():
@@ -252,7 +305,7 @@ def main():
         if not isinstance(command, str):
             raise ValueError('Hook command is not a string')
         reason = denied(command)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         reason = 'Git guardrail could not inspect this hook input'
     if reason:
         message = 'BLOCKED by configured guardrail: ' + reason + '. The user has prevented you from doing this.'
