@@ -21,20 +21,24 @@ SHELL_KEYWORDS = {'if', 'then', 'elif', 'else', 'while', 'until', 'do', 'coproc'
 TEXT_COMMANDS = {'awk', 'cat', 'cut', 'gh', 'git', 'grep', 'head', 'jq', 'node', 'python', 'python3', 'rg', 'sed', 'sort', 'tail', 'tee', 'tr', 'uniq', 'wc'}
 # A here-document opener whose whole delimiter is one plain, quoted, or escaped word.
 HEREDOC = re.compile(r"""<<(?P<dash>-?)[ \t]*(?:'(?P<single>[^'\n]+)'|"(?P<double>[^"\\$`\n]+)"|(?P<escape>\\?)(?P<bare>[^\s;&|()<>'"\\$`]+))(?=[\s;&|()<>]|\Z)""")
-# What an unquoted here-document expands or joins, so that its text is more than text.
+# What makes an unquoted here-document more than text: a command substitution, or a line joined to the next.
 EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
 PLAIN = re.compile(r"""\\.|'[^']*'|\$'|[<>]&|&>|[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
 QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
+GROUP_ENDS = {'}', 'done', 'fi', 'esac'}
 SEPARATORS = {';', '&', '|', '||', '|&', '\n', ')'}
 
 
 def without_inert_heredocs(command):
     """Remove here-document text that only text commands receive. In any other case, return the whole command."""
+    if '<<' not in command:
+        return command
     result = []
     outer = []  # For each open parenthesis: the state to restore, and whether a text command takes what it holds.
     waiting = []  # Here-documents opened on this line, whose text starts on the next.
     start = index = 0  # Where the current command begins in result, and the position in command.
-    piped = quoted = False
+    documents = before = 0  # Here-documents opened so far, and how many of them opened before the current pipeline.
+    piped = quoted = function = False
 
     def words():
         found = ''.join(result[start:]).split()
@@ -43,31 +47,39 @@ def without_inert_heredocs(command):
         return found
 
     def takes_text():
-        return PurePath((words() or [''])[0]).name in TEXT_COMMANDS
+        return PurePath(re.split('[<>]', (words() or [''])[0])[0]).name in TEXT_COMMANDS
+
+    def leaks():
+        return piped and documents > before and bool(words()) and not takes_text()
 
     while index < len(command):
         token = (QUOTED if quoted else PLAIN).match(command, index)[0]
         if token == '`' or (not quoted and token in ["'", "$'", '<(', '>(']):
             return command
+        if token == '\\\n':
+            index += 2
+            continue
         if token == '"':
             quoted = not quoted
         elif token == '$(' or (token == '(' and not quoted):
             if waiting:
                 return command
-            outer.append((start, piped, quoted, takes_text() if token == '$(' else SHELL_KEYWORDS.issuperset(''.join(result[start:]).split())))
+            outer.append((start, before, piped, quoted, takes_text() if token == '$(' else SHELL_KEYWORDS.issuperset(''.join(result[start:]).split())))
             result.append(token)
             index += len(token)
+            function = function or command.startswith('()', index - 1)
             start, piped, quoted = len(result), False, False
             continue
         elif quoted:
             pass
-        elif token == '#' and (not index or command[index - 1] in ' \t\r\n;&|()<>'):
+        elif token == '#' and (not result or (result[-1][0] != '\\' and result[-1][-1] in ' \t\r\n;&|()<>')):
             token = command[index:].split('\n', 1)[0]
         elif token == '<<':
             heredoc = HEREDOC.match(command, index)
             if not heredoc or not takes_text() or not all(inert for *_, inert in outer):
                 return command
             waiting.append(heredoc)
+            documents += 1
         elif token in SEPARATORS:
             if waiting and token == ')':
                 return command
@@ -80,18 +92,20 @@ def without_inert_heredocs(command):
                         return command
                     index = end.end()
                 waiting = []
-            blank = not words()
-            if piped and not blank and not takes_text():
+            if leaks():
                 return command
             if token == ')' and outer:
-                start, piped, quoted, _ = outer.pop()
-            elif token != '\n' or not blank:
-                start, piped = len(result) + 1, token in ['|', '|&']
+                start, before, piped, quoted, _ = outer.pop()
+            elif token != '\n' or words():
+                pipe = token in ['|', '|&']
+                if not pipe:
+                    before = documents
+                elif function or (words() or [''])[0] in GROUP_ENDS:
+                    before = 0
+                start, piped = len(result) + 1, pipe
         result.append(token)
         index += len(token)
-    if piped and not takes_text():
-        return command
-    return ''.join(result)
+    return command if leaks() else ''.join(result)
 
 
 def without_comments(command):
