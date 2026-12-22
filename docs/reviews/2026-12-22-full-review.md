@@ -40,3 +40,11 @@ A /review-loop read the change in three rounds: Codex GPT-6.3 Astra in each, joi
 - **Round 1** found 12 points, all fixed. Two were regressions from this run's own repairs: the new `git restore --staged` exemption let some working-tree restores through, and a worktree containing another worktree became a removal candidate.
 - **Round 2** found two, both fixed: recall forgot to disclose a turn that a retry discarded, and counted omitted tool records past the end of the excerpt.
 - **Round 3** found one wrong clause in this record, corrected here, and no behavior finding.
+
+At the owner's request, /thermos then read `e7cdd540` with Claude Opus 5.6, one pass for correctness and one for maintainability. It found no must-fix. Its two should-fix findings and its nits led to these changes:
+
+- Recall finds a turn's workspace in one function and cuts the excerpt in another. The mix of the two had caused both round 2 bugs. Old and new gave the same result on 12,000 random reads.
+- Recall's contract says a tool record can quote files the agent opened in another repository.
+- The worktree audit no longer lists ignored files on every row, which had grown its report on 30 worktrees from 16,337 to 56,352 characters. Final inspection lists them live.
+
+Codex GPT-6.3 Astra then read those fixes at `a1cd0acb` and found three points. Two are fixed: the live listing came back empty where Git is set to hide untracked files, and a Codex tool search showed no tool names. The third was skipped: a turn waiting for its workspace is held in memory in full, but the largest in 400 real sessions was 1.45 MB, and a second limit there would bring back the logic behind the round 2 bugs.
