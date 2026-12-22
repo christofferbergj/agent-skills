@@ -120,9 +120,10 @@ class ScopedHistory(unittest.TestCase):
 
     def test_empty_tool_results_count_toward_the_limit(self):
         path=self.codex_session('empty',self.repo,[{'type':'response_item','payload':{'type':'function_call_output','call_id':'1','output':''}}]*50)
-        result=history.read_session(path,self.repo,self.codex,self.claude,20,tools=True)
-        self.assertEqual(len(result['messages']),3)
-        self.assertTrue(result['truncated'])
+        for limit,shown in [(14,['(empty)']*2),(16,['(empty)']*2+['(e'])]:
+            result=history.read_session(path,self.repo,self.codex,self.claude,limit,tools=True)
+            self.assertEqual([m['text'] for m in result['messages']],shown)
+            self.assertTrue(result['truncated'])
 
     def test_tools_flag_shows_claude_errors_and_skips_foreign_workspaces(self):
         directory=self.claude/'projects/project'
