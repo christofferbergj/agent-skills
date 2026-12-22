@@ -3,7 +3,7 @@
  * the tickets those depend on, and each listed team's changes since the last scan. Reads only;
  * never marks an inbox item read. Keeps ids, states, and staff names, never titles.
  */
-import { Executor, SourceError, type ToolCall, read } from "../calls.ts";
+import { type ExecutorSource, Executor, SourceError, type ToolCall, read } from "../calls.ts";
 import type { Change } from "../changes.ts";
 import {
   type Infer,
@@ -19,18 +19,18 @@ import {
   record,
   refine,
   string,
+  unknown,
   withDefault,
 } from "../parse.ts";
 import type { LinearSource } from "../profile.ts";
 import { DAY, HOUR, calendarDate, midnight, time } from "../time.ts";
 import type { Adapter, Context, Window } from "./index.ts";
 
-/** Reads tickets and teams by their key, such as `ENG-1` or `ENG`. */
-export const ENTITIES = "tools.linear.RetrieveEntities";
 const TOOLS = {
   inbox: "tools.linear.ListInboxNotifications",
   list: "tools.linear.ListIssues",
-  entities: ENTITIES,
+  /** Reads tickets and teams by their key, such as `ENG-1` or `ENG`. */
+  entities: "tools.linear.RetrieveEntities",
 } as const;
 const ISSUE = /\/issue\/([A-Z][A-Z0-9]*-\d+)/;
 export const CLOSED = new Set(["completed", "canceled", "duplicate"]);
@@ -64,12 +64,13 @@ const INBOX: Record<string, InboxKind> = {
  * The inbox shows only the newest item on each ticket, so a mention under a later status change is
  * missing from it. Reading each category the scan classifies as well brings those back.
  */
-const INBOX_READS = [
-  {},
-  ...["mentions", "assignments", "commentsAndReplies", "statusChanges"].map((category) => ({
-    categories: [category],
-  })),
-];
+const CATEGORIES = ["mentions", "assignments", "commentsAndReplies", "statusChanges"];
+/**
+ * The fields a read selects for the parser `P`: each one it reads, and no other. A field left out
+ * would read as null. Linear always gives the id.
+ */
+type Fields<P extends Parser<unknown>> = Record<Exclude<keyof Infer<P>, "id">, unknown>;
+const NOTE_FIELDS = { type: true, url: true, createdAt: true } satisfies Fields<typeof note>;
 const ID_AND_NAME = { select: { id: true, name: true } };
 const MINE_FIELDS = {
   identifier: true,
@@ -79,7 +80,7 @@ const MINE_FIELDS = {
   assignee: ID_AND_NAME,
   updatedAt: true,
   project: ID_AND_NAME,
-};
+} satisfies Fields<typeof mineIssue>;
 const TEAM_FIELDS = {
   identifier: true,
   status: true,
@@ -89,13 +90,33 @@ const TEAM_FIELDS = {
   updatedAt: true,
   completedAt: true,
   project: ID_AND_NAME,
-};
+} satisfies Fields<typeof teamIssue>;
 const HISTORY_FIELDS = {
   identifier: true,
   relations: { select: { relationType: true, issue: { select: { identifier: true } } } },
   stateHistory: true,
-};
-const BLOCKER_FIELDS = { status: true, statusType: true, assignee: ID_AND_NAME, updatedAt: true };
+} satisfies Fields<typeof history>;
+const BLOCKER_FIELDS = {
+  status: true,
+  statusType: true,
+  assignee: ID_AND_NAME,
+  updatedAt: true,
+} satisfies Fields<typeof blocker>;
+const ASSIGNMENT_FIELDS = {
+  assignee: ID_AND_NAME,
+  statusType: true,
+  dueDate: true,
+} satisfies Fields<typeof assignment>;
+const COMMENT_FIELDS = {
+  createdAt: true,
+  author: true,
+  body: true,
+} satisfies Fields<typeof reply>;
+const DISCUSSION_FIELDS = {
+  title: true,
+  description: true,
+  comments: { select: { ...COMMENT_FIELDS, replies: { select: COMMENT_FIELDS } } },
+} satisfies Fields<typeof discussion>;
 
 /** A time in the one form Linear writes, UTC to the millisecond, so any two compare as strings. */
 type Stamp = string & { readonly __brand: "Stamp" };
@@ -178,13 +199,26 @@ const teamIssue = object({
   project: named,
 });
 
+const assignment = object({
+  assignee: named,
+  statusType: string,
+  dueDate: nullable(calendarDate),
+});
+const said = { createdAt: when, author: unknown, body: nullable(string) };
+const reply = object(said);
+const discussion = object({
+  title: nullable(string),
+  description: nullable(string),
+  comments: array(object({ ...said, replies: list(reply) })),
+});
+
 /** The read of one ticket's `select` fields, for `found` to parse. */
-export const readIssue = (id: string, select: Record<string, unknown>): ToolCall => ({
+const readIssue = (id: string, select: Record<string, unknown>): ToolCall => ({
   path: TOOLS.entities,
   input: { entities: [{ type: "Issue", id }], selectByType: { Issue: select } },
 });
 /** The entity a read by key asked for, or null when Linear can't find it, which is no error there. */
-export const found = <T>(item: Parser<T>): Parser<T | null> =>
+const found = <T>(item: Parser<T>): Parser<T | null> =>
   map(object({ entities: array(item) }), ({ entities }) => entities[0] ?? null);
 
 const stamped = refine(string, isStamp, "expected a time to the millisecond");
@@ -202,7 +236,7 @@ const section = object({
     object({ priority: nullable(number), due: nullable(calendarDate), blockedBy: array(string) }),
   ),
   /** The tickets that stopped being the user's between the last scan and this one. */
-  left: array(string),
+  left: withDefault(array(string), []),
   deps: record(object({ status: nullable(string) })),
   /** The due date each deadline change was raised for, so each due date wakes once. */
   deadlines: record(string),
@@ -300,13 +334,13 @@ function newest(items: Note[], mark: Mark): Mark {
 function readInbox(executor: Executor, prev: Section | null, since: Stamp) {
   const mark: Mark = { at: prev?.inbox_at ?? since, ids: prev?.inbox_ids ?? [] };
   const older = (item: Note) => item.createdAt < mark.at;
-  const select = { type: true, url: true, createdAt: true };
-  const reads = INBOX_READS.map((filter) =>
-    walk(executor, TOOLS.inbox, { ...filter, select }, notes, INBOX_CAP, older),
-  );
+  const take = (filter: { categories?: string[] }) =>
+    walk(executor, TOOLS.inbox, { ...filter, select: NOTE_FIELDS }, notes, INBOX_CAP, older);
   // The reads share one watermark, so an item newer than all the first one saw waits for the next
   // scan: taking it could raise the watermark past an item that reached a category already read.
-  const { at: ceiling } = newest(reads[0]?.items ?? [], mark);
+  const all = take({});
+  const { at: ceiling } = newest(all.items, mark);
+  const reads = [all, ...CATEGORIES.map((category) => take({ categories: [category] }))];
   const items = new Map(reads.flatMap((read) => read.items).map((item) => [item.id, item]));
   const fresh = [...items.values()].filter(
     (item) =>
@@ -491,8 +525,8 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     const raised = prev?.deadlines[ref];
     if (raised !== undefined) deadlines[ref] = raised;
     if (issue.due === null) continue;
-    const left = midnight(issue.due, ctx.zone, 1).getTime() - ctx.now.getTime();
-    if (left <= 0 || left > 24 * HOUR || raised === issue.due) continue;
+    const remaining = midnight(issue.due, ctx.zone, 1).getTime() - ctx.now.getTime();
+    if (remaining <= 0 || remaining > 24 * HOUR || raised === issue.due) continue;
     deadlines[ref] = issue.due;
     if (!baseline) {
       changes.push(
@@ -614,6 +648,37 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     ...(scope ? { still: (item: Change) => Object.hasOwn(mine, item.ref) } : {}),
     ...(notes.length > 0 ? { note: notes.join("; ") } : {}),
   };
+}
+
+/** One ticket as it is now, for private triage; a ticket Linear can't find fails the read. */
+function readNow<T>(
+  source: ExecutorSource,
+  ref: string,
+  select: Record<string, unknown>,
+  item: Parser<T>,
+  timeout: number,
+): T {
+  const [value] = new Executor(source, [TOOLS.entities], timeout).call([readIssue(ref, select)]);
+  const issue = read(found(item), value, TOOLS.entities);
+  if (issue === null) throw new SourceError(`${TOOLS.entities}: no such ticket`);
+  return issue;
+}
+
+/** Who has the ticket now, whether it is open, and its due date. */
+export const readAssignment = (source: ExecutorSource, ref: string, timeout: number) =>
+  readNow(source, ref, ASSIGNMENT_FIELDS, assignment, timeout);
+
+/**
+ * The ticket's text and its 30 newest comments, oldest first; Linear nests replies under the one
+ * they answer.
+ */
+export function readDiscussion(source: ExecutorSource, ref: string, timeout: number) {
+  const issue = readNow(source, ref, DISCUSSION_FIELDS, discussion, timeout);
+  const comments = issue.comments
+    .flatMap(({ replies, ...top }) => [top, ...replies])
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .slice(-30);
+  return { ...issue, comments };
 }
 
 export const linear: Adapter<LinearSource, Section> = { section, scan };

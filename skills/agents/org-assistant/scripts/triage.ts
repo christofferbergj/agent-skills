@@ -6,37 +6,21 @@ import { delimiter, dirname, join } from "node:path";
 import { sourceLink } from "./batch.ts";
 import { Executor, SourceError, read, run, runJson } from "./calls.ts";
 import { type Change, changeId, muted, tier } from "./changes.ts";
-import { type Infer, array, boolean, nullable, object, string, unknown } from "./parse.ts";
+import { array, boolean, nullable, object, string } from "./parse.ts";
 import type { Ledger } from "./ledger.ts";
 import type { Pending, SentBatch } from "./pending.ts";
 import type { Profile } from "./profile.ts";
 import type { Snapshot } from "./snapshot.ts";
-import { DAY, calendarDate, iso, midnight, time } from "./time.ts";
+import { DAY, iso, midnight } from "./time.ts";
 import { slack } from "./sources/slack.ts";
 import { ciOf, github } from "./sources/github.ts";
 import { boards } from "./sources/azure-boards.ts";
-import { CLOSED, ENTITIES, found, linear, readIssue } from "./sources/linear.ts";
+import { CLOSED, linear, readAssignment, readDiscussion } from "./sources/linear.ts";
 import { t3, actionContext, machineWaitReceipt } from "./sources/t3.ts";
 
 const READ_THREAD = "tools.slack.mcp.slack_read_thread";
 const READ_CHANNEL = "tools.slack.mcp.slack_read_channel";
 const unavailable = () => new SourceError("private action check unavailable");
-
-const COMMENT_FIELDS = { createdAt: true, author: true, body: true };
-const comment = { createdAt: time, author: unknown, body: nullable(string) };
-const discussed = found(
-  object({
-    comments: array(object({ ...comment, replies: nullable(array(object(comment))) })),
-    title: nullable(string),
-    description: nullable(string),
-  }),
-);
-/** The ticket's 30 newest comments, oldest first; Linear nests replies under the one they answer. */
-const latest = ({ comments }: NonNullable<Infer<typeof discussed>>) =>
-  comments
-    .flatMap(({ replies, ...top }) => [top, ...(replies ?? [])])
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-    .slice(-30);
 
 const actions = {
   ANSWER: "Answer the open question",
@@ -295,7 +279,6 @@ function decide(
       typeof item.detail.to === "string"
         ? item.detail.to
         : null;
-    const executor = new Executor(source, [ENTITIES], timeout);
     if (item.kind === "ticket.assigned" || item.kind === "deadline.soon" || revisedDue) {
       const owned = section.mine[item.ref];
       if (!owned) return null;
@@ -303,21 +286,8 @@ function decide(
       if (source.scope) {
         if (health.at !== iso(now) || health.note) return null;
       } else {
-        const [issue] = executor.call([
-          readIssue(item.ref, { assignee: true, statusType: true, dueDate: true }),
-        ]);
-        const current = read(
-          found(
-            object({
-              assignee: nullable(object({ id: string })),
-              statusType: string,
-              dueDate: nullable(calendarDate),
-            }),
-          ),
-          issue,
-          "assigned issue",
-        );
-        if (section.me === null || current === null) throw unavailable();
+        const current = readAssignment(source, item.ref, timeout);
+        if (section.me === null) throw unavailable();
         if (current.assignee?.id !== section.me || CLOSED.has(current.statusType)) return null;
         due = current.dueDate;
       }
@@ -333,22 +303,15 @@ function decide(
     }
     if (source.scope) return null;
     if (item.kind === "ticket.mention" || item.kind === "ticket.comment") {
-      const body = item.detail.type === "issueMention" ? { title: true, description: true } : {};
-      const [value] = executor.call([
-        readIssue(item.ref, {
-          comments: { select: { ...COMMENT_FIELDS, replies: { select: COMMENT_FIELDS } } },
-          ...body,
-        }),
-      ]);
-      const issue = read(discussed, value, "ticket discussion");
-      if (issue === null) throw unavailable();
+      const issue = readDiscussion(source, item.ref, timeout);
+      const inBody = item.detail.type === "issueMention";
       return classify({
         kind: item.kind,
         eventAt: item.at,
         user: section.me,
-        comments: latest(issue),
-        title: issue.title,
-        description: issue.description,
+        comments: issue.comments,
+        title: inBody ? issue.title : null,
+        description: inBody ? issue.description : null,
       });
     }
   }

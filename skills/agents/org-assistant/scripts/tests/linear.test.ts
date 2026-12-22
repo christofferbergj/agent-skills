@@ -3,6 +3,7 @@
  * a read past its cap leaves out and says in the health line.
  */
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { LINEAR_TOOLS, Org, THU, linearTime } from "./helpers.ts";
@@ -117,6 +118,18 @@ test("a blocker of the user's ticket that moves is a batched dependency change, 
   delete org.world.unreadable;
   org.save();
   assert.deepEqual(org.found("12:05"), {}); // the last state it read stood in meanwhile
+});
+
+test("a snapshot from before the scan kept tickets that left is read, and the scan goes on", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  const file = org.statePath("snapshot.json");
+  const snapshot = JSON.parse(readFileSync(file, "utf8"));
+  delete snapshot.sources.linear.left;
+  writeFileSync(file, JSON.stringify(snapshot));
+  org.note("n1", "issueCommentMention", "ENG-101", linearTime("09:30"));
+  org.save();
+  assert.deepEqual(org.found("10:05"), { "ticket.mention": 1 });
 });
 
 test("a ticket someone closed or took since the last scan still counts as the user's", (t) => {
