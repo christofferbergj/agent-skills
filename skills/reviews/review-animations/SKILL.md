@@ -42,7 +42,7 @@ Every animation in the diff is measured against these. A violation is a finding.
 Flag these on sight, hard:
 
 - `transition: all` (unbounded property animation)
-- `scale(0)` or pure-fade entrances with no initial transform (outside the reduced-motion variant, and an opacity-only entrance kept on purpose on a frequent surface, as /remove-animations leaves)
+- `scale(0)` or pure-fade entrances with no initial transform (except in the reduced-motion variant, or on a frequent surface kept opacity-only on purpose, as /remove-animations leaves)
 - `ease-in` on any UI interaction; weak built-in easing on a deliberate animation (Sonner-style toast `ease` excepted)
 - Animation on a keyboard shortcut, command-palette toggle, or 100+/day action
 - UI duration > 300ms with no stated reason
