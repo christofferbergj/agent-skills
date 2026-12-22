@@ -2,14 +2,14 @@
  * The scan's ways out: what reaches Executor and the CLIs, and what a failure keeps of its text.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { Executor, SourceError, failure, runJson } from "../calls.ts";
-import { array, number, object, string } from "../parse.ts";
+import { array, number, object, parse, string } from "../parse.ts";
 
 const FAKES = join(dirname(fileURLToPath(import.meta.url)), "fakes.ts");
 
@@ -68,6 +68,25 @@ test("the executor refuses a tool the adapter doesn't name, even when the source
     /is not in this source's tools/,
   );
   assert.equal(probed(), false);
+});
+
+test("calls too big for one command go out in several, with their results in order", (t) => {
+  const tool = "tools.linear.RetrieveEntities";
+  const { executor } = fakeExecutor(t, [tool]);
+  writeFileSync(
+    join(process.env.FAKE ?? "", "world.json"),
+    JSON.stringify({ linear: { mine: [], issues: {}, team: { A: [], B: [], C: [] } } }),
+  );
+  // Linux takes 128 KiB in one argument and macOS 1 MiB in all; the padding passes both.
+  const pad = "é".repeat(200);
+  const keys = Array.from({ length: 3000 }, (_, n) => "ABC"[n % 3] ?? "");
+  const calls = keys.map((id) => ({
+    path: tool,
+    input: { entities: [{ type: "Team", id }], pad },
+  }));
+  const team = object({ entities: array(object({ key: string })) });
+  const read = executor.call(calls).map((value) => parse(team, value).entities[0]?.key);
+  assert.deepEqual(read, keys);
 });
 
 test("a failure keeps its category and drops its text", () => {

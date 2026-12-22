@@ -156,6 +156,10 @@ test("an item under a newer one of another category on its ticket is still read,
   assert.deepEqual(org.found("11:05"), {});
 });
 
+/** `clock` plus `seconds`, as Linear writes the time. */
+const later = (clock: string, seconds: number) =>
+  new Date(Date.parse(linearTime(clock)) + seconds * 1000).toISOString();
+
 const inbox = (id: string, type: string, ticket: string, at: string) => ({
   id,
   type,
@@ -168,15 +172,86 @@ test("a mention that arrives while the inbox is read comes with the next scan", 
   org.startDay();
   org.world.linear.meanwhile = {
     after: "mentions",
-    notifications: [
-      inbox("n1", "issueCommentMention", "ENG-998", linearTime("10:01")),
-      inbox("n2", "issueAssignedToYou", "ENG-999", linearTime("10:02")),
-    ],
+    then: {
+      notifications: [
+        ...org.world.linear.notifications,
+        inbox("n1", "issueCommentMention", "ENG-998", linearTime("10:01")),
+        inbox("n2", "issueAssignedToYou", "ENG-999", linearTime("10:02")),
+      ],
+    },
   };
   org.save();
   assert.deepEqual(org.found("10:05"), {});
   assert.deepEqual(org.found("11:05"), { "ticket.assigned": 1, "ticket.mention": 1 });
   assert.deepEqual(org.found("12:05"), {});
+});
+
+test("a ticket commented on and closed while the inbox is read is still the user's next scan", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  const { mine, notifications } = org.world.linear;
+  org.world.linear.meanwhile = {
+    after: "mentions",
+    then: {
+      mine: mine.filter((ticket) => ticket.id !== "ENG-101"),
+      notifications: [
+        ...notifications,
+        inbox("n1", "issueNewComment", "ENG-101", later("10:05", 0.01)),
+        inbox("n2", "issueStatusChanged", "ENG-101", later("10:05", 0.02)),
+      ],
+    },
+  };
+  org.save();
+  assert.deepEqual(org.found("10:05"), {});
+  assert.deepEqual(org.found("11:05"), { "ticket.changed": 1, "ticket.comment": 1 });
+  assert.deepEqual(org.found("12:05"), {});
+});
+
+test("a comment on a ticket assigned after the list was read counts as on the user's own", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  org.world.linear.meanwhile = {
+    after: "assigned",
+    then: {
+      notifications: [
+        ...org.world.linear.notifications,
+        inbox("n1", "issueAssignedToYou", "ENG-103", later("10:05", 0.01)),
+        inbox("n2", "issueNewComment", "ENG-103", later("10:05", 0.02)),
+      ],
+    },
+  };
+  org.save();
+  assert.deepEqual(org.found("10:05"), { "ticket.assigned": 1, "ticket.comment": 1 });
+});
+
+test("a new ticket updated to the top of a team's list while it is read still counts", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  const [sam] = org.world.linear.team.ENG ?? [];
+  assert.ok(sam);
+  const row = (id: string, seconds: number, createdAt: string) => ({
+    ...sam,
+    id,
+    createdAt,
+    updatedAt: later("09:30", seconds),
+  });
+  const old = linearTime("08:00");
+  const made = linearTime("09:30");
+  const [top, next] = [row("ENG-601", 2, old), row("ENG-602", 1, old)];
+  org.world.linear.page_size = 2;
+  const team = org.world.linear.team;
+  org.world.linear.team = { ...team, ENG: [top, next, row("ENG-603", 0, made)] };
+  org.world.linear.meanwhile = {
+    after: "team",
+    then: {
+      team: {
+        ...team,
+        ENG: [top, next, { ...row("ENG-603", 0, made), updatedAt: later("10:05", 1) }],
+      },
+    },
+  };
+  org.save();
+  assert.deepEqual(org.found("10:05"), { "team.pulse": 1 });
 });
 
 test("a ticket whose history can't be read keeps its change for the next scan", (t) => {
@@ -273,10 +348,6 @@ test("a finish edited before crash recovery counts once", (t) => {
   assert.deepEqual(caught(org), ["team.pulse ENG-201"]);
 });
 
-/** `clock` plus `seconds`, as Linear writes the time. */
-const later = (clock: string, seconds: number) =>
-  new Date(Date.parse(linearTime(clock)) + seconds * 1000).toISOString();
-
 /** The health line's entry for Linear, from what `status` prints. */
 const health = (org: Org, clock: string) =>
   /^Health: .*?\blinear ([^·]*)/m.exec(org.status(clock))?.[1]?.trim();
@@ -284,12 +355,12 @@ const health = (org: Org, clock: string) =>
 test("an inbox read past the cap reads the newest items, says so, and next time reads only newer ones", (t) => {
   const org = new Org(t);
   org.startDay();
-  org.world.linear.page_size = 1; // twenty pages then hold 20 items
-  // 21 items a second apart: the read past the cap takes the 20 newest, and the oldest stays unread.
-  for (let n = 0; n < 21; n++)
+  org.world.linear.page_size = 2; // twenty pages, each starting at the last item read, then hold 21
+  // 22 items a second apart: the read past the cap takes the 21 newest, and the oldest stays unread.
+  for (let n = 0; n < 22; n++)
     org.note(`n${n}`, "issueSubscribed", `ENG-${900 + n}`, later("09:10", n));
   org.save();
-  assert.deepEqual(org.found("10:05"), { "linear.other": 20 });
+  assert.deepEqual(org.found("10:05"), { "linear.other": 21 });
   assert.equal(health(org, "10:10"), "ok, inbox capped at 1,000: older items unread");
   org.note("n-new", "issueAssignedToYou", "ENG-103", linearTime("10:30"));
   org.save();
@@ -301,11 +372,11 @@ test("an inbox read past the cap reads the newest items, says so, and next time 
 test("an inbox read past the cap at one time reads the items at that time again, once each", (t) => {
   const org = new Org(t);
   org.startDay();
-  org.world.linear.page_size = 1;
-  for (let n = 0; n < 21; n++)
+  org.world.linear.page_size = 2;
+  for (let n = 0; n < 22; n++)
     org.note(`n${n}`, "issueSubscribed", `ENG-${900 + n}`, linearTime("09:10"));
   org.save();
-  assert.deepEqual(org.found("10:05"), { "linear.other": 20 });
+  assert.deepEqual(org.found("10:05"), { "linear.other": 21 });
   org.world.linear.page_size = 50;
   org.save();
   assert.deepEqual(org.found("11:05"), { "linear.other": 1 });
@@ -338,7 +409,7 @@ test("an inbox item at the watermark's time, paged after one already read, is st
 test("a scan after a read past the cap starts the inbox from its first page", (t) => {
   const org = new Org(t);
   org.startDay();
-  org.world.linear.page_size = 1;
+  org.world.linear.page_size = 2;
   for (let n = 0; n < 25; n++)
     org.note(`n${n}`, "issueSubscribed", `ENG-${900 + n}`, later("09:10", n));
   org.save();
@@ -356,7 +427,7 @@ test("a scan after a read past the cap starts the inbox from its first page", (t
 test("a status change whose inbox item is past the cap counts once, as the user's own", (t) => {
   const org = new Org(t);
   org.startDay();
-  org.world.linear.page_size = 1;
+  org.world.linear.page_size = 2;
   const [ticket] = org.world.linear.mine;
   assert.ok(ticket);
   org.world.linear.issues[ticket.id]?.stateHistory?.push({
@@ -366,10 +437,10 @@ test("a status change whose inbox item is past the cap counts once, as the user'
   });
   Object.assign(ticket, { status: "In Review", updatedAt: linearTime("09:30") });
   org.note("n-status", "issueStatusChanged", ticket.id, linearTime("09:30"));
-  for (let n = 0; n < 20; n++)
+  for (let n = 0; n < 21; n++)
     org.note(`n${n}`, "issueStatusChanged", `ENG-${900 + n}`, later("09:40", n));
   org.save();
-  assert.deepEqual(org.found("10:05"), { "linear.other": 20, "ticket.moved": 1 });
+  assert.deepEqual(org.found("10:05"), { "linear.other": 21, "ticket.moved": 1 });
   assert.deepEqual(org.found("11:05"), {});
 });
 
@@ -397,16 +468,16 @@ test("a team read past the cap says so, and the next scan reads on from its time
   org.startDay();
   const [sam] = org.world.linear.team.ENG ?? [];
   assert.ok(sam);
-  org.world.linear.page_size = 2;
+  org.world.linear.page_size = 3; // a hundred pages then hold 201
   const created = { createdAt: linearTime("09:30"), updatedAt: linearTime("09:30") };
-  const tickets = Array.from({ length: 201 }, (_, n) => ({
+  const tickets = Array.from({ length: 202 }, (_, n) => ({
     ...sam,
     ...created,
     id: `ENG-${600 + n}`,
   }));
   org.world.linear.team.ENG?.push(...tickets);
   org.save();
-  assert.deepEqual(org.found("10:05"), { "team.pulse": 200 });
+  assert.deepEqual(org.found("10:05"), { "team.pulse": 201 });
   assert.equal(health(org, "10:10"), "ok, team ENG capped at 5,000: the rest unread");
   assert.deepEqual(org.found("11:05"), {});
   assert.equal(health(org, "11:10"), "ok");

@@ -30,6 +30,8 @@ const HTTP = /\bHTTP (\d{3})\b/;
 const AUTH =
   /unauthori[sz]ed|reauth|re-auth|sign[ -]?in|log[ -]?in again|expired|invalid_auth|not_authed|token_revoked|\b401\b|connect(ion)? link/i;
 const TIMEOUT = 300_000;
+/** The most bytes of calls one command takes: Linux allows 128 KiB in a single argument. */
+const BODY_LIMIT = 100_000;
 
 /**
  * A failed call or command, named by what failed and a category read from its error text: sign-in,
@@ -148,14 +150,35 @@ export class Executor {
         throw new SourceError(`${path} looks like a write, and the scan only reads`);
       }
     }
-    const { command, account, repo } = this.#source;
+    const { repo } = this.#source;
     if (repo !== undefined && !(existsSync(repo) && statSync(repo).isDirectory())) {
       throw new SourceError("the folder its repo field names is missing");
     }
-    const body = {
+    const batches: ToolCall[][] = [];
+    let size = Infinity;
+    for (const call of calls) {
+      const bytes = Buffer.byteLength(this.#body([call]));
+      if (size + bytes > BODY_LIMIT) {
+        batches.push([]);
+        size = 0;
+      }
+      batches.at(-1)?.push(call);
+      size += bytes;
+    }
+    return batches.flatMap((batch) => this.#send(batch));
+  }
+
+  #body(calls: readonly ToolCall[]): string {
+    const { account } = this.#source;
+    return JSON.stringify({
       calls: calls.map(({ path, input }) => ({ path, input: { accountId: account, input } })),
-    };
-    const done = run([...command, "call", JSON.stringify(body)], {
+    });
+  }
+
+  /** One command's results, for calls that fit in its argument. */
+  #send(calls: readonly ToolCall[]): unknown[] {
+    const { command, repo } = this.#source;
+    const done = run([...command, "call", this.#body(calls)], {
       cwd: repo,
       timeout: this.#timeout,
     });

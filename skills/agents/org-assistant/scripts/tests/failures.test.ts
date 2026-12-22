@@ -87,7 +87,7 @@ test("a source error reaches no file or log with its text", (t) => {
   const status = org.status("09:10");
   assert.doesNotMatch(done.stderr + done.stdout + status + org.stateText(), /PRIVATE-CANARY/);
   assert.match(status, /linear failing ×1/);
-  assert.match(status, /⚠️ linear: tools\.linear\.ListInboxNotifications: failed$/m);
+  assert.match(status, /⚠️ linear: tools\.linear\.ListIssues: failed$/m);
 });
 
 test("a timer scan's log counts its batch by kind and names no source id", (t) => {

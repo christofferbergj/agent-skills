@@ -89,12 +89,31 @@ test("a ticket closed while the assigned list is read doesn't make another look 
   assert.ok(first && second);
   org.world.linear.mine.push({ ...second, id: "ENG-103" });
   for (const ticket of org.world.linear.mine) ticket.projectId = project;
-  org.world.linear.page_size = 1;
+  org.world.linear.page_size = 2;
   org.save();
   org.scan("08:45");
-  org.world.linear.meanwhile = { after: "assigned", closed: first.id };
+  const mine = org.world.linear.mine.filter((ticket) => ticket !== first);
+  org.world.linear.meanwhile = { after: "assigned", then: { mine } };
   org.save();
   assert.deepEqual(org.found("10:00"), {});
+  assert.deepEqual(org.found("11:00"), {});
+});
+
+test("a ticket that takes a closed one's place while the list is read hides no other", (t) => {
+  const org = new Org(t);
+  scoped(org);
+  const [first, second] = org.world.linear.mine;
+  assert.ok(first && second);
+  org.world.linear.mine.push({ ...second, id: "ENG-103" });
+  for (const ticket of org.world.linear.mine) ticket.projectId = project;
+  org.world.linear.page_size = 2;
+  org.save();
+  org.scan("08:45");
+  const mine = org.world.linear.mine.filter((ticket) => ticket !== first);
+  mine.push({ ...second, id: "ENG-104", updatedAt: linearTime("10:00") });
+  org.world.linear.meanwhile = { after: "assigned", then: { mine } };
+  org.save();
+  assert.deepEqual(org.found("10:00"), { "ticket.assigned": 1 });
   assert.deepEqual(org.found("11:00"), {});
 });
 

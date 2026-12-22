@@ -116,8 +116,8 @@ export type World = {
     team: Record<string, TeamIssue[]>;
     /** The most items a page holds, when it is fewer than a call's `limit`. */
     page_size?: number;
-    /** What changes in Linear right after the first call of one kind, while the scan reads on. */
-    meanwhile?: { after: "mentions" | "assigned"; notifications?: Note[]; closed?: string };
+    /** What Linear holds from right after the first call of one kind, while the scan reads on. */
+    meanwhile?: { after: "mentions" | "assigned" | "team"; then: Partial<World["linear"]> };
     /** The key of a team under every other one, whose tickets a team's list brings along. */
     subteam?: string;
   };
@@ -267,14 +267,14 @@ type IssueQuery = {
 };
 
 /** Lets `meanwhile` happen once the call it follows was answered. */
-function moveOn(args: Record<string, unknown>): void {
+function moveOn(path: string, args: Record<string, unknown>): void {
   const now = world();
   const { meanwhile } = now.linear;
-  const kind = "filter" in args ? "assigned" : String(args.categories);
+  const list = "filter" in args ? "assigned" : "team";
+  const kind = path.endsWith("ListIssues") ? list : String(args.categories);
   if (meanwhile?.after !== kind) return;
-  now.linear.notifications.push(...(meanwhile.notifications ?? []));
-  now.linear.mine = now.linear.mine.filter((issue) => issue.id !== meanwhile.closed);
   delete now.linear.meanwhile;
+  Object.assign(now.linear, meanwhile.then);
   writeFileSync(join(FAKE, "world.json"), JSON.stringify(now));
 }
 
@@ -385,7 +385,7 @@ function probe(args: string[], project = false): void {
         : app === "slack"
           ? slack(input, state.slack)
           : linear(path, input, state.linear);
-    if (app === "linear") moveOn(input);
+    if (app === "linear") moveOn(path, input);
     return { path, ok: true, value: text(payload) };
   });
   console.log("executor_client: fake mapping");
