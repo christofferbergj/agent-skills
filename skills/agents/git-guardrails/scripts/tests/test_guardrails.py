@@ -46,7 +46,7 @@ class GitGuardrails(unittest.TestCase):
                         "(cat <<'EOF'\nEOF)\ngit push\nEOF\n)",
                         "cat <<'\tEOF'\ngit push\n\tEOF",
                         "x=$(date)\n{ cat <<'EOF'\ngit push\nEOF\n}",
-                        "cat <<'EOF'\ngit push\nEOF\n>case",
+                        "cat <<'EOF'\ngit push\nEOF\n>case\n",
                         "cat \"$(cat <<'E)'\ngit push\nE)\n)\"",
                         "cat $(cat <<'E'\nEnsure (a)\ngit push\nE\n)",
                         "cat ${x%(*} \"${x# (}\" <<'EOF'\ngit push\nEOF",
