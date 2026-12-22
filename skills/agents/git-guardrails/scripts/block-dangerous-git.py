@@ -17,6 +17,108 @@ WRAPPER_VALUE_OPTIONS = {
 SHELL_KEYWORDS = {'if', 'then', 'elif', 'else', 'while', 'until', 'do', 'coproc', '!', '{'}
 
 
+# Commands that store, print, or parse the text they are given. Text that can reach any other command stays checked.
+TEXT_COMMANDS = {'awk', 'cat', 'cut', 'gh', 'git', 'grep', 'head', 'jq', 'node', 'python', 'python3', 'rg', 'sed', 'sort', 'tail', 'tee', 'tr', 'uniq', 'wc'}
+# A here-document opener whose whole delimiter is one plain, quoted, or escaped word.
+HEREDOC = re.compile(r"""<<(?P<dash>-?)[ \t]*(?:'(?P<single>[^'\n]+)'|"(?P<double>[^"\\$`\n]+)"|(?P<escape>\\?)(?P<bare>[^\s;&|()<>'"\\$`]+))(?=[\s;&|()<>]|\Z)""")
+# What makes an unquoted here-document more than text: a command substitution, or a line joined to the next.
+EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
+PLAIN = re.compile(r"""\\.|'[^']*'|\$'|[<>]&|&>|[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
+QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
+# Assignments and redirects that stand before a command name.
+PREFIXES = re.compile(r"""(?:(?:\w+=|\d*[<>]+&?[ \t]*)(?:[^\s'"()`\\]|'[^']*'|"[^"$`\\]*")*\s+)*""")
+GROUPS = {'{', 'if', 'while', 'until', 'for', 'select'}
+GROUP_ENDS = {'}', 'done', 'fi'}
+SEPARATORS = {';', '&', '|', '||', '|&', '\n', ')'}
+
+
+def without_inert_heredocs(command):
+    """Remove here-document text that only text commands receive. In any other case, return the whole command."""
+    if '<<' not in command:
+        return command
+    result = []
+    outer = []  # For each open parenthesis: the state to restore, and whether a text command takes what it holds.
+    waiting = []  # Here-documents opened on this line, whose text starts on the next.
+    start = index = 0  # Where the current command begins in result, and the position in command.
+    documents = before = 0  # Here-documents opened so far, and how many of them opened before the current pipeline.
+    groups = []  # For each open group: how many here-documents opened before it.
+    piped = quoted = False
+
+    def words():
+        found = ''.join(result[start:]).split()
+        while found and not piped and found[0] in SHELL_KEYWORDS:
+            found.pop(0)
+        return PREFIXES.sub('', ' '.join(found) + ' ', count=1).split()
+
+    def takes_text():
+        return PurePath(re.split('[<>]', (words() or [''])[0])[0]).name in TEXT_COMMANDS
+
+    def leaks():
+        return piped and documents > before and bool(words()) and not takes_text()
+
+    while index < len(command):
+        token = (QUOTED if quoted else PLAIN).match(command, index)[0]
+        if token == '`' or (not quoted and token in ["'", "$'", '<(', '>(']):
+            return command
+        if token == '\\\n':
+            index += 2
+            continue
+        if token == '"':
+            quoted = not quoted
+        elif token == '$(' or (token == '(' and not quoted):
+            if waiting or re.compile(r'\(\s*\)').match(command, index):
+                return command
+            outer.append((start, before, piped, quoted, takes_text() if token == '$(' else SHELL_KEYWORDS.issuperset(''.join(result[start:]).split())))
+            result.append(token)
+            index += len(token)
+            start, piped, quoted = len(result), False, False
+            continue
+        elif quoted:
+            pass
+        elif token == '#' and (not result or (result[-1][0] != '\\' and result[-1][-1] in ' \t\r\n;&|()<>')):
+            index += len(command[index:].split('\n', 1)[0])
+            continue
+        elif token == '<<':
+            heredoc = HEREDOC.match(command, index)
+            if not heredoc or not takes_text() or not all(inert for *_, inert in outer):
+                return command
+            waiting.append(heredoc)
+            documents += 1
+        elif token in SEPARATORS:
+            if waiting and token == ')':
+                return command
+            if token == '\n':
+                for heredoc in waiting:
+                    delimiter = heredoc['single'] or heredoc['double'] or heredoc['bare']
+                    end = re.compile('^' + '\\t*' * bool(heredoc['dash']) + re.escape(delimiter) + '$', re.MULTILINE).search(command, index)
+                    expands = heredoc['bare'] and not heredoc['escape']
+                    if not end or (expands and EXPANSION.search(command, index, end.start())):
+                        return command
+                    index = end.end()
+                waiting = []
+            if leaks():
+                return command
+            if token == ')' and outer:
+                start, before, piped, quoted, _ = outer.pop()
+            elif token != '\n' or words():
+                pipe = token in ['|', '|&']
+                for word in re.findall(r'[^\s<>]+', ''.join(result[start:])):
+                    if word in ['case', 'function']:
+                        return command
+                    if word in GROUPS:
+                        groups.append(before)
+                    elif word in GROUP_ENDS:
+                        before = groups.pop() if groups else 0
+                    if word not in SHELL_KEYWORDS:
+                        break
+                if not pipe:
+                    before = documents
+                start, piped = len(result) + 1, pipe
+        result.append(token)
+        index += len(token)
+    return command if outer or leaks() else ''.join(result)
+
+
 def without_comments(command):
     """Preserve shell word boundaries while removing literal comments."""
     result = []
@@ -52,7 +154,7 @@ def without_comments(command):
 
 
 def segments(command):
-    lexer = shlex.shlex(without_comments(command), posix=True, punctuation_chars=';&|()\n')
+    lexer = shlex.shlex(without_comments(without_inert_heredocs(command)), posix=True, punctuation_chars=';&|()\n')
     lexer.whitespace = ' \t\r'
     lexer.whitespace_split = True
     lexer.commenters = ''
