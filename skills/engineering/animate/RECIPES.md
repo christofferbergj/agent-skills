@@ -118,6 +118,8 @@ Animate the backdrop's opacity alongside it so they read as one surface.
 }
 ```
 
+This is how Vaul hides a drawer before animating it in.
+
 Add drag and it becomes a gesture problem — see **Drag to dismiss** below.
 
 ---

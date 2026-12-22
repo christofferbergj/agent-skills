@@ -8,7 +8,7 @@
 - Tracking policy: upstream `main`, scoped to `pstack/`.
 - Imported from commit: `e5136d82418d2db3165ea1050d17577cd618cc05`.
 - Reviewed through commit: `b4a4f6151b8e77f8d71045f09f553a733cf0ed37`.
-- Fidelity checked through: `6e5454d3122958dd6a90e7299668a37cf2440ec3`.
+- Fidelity checked through: `559923e0c8236ab1ca43d0ccf56a634248053548`.
 - Last upstream review: 2026-11-17.
 - License: [MIT, copyright 2026 Lauren Tan](LICENSE). Retain this notice with derived material.
 
@@ -131,4 +131,4 @@ Local fidelity check on 2026-12-02 at Pstack `49bee94fc8ff73daa26479d9e228131f4a
 
 Local maintenance on 2026-12-08: `references/t3.md` picks the instance by usage for a target that names none when two or more instances of its driver list the child's model, through `scripts/instances.py`, which moved here from /coordinator and can now run without a home. Given only `driverKind`, T3 Code ran every Codex-led review's Claude counterpart on the first listed Claude instance, and on the owner's machine T3 Code's usage reading put the first three of four at 100% of their weekly window while the fourth had 96% left, so the usage-limit rule dropped Claude coverage. A usage limit on a picked child moves it through the driver's other accounts, and `references/execution.md`'s usage-limit rule confirms exhaustion only once no account is left to pick. The script drops a limit notice older than seven days, the longest usage window, so its callers pass every notice they recorded. A sole instance that lists the model runs by its `providerInstanceId` without a usage read, as /council's member rule did, since `driverKind` can run an instance that hides the model. The script scopes windows by T3's Claude rule alone, so T3's Codex and Antigravity window rules need porting before either driver has a second account here. The route passes the project's own instance, the `instanceId` of its `defaultModelSelection`, as `--home` when that instance is eligible, because the owner's seat policy runs a client's project on that client's account first, so the client sees its subscription used for its work; from `instanceOrder` alone, a Codex-led review in such a project tried the owner's personal Claude account before the client's.
 
-Local maintenance on 2026-12-22: dropped the execution contract's statement that only macOS had exercised the CLI wrapper. `review.py --preflight` reports ready for both parents on Linux, and its tests pass there; no full review ran through it. No upstream revision changed.
+Local maintenance on 2026-12-22: dropped the execution contract's statement that only macOS had exercised the CLI wrapper. `review.py --preflight` reports ready for both parents on Linux, and its tests pass there; no full review ran through it. No upstream revision changed, and fidelity still passes in both directions.
