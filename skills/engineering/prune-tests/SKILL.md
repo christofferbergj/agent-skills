@@ -47,7 +47,7 @@ For example:
 
 **3. Check what's left**
 
-Run the remaining tests and the project's type check. Fix what the pruning broke, and report any failure that was there before it.
+Run the remaining tests and the project's type check. Rerun any failure on the code from before the pruning: fix what the pruning broke, and report what already failed.
 
 **What done looks like**
 
@@ -56,7 +56,7 @@ Run the remaining tests and the project's type check. Fix what the pruning broke
 - No test asserts code that no longer exists.
 - No two tests guard the same behavior.
 - No production code exists only for tests.
-- The remaining tests and the type check pass, apart from failures reported as there before.
+- The step 3 checks pass, apart from failures that were there before.
 
 **Example**
 
