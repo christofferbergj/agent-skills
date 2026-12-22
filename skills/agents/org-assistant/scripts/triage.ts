@@ -11,7 +11,7 @@ import type { Ledger } from "./ledger.ts";
 import type { Pending, SentBatch } from "./pending.ts";
 import type { Profile } from "./profile.ts";
 import type { Snapshot } from "./snapshot.ts";
-import { DAY, calendarDate, iso, midnight } from "./time.ts";
+import { DAY, calendarDate, iso, midnight, time } from "./time.ts";
 import { slack } from "./sources/slack.ts";
 import { ciOf, github } from "./sources/github.ts";
 import { boards } from "./sources/azure-boards.ts";
@@ -22,8 +22,8 @@ const READ_THREAD = "tools.slack.mcp.slack_read_thread";
 const READ_CHANNEL = "tools.slack.mcp.slack_read_channel";
 const unavailable = () => new SourceError("private action check unavailable");
 
-const COMMENT = { createdAt: true, author: true, body: true };
-const comment = { createdAt: string, author: unknown, body: nullable(string) };
+const COMMENT_FIELDS = { createdAt: true, author: true, body: true };
+const comment = { createdAt: time, author: unknown, body: nullable(string) };
 const discussed = found(
   object({
     comments: array(object({ ...comment, replies: nullable(array(object(comment))) })),
@@ -35,7 +35,7 @@ const discussed = found(
 const latest = ({ comments }: NonNullable<Infer<typeof discussed>>) =>
   comments
     .flatMap(({ replies, ...top }) => [top, ...(replies ?? [])])
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     .slice(-30);
 
 const actions = {
@@ -336,7 +336,7 @@ function decide(
       const body = item.detail.type === "issueMention" ? { title: true, description: true } : {};
       const [value] = executor.call([
         readIssue(item.ref, {
-          comments: { select: { ...COMMENT, replies: { select: COMMENT } } },
+          comments: { select: { ...COMMENT_FIELDS, replies: { select: COMMENT_FIELDS } } },
           ...body,
         }),
       ]);

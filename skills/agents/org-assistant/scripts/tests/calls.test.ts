@@ -39,6 +39,13 @@ test("the executor refuses a write tool even when the source lists it, and calls
     "linear.RunAutomation",
     "linear.SubmitPullRequestReview",
     "linear.UpsertProjectUpdateDraft",
+    "linear.ShareDocument",
+    "linear.PinDocument",
+    "linear.EnablePullRequestAutoMerge",
+    "linear.PrepareFileUpload",
+    "linear.ReportMissingFeature",
+    "linear.RerunPullRequestReview",
+    "linear.RetryPullRequestCheck",
   ]) {
     const tool = `tools.${name}`;
     const { executor, probed } = fakeExecutor(t, [tool]);

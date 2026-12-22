@@ -137,13 +137,22 @@ test("a comment on someone else's ticket is pulse, not news", (t) => {
   assert.equal(org.sent().length, 1);
 });
 
-test("a mention under a newer item on the same ticket is still read, once", (t) => {
+test("an item under a newer one of another category on its ticket is still read, once", (t) => {
   const org = new Org(t);
   org.startDay();
-  org.note("n1", "issueCommentMention", "ENG-999", linearTime("09:30"));
-  org.note("n2", "issueSubscribed", "ENG-999", linearTime("09:40"));
+  org.note("n1", "issueCommentMention", "ENG-101", linearTime("09:30"));
+  org.note("n2", "issueAssignedToYou", "ENG-101", linearTime("09:31"));
+  org.note("n3", "issueNewComment", "ENG-101", linearTime("09:32"));
+  org.note("n4", "issueStatusChanged", "ENG-101", linearTime("09:33"));
+  org.note("n5", "issueSubscribed", "ENG-101", linearTime("09:40"));
   org.save();
-  assert.deepEqual(org.found("10:05"), { "linear.other": 1, "ticket.mention": 1 });
+  assert.deepEqual(org.found("10:05"), {
+    "linear.other": 1,
+    "ticket.assigned": 1,
+    "ticket.changed": 1,
+    "ticket.comment": 1,
+    "ticket.mention": 1,
+  });
   assert.deepEqual(org.found("11:05"), {});
 });
 

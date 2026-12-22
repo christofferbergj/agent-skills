@@ -65,33 +65,32 @@ const INBOX_READS = [
     categories: [category],
   })),
 ];
-const REF = { select: { id: true, name: true } };
+const ID_AND_NAME = { select: { id: true, name: true } };
 const MINE_FIELDS = {
   identifier: true,
   status: true,
-  statusType: true,
   priority: true,
   dueDate: true,
-  assignee: REF,
+  assignee: ID_AND_NAME,
   updatedAt: true,
-  project: REF,
+  project: ID_AND_NAME,
 };
 const TEAM_FIELDS = {
   identifier: true,
   status: true,
   statusType: true,
-  assignee: REF,
+  assignee: ID_AND_NAME,
   createdAt: true,
   updatedAt: true,
   completedAt: true,
-  project: REF,
+  project: ID_AND_NAME,
 };
 const HISTORY_FIELDS = {
   identifier: true,
   relations: { select: { relationType: true, issue: { select: { identifier: true } } } },
   stateHistory: true,
 };
-const BLOCKER_FIELDS = { status: true, statusType: true, assignee: REF, updatedAt: true };
+const BLOCKER_FIELDS = { status: true, statusType: true, assignee: ID_AND_NAME, updatedAt: true };
 
 /** A time in the one form Linear writes, UTC to the millisecond, so any two compare as strings. */
 type Stamp = string & { readonly __brand: "Stamp" };
@@ -132,16 +131,15 @@ const PRIORITIES = ["No priority", "Urgent", "High", "Medium", "Low"] as const;
 const priority = map(nullable(literal(...PRIORITIES)), (name) =>
   name === null ? null : PRIORITIES.indexOf(name),
 );
-const ref = nullable(object({ id: string, name: nullable(string) }));
+const named = nullable(object({ id: string, name: nullable(string) }));
 const mineIssue = object({
   identifier: string,
   status: nullable(string),
-  statusType: nullable(string),
   priority,
   dueDate: nullable(calendarDate),
-  assignee: ref,
+  assignee: named,
   updatedAt: nullable(when),
-  project: ref,
+  project: named,
 });
 const issues = <T>(item: Parser<T>): Parser<Page<T>> =>
   map(object({ issues: array(item), page: paging, totalCount: number }), (read) => ({
@@ -160,7 +158,7 @@ const history = object({
 const blocker = object({
   status: nullable(string),
   statusType: nullable(string),
-  assignee: ref,
+  assignee: named,
   updatedAt: nullable(string),
 });
 
@@ -168,11 +166,11 @@ const teamIssue = object({
   identifier: string,
   status: nullable(string),
   statusType: nullable(string),
-  assignee: ref,
+  assignee: named,
   createdAt: nullable(when),
   updatedAt: nullable(when),
   completedAt: nullable(when),
-  project: ref,
+  project: named,
 });
 
 /** The read of one ticket's `select` fields, for `found` to parse. */
@@ -252,15 +250,16 @@ function teamIds(
   executor: Executor,
   keys: readonly string[],
   field: (index: number) => string,
-): string[] {
+): { key: string; id: string }[] {
   const calls = keys.map((id) => ({
     path: TOOLS.entities,
     input: { entities: [{ type: "Team", id }] },
   }));
-  return executor.call(calls).map((value, index) => {
-    const team = read(found(object({ id: string })), value, TOOLS.entities);
+  const values = executor.call(calls);
+  return keys.map((key, index) => {
+    const team = read(found(object({ id: string })), values[index], TOOLS.entities);
     if (team === null) throw new SourceError(`${field(index)}: no such team`);
-    return team.id;
+    return { key, id: team.id };
   });
 }
 
@@ -327,13 +326,13 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   );
 
   // The user's open tickets.
-  const [teamId] = scope?.team ? teamIds(executor, [scope.team], () => "scope.team") : [];
+  const [scopedTeam] = scope?.team ? teamIds(executor, [scope.team], () => "scope.team") : [];
   const assigned = walk(
     executor,
     TOOLS.list,
     {
-      view: teamId
-        ? { type: "Team", teamId, facet: "all", includeSubTeams: false }
+      view: scopedTeam
+        ? { type: "Team", teamId: scopedTeam.id, facet: "all", includeSubTeams: false }
         : { type: "All" },
       filter: {
         assignee: { $is: "current" },
@@ -357,7 +356,6 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     throw new SourceError("issue list returned a ticket outside its scope");
   if (scope && listed.capped)
     throw new SourceError("scoped assignment list incomplete at page limit");
-  const open = listed.items.filter((issue) => !CLOSED.has(issue.statusType ?? ""));
   const assignee = (items: Infer<typeof mineIssue>[]) =>
     items.find((issue) => issue.assignee !== null)?.assignee?.id ?? null;
   let me = assignee(listed.items) ?? prev?.me ?? null;
@@ -373,7 +371,7 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     me = assignee(read(issues(mineIssue), value, TOOLS.list).items);
   }
   const before = prev?.mine ?? {};
-  const stale = open
+  const stale = listed.items
     .filter((issue) => baseline || !(issue.identifier in before) || (issue.updatedAt ?? "") > since)
     .map((issue) => issue.identifier);
   const details = new Map(
@@ -386,7 +384,7 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   );
   const mine: Section["mine"] = {};
   const projects = new Set<string>();
-  for (const issue of open) {
+  for (const issue of listed.items) {
     const ref = issue.identifier;
     const old = before[ref];
     const detail = details.get(ref);
@@ -532,8 +530,7 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     Object.entries(prev?.team ?? {}).filter(([, entry]) => entry.seen >= forget),
   );
   const names = baseline ? [] : source.teams;
-  for (const [index, id] of teamIds(executor, names, (at) => `teams[${at}]`).entries()) {
-    const name = names[index] ?? id;
+  for (const { key: name, id } of teamIds(executor, names, (at) => `teams[${at}]`)) {
     const input = {
       view: { type: "Team", teamId: id, facet: "all" },
       orderBy: "updatedAt",
