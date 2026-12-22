@@ -94,9 +94,9 @@ export type ProfileJson = {
 };
 
 export const LINEAR_TOOLS = [
-  "tools.linear.get_notifications",
-  "tools.linear.list_issues",
-  "tools.linear.get_issue",
+  "tools.linear.ListInboxNotifications",
+  "tools.linear.ListIssues",
+  "tools.linear.RetrieveEntities",
 ];
 
 export class Org {

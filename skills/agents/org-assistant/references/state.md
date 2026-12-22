@@ -38,9 +38,9 @@ Read when a file's contents surprise you, when writing a profile, or when changi
       "workspace": "acme",
       "teams": ["DEV"],
       "tools": [
-        "tools.linear.get_notifications",
-        "tools.linear.list_issues",
-        "tools.linear.get_issue"
+        "tools.linear.ListInboxNotifications",
+        "tools.linear.ListIssues",
+        "tools.linear.RetrieveEntities"
       ]
     },
     {
@@ -86,7 +86,7 @@ Read when a file's contents surprise you, when writing a profile, or when changi
 - A Linear or Slack source calls Executor through `executor.command`, from its `repo`, with its `account`, and only through the `tools` it lists. `channels` are the Slack channels the user confirmed.
 - A Linear or Slack source's `workspace` is the slug in its URLs, `acme` in `https://linear.app/acme/issue/ENG-1` or `https://acme.slack.com`. `assistant.ts batch` builds ticket and message links from it, and shows the bare ref when it is left out.
 - A thread launched in a T3 project runs on that project's `provider`, `model`, and `options`.
-- Optional `notifications` selects `actions` or `actions_and_important` and gives the private classifier’s Codex executable and model, as in `"notifications": {"mode": "actions", "codex": "<absolute path from mise which codex>", "model": "<model>"}`. The older `action_only` field selects `actions`; to change it, set `notifications` in its place, keeping its `codex` and `model`, since a profile with both fails to load. The classifier needs an authenticated Codex CLI that supports `exec --ephemeral --ignore-user-config`, and finds Node through the scan's PATH. Private triage also reads more: add `tools.slack.mcp.slack_read_thread` and `tools.slack.mcp.slack_read_channel` to an unscoped Slack source's `tools`, only the thread read to a channel-scoped one, and `tools.linear.list_comments` to an unscoped Linear source's; a scoped Linear source needs none. Removing `notifications` restores ordinary delivery. [Change a live profile](#change-a-live-profile) says how to make the edit.
+- Optional `notifications` selects `actions` or `actions_and_important` and gives the private classifier’s Codex executable and model, as in `"notifications": {"mode": "actions", "codex": "<absolute path from mise which codex>", "model": "<model>"}`. The older `action_only` field selects `actions`; to change it, set `notifications` in its place, keeping its `codex` and `model`, since a profile with both fails to load. The classifier needs an authenticated Codex CLI that supports `exec --ephemeral --ignore-user-config`, and finds Node through the scan's PATH. Private triage also reads more: add `tools.slack.mcp.slack_read_thread` and `tools.slack.mcp.slack_read_channel` to an unscoped Slack source's `tools`, and only the thread read to a channel-scoped one. A Linear source needs no more. Removing `notifications` restores ordinary delivery. [Change a live profile](#change-a-live-profile) says how to make the edit.
 - `privacy.rules` holds the organisation's own privacy rules, one line each, such as who a post never names; the rules apply them everywhere.
 - A path may start with `~`.
 
@@ -150,7 +150,7 @@ Omitting `scope` keeps the workspace-wide behavior. To monitor a project, add na
       "team": "ENG",
       "project": "00000000-0000-4000-8000-000000000002"
     },
-    "tools": ["tools.linear.list_issues"]
+    "tools": ["tools.linear.ListIssues", "tools.linear.RetrieveEntities"]
   },
   {
     "name": "delivery-channel",
@@ -168,7 +168,7 @@ Omitting `scope` keeps the workspace-wide behavior. To monitor a project, add na
 ]
 ```
 
-Linear accepts an uppercase team key, a lowercase project UUID, or both together (intersection). Linear includes subteams for a team UUID, so a scoped source requires the key for an exact-team read. Leave `teams` empty. The scan lists open assignments in that scope and compares membership, priority, and due dates. A newly observed assignment can mean an issue moved into the project. Private timer delivery checks current membership for assignments, deadlines and due-date changes. Inbox mentions, comments, status history, dependencies and other people's activity are unavailable in this mode. The loader rejects a scoped Slack source unless `me` is a `U…` or `W…` user ID and `channels` lists no channel but the scoped one. Slack searches mentions, replies by the user and channel activity within one channel. It omits DMs. The private action check reads only the waiting message's thread within that channel.
+Linear accepts an uppercase team key, a lowercase project UUID, or both together (intersection). The scan keeps only tickets with the team's key, which leaves subteams out, so a scoped source takes the key, not the team's UUID. Leave `teams` empty. The scan lists open assignments in that scope and compares membership, priority, and due dates. A newly observed assignment can mean an issue moved into the project. Private timer delivery checks current membership for assignments, deadlines and due-date changes. Inbox mentions, comments, status history, dependencies and other people's activity are unavailable in this mode. The loader rejects a scoped Slack source unless `me` is a `U…` or `W…` user ID and `channels` lists no channel but the scoped one. Slack searches mentions, replies by the user and channel activity within one channel. It omits DMs. The private action check reads only the waiting message's thread within that channel.
 
 Give each additional team/project or channel its own unique source name. Whether projects share a profile and thread or each get their own is [a setup choice](setup.md#choose-which-thread-receives-a-projects-requests). Choose the notification mode on each profile independently. Removing `scope` restores ordinary workspace-wide reads and requires restoring their allowlisted tools.
 

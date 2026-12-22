@@ -1,7 +1,7 @@
 /**
  * The scan's only ways out: Executor tool calls through `probe.ts`, and the `gh` and `t3` CLIs.
- * Every Executor call must name a tool the profile's source lists under `tools` and must not look
- * like a write, so a profile typo can't make the scan change a source. Each response is parsed,
+ * Every Executor call must name a tool the profile's source lists under `tools` and must be
+ * named as a read, so a profile typo can't make the scan change a source. Each response is parsed,
  * here or in its adapter, before anything reads it; a shape the parser doesn't know fails a source.
  */
 import { spawnSync } from "node:child_process";
@@ -23,13 +23,15 @@ export class SourceError extends Error {
   }
 }
 
-const WRITE =
-  /(^|[._])(mark|save|create|update|delete|archive|retire|restore|send|draft|schedule|post|add|remove|set|invite|upload|complete|react)[_a-z]*$/;
+/** How a tool that only reads is named. Any other name is refused, so a renamed write is too. */
+const READ = /^(slack_)?(list|retrieve|search|read|query)/i;
 export const LIMITED = /\b429\b|limiting requests|rate.?limit/i;
 const HTTP = /\bHTTP (\d{3})\b/;
 const AUTH =
   /unauthori[sz]ed|reauth|re-auth|sign[ -]?in|log[ -]?in again|expired|invalid_auth|not_authed|token_revoked|\b401\b|connect(ion)? link/i;
 const TIMEOUT = 300_000;
+/** The most bytes of calls one command takes: Linux allows 128 KiB in a single argument. */
+const BODY_LIMIT = 100_000;
 
 /**
  * A failed call or command, named by what failed and a category read from its error text: sign-in,
@@ -144,18 +146,39 @@ export class Executor {
     if (calls.length === 0) return [];
     for (const { path } of calls) {
       if (!this.#allowed.has(path)) throw new SourceError(`${path} is not in this source's tools`);
-      if (WRITE.test(path.slice(path.lastIndexOf(".") + 1))) {
-        throw new SourceError(`${path} looks like a write, and the scan only reads`);
+      if (!READ.test(path.slice(path.lastIndexOf(".") + 1))) {
+        throw new SourceError(`${path} is not named as a read, and the scan only reads`);
       }
     }
-    const { command, account, repo } = this.#source;
+    const { repo } = this.#source;
     if (repo !== undefined && !(existsSync(repo) && statSync(repo).isDirectory())) {
       throw new SourceError("the folder its repo field names is missing");
     }
-    const body = {
+    const batches: ToolCall[][] = [];
+    let size = Infinity;
+    for (const call of calls) {
+      const bytes = Buffer.byteLength(this.#body([call]));
+      if (size + bytes > BODY_LIMIT) {
+        batches.push([]);
+        size = 0;
+      }
+      batches.at(-1)?.push(call);
+      size += bytes;
+    }
+    return batches.flatMap((batch) => this.#send(batch));
+  }
+
+  #body(calls: readonly ToolCall[]): string {
+    const { account } = this.#source;
+    return JSON.stringify({
       calls: calls.map(({ path, input }) => ({ path, input: { accountId: account, input } })),
-    };
-    const done = run([...command, "call", JSON.stringify(body)], {
+    });
+  }
+
+  /** One command's results, for calls that fit in its argument. */
+  #send(calls: readonly ToolCall[]): unknown[] {
+    const { command, repo } = this.#source;
+    const done = run([...command, "call", this.#body(calls)], {
       cwd: repo,
       timeout: this.#timeout,
     });

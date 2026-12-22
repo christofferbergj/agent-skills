@@ -26,8 +26,6 @@ esac
     const classifier = { codex: cmd, model: "fixture" };
     if (important) p.notifications = { mode: "actions_and_important", ...classifier };
     else p.action_only = classifier;
-    const linear = p.sources.find((s) => s.kind === "linear");
-    (linear?.tools as string[]).push("tools.linear.list_comments");
     const slack = p.sources.find((s) => s.kind === "slack");
     (slack?.tools as string[]).push(
       "tools.slack.mcp.slack_read_thread",
@@ -186,6 +184,36 @@ test("an issue-body approval reaches the user while a reassigned ticket stays qu
   const wake = org.lastSent()!.message;
   assert.match(wake, /Give or decline approval at ENG-101/);
   assert.doesNotMatch(wake, /ENG-102|private-approval/);
+});
+
+test("a mention is judged with the ticket's latest comments, replies among them", (t) => {
+  const org = new Org(t);
+  activate(org);
+  org.scan("08:30");
+  org.note("asked", "issueCommentMention", "ENG-101", linearTime("09:05"));
+  const author = { id: "u-sam", name: "Sam Sample" };
+  Object.assign(org.world.linear.issues["ENG-101"]!, {
+    comments: [
+      {
+        createdAt: "2026-11-01T08:00:00.000Z",
+        body: "request-withdrawn",
+        author,
+        replies: [{ createdAt: linearTime("09:05"), body: "private-approval", author }],
+      },
+      ...Array.from({ length: 30 }, (_, n) => ({
+        createdAt: `2026-11-02T08:00:${String(n).padStart(2, "0")}.000Z`,
+        body: "unrelated",
+        author,
+        replies: [],
+      })),
+    ],
+  });
+  org.save();
+  org.scan("10:00");
+  assert.match(org.lastSent()!.message, /Give or decline approval at ENG-101/);
+  const reads = org.probed().map(({ input }) => JSON.stringify(input.selectByType ?? {}));
+  assert.ok(reads.some((select) => select.includes("comments")));
+  assert.ok(!reads.some((select) => select.includes("description"))); // only a mention there needs it
 });
 
 test("an approval behind a slow private check goes first on the next scan", (t) => {

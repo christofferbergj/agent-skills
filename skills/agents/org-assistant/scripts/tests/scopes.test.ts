@@ -7,7 +7,11 @@ import { Org, THU, linearTime, slackTs, utc } from "./helpers.ts";
 const project = "00000000-0000-4000-8000-000000000002";
 const team = "ENG";
 
-function scoped(org: Org, action = false, linearTools = ["tools.linear.list_issues"]) {
+function scoped(
+  org: Org,
+  action = false,
+  linearTools = ["tools.linear.ListIssues", "tools.linear.RetrieveEntities"],
+) {
   org.writeProfile((p) => {
     const [linear, slack] = p.sources;
     assert.ok(linear && slack);
@@ -39,16 +43,78 @@ test("scoped assignment wakes through the filtered list and each channel has onl
   const calls = org.probed();
   assert.ok(calls.some((c) => c.input.filters === "in:<#C2DEV>"));
   for (const { path, input } of calls) {
-    if (path === "tools.linear.list_issues") {
-      assert.equal(input.project, project);
-      assert.equal(input.team, team);
-      assert.equal(input.assignee, "me");
-      assert.equal(input.includeSubTeams, false);
+    if (path === "tools.linear.ListIssues") {
+      const { view, filter } = input as { view: unknown; filter: Record<string, unknown> };
+      assert.deepEqual(view, {
+        type: "Team",
+        teamId: `uuid-${team}`,
+        facet: "all",
+        includeSubTeams: false,
+      });
+      assert.deepEqual(filter.project, { $is: project });
+      assert.deepEqual(filter.assignee, { $is: "current" });
+    } else if (path === "tools.linear.RetrieveEntities") {
+      assert.deepEqual(input.entities, [{ type: "Team", id: team }]);
     } else {
       assert.equal(path, "tools.slack.mcp.slack_search_public_and_private");
       assert.match(String(input.filters), /^in:<#(?:C0DEV|C2DEV)>( |$)/);
     }
   }
+});
+
+test("a scoped team leaves its subteams' tickets out", (t) => {
+  const org = new Org(t);
+  scoped(org, true);
+  const ticket = org.world.linear.mine[0]!;
+  org.world.linear.subteam = "SUB";
+  org.world.linear.mine = [];
+  org.save();
+  org.scan("08:45");
+  for (const id of ["ENG-150", "SUB-1"])
+    org.world.linear.mine.push({
+      ...ticket,
+      id,
+      projectId: project,
+      updatedAt: linearTime("09:10"),
+    });
+  org.save();
+  org.scan("10:00");
+  assert.deepEqual(org.batch(), ["ticket.assigned ENG-150"]);
+});
+
+test("a ticket closed while the assigned list is read doesn't make another look new", (t) => {
+  const org = new Org(t);
+  scoped(org);
+  const [first, second] = org.world.linear.mine;
+  assert.ok(first && second);
+  org.world.linear.mine.push({ ...second, id: "ENG-103" });
+  for (const ticket of org.world.linear.mine) ticket.projectId = project;
+  org.world.linear.page_size = 2;
+  org.save();
+  org.scan("08:45");
+  const mine = org.world.linear.mine.filter((ticket) => ticket !== first);
+  org.world.linear.meanwhile = { after: "assigned", then: { mine } };
+  org.save();
+  assert.deepEqual(org.found("10:00"), {});
+  assert.deepEqual(org.found("11:00"), {});
+});
+
+test("a ticket that takes a closed one's place while the list is read hides no other", (t) => {
+  const org = new Org(t);
+  scoped(org);
+  const [first, second] = org.world.linear.mine;
+  assert.ok(first && second);
+  org.world.linear.mine.push({ ...second, id: "ENG-103" });
+  for (const ticket of org.world.linear.mine) ticket.projectId = project;
+  org.world.linear.page_size = 2;
+  org.save();
+  org.scan("08:45");
+  const mine = org.world.linear.mine.filter((ticket) => ticket !== first);
+  mine.push({ ...second, id: "ENG-104", updatedAt: linearTime("10:00") });
+  org.world.linear.meanwhile = { after: "assigned", then: { mine } };
+  org.save();
+  assert.deepEqual(org.found("10:00"), { "ticket.assigned": 1 });
+  assert.deepEqual(org.found("11:00"), {});
 });
 
 test("narrowing retires a frozen batch before batch lookup, inline, or ordinary retry", (t) => {
@@ -270,7 +336,7 @@ test("status flags a radar written under another scope, and a scoped profile's l
   radar(line);
   assert.equal(otherScope(), false);
 
-  scoped(org, false, ["tools.linear.list_issues", "tools.linear.list_comments"]);
+  scoped(org, false, ["tools.linear.ListIssues"]);
   assert.notEqual(scopeLine(), line, "a source edit starts a new scope");
   assert.equal(otherScope(), true);
 

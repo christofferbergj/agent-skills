@@ -84,7 +84,7 @@ const linearId = refine(
   (v): v is string => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v),
   "expected a lowercase Linear UUID",
 );
-// Linear team UUID filters include descendants even with includeSubTeams disabled.
+// A ticket shows its own team in its key, so a scope by key keeps subteams out.
 const teamKey = refine(
   string,
   (v): v is string => /^[A-Z][A-Z0-9]*$/.test(v),

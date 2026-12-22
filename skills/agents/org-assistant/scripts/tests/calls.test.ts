@@ -2,14 +2,14 @@
  * The scan's ways out: what reaches Executor and the CLIs, and what a failure keeps of its text.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { Executor, SourceError, failure, runJson } from "../calls.ts";
-import { array, number, object, string } from "../parse.ts";
+import { array, number, object, parse, string } from "../parse.ts";
 
 const FAKES = join(dirname(fileURLToPath(import.meta.url)), "fakes.ts");
 
@@ -27,27 +27,53 @@ function fakeExecutor(t: { after(fn: () => void): void }, listed: string[], name
   return { executor, probed: () => existsSync(join(fake, "probe.jsonl")) };
 }
 
-test("the executor refuses a write tool even when the source lists it, and calls nothing", (t) => {
-  const tool = "tools.linear.mark_notification";
-  const { executor, probed } = fakeExecutor(t, [tool]);
+test("the executor refuses a tool not named as a read even when the source lists it, and calls nothing", (t) => {
+  for (const name of [
+    "linear.mark_notification",
+    "linear.UpdateInboxNotification",
+    "linear.AssignIssue",
+    "slack.mcp.slack_send_message",
+  ]) {
+    const tool = `tools.${name}`;
+    const { executor, probed } = fakeExecutor(t, [tool]);
+    assert.throws(
+      () => executor.call([{ path: tool, input: { id: "n1", read: true } }]),
+      (error) => {
+        assert.ok(error instanceof SourceError);
+        assert.equal(error.message, `${tool} is not named as a read, and the scan only reads`);
+        return true;
+      },
+    );
+    assert.equal(probed(), false);
+  }
+});
+
+test("the executor refuses a tool the adapter doesn't name, even when the source lists it", (t) => {
+  const { executor, probed } = fakeExecutor(t, ["tools.linear.ListIssues"], []);
   assert.throws(
-    () => executor.call([{ path: tool, input: { id: "n1", read: true } }]),
-    (error) => {
-      assert.ok(error instanceof SourceError);
-      assert.equal(error.message, `${tool} looks like a write, and the scan only reads`);
-      return true;
-    },
+    () => executor.call([{ path: "tools.linear.ListIssues", input: {} }]),
+    /is not in this source's tools/,
   );
   assert.equal(probed(), false);
 });
 
-test("the executor refuses a tool the adapter doesn't name, even when the source lists it", (t) => {
-  const { executor, probed } = fakeExecutor(t, ["tools.linear.list_issues"], []);
-  assert.throws(
-    () => executor.call([{ path: "tools.linear.list_issues", input: {} }]),
-    /is not in this source's tools/,
+test("calls too big for one command go out in several, with their results in order", (t) => {
+  const tool = "tools.linear.RetrieveEntities";
+  const { executor } = fakeExecutor(t, [tool]);
+  writeFileSync(
+    join(process.env.FAKE ?? "", "world.json"),
+    JSON.stringify({ linear: { mine: [], issues: {}, team: { A: [], B: [], C: [] } } }),
   );
-  assert.equal(probed(), false);
+  // Linux takes 128 KiB in one argument and macOS 1 MiB in all; the padding passes both.
+  const pad = "é".repeat(200);
+  const keys = Array.from({ length: 3000 }, (_, n) => "ABC"[n % 3] ?? "");
+  const calls = keys.map((id) => ({
+    path: tool,
+    input: { entities: [{ type: "Team", id }], pad },
+  }));
+  const team = object({ entities: array(object({ key: string })) });
+  const read = executor.call(calls).map((value) => parse(team, value).entities[0]?.key);
+  assert.deepEqual(read, keys);
 });
 
 test("a failure keeps its category and drops its text", () => {

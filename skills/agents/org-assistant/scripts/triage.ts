@@ -11,17 +11,15 @@ import type { Ledger } from "./ledger.ts";
 import type { Pending, SentBatch } from "./pending.ts";
 import type { Profile } from "./profile.ts";
 import type { Snapshot } from "./snapshot.ts";
-import { DAY, calendarDate, iso, midnight } from "./time.ts";
+import { DAY, iso, midnight } from "./time.ts";
 import { slack } from "./sources/slack.ts";
 import { ciOf, github } from "./sources/github.ts";
 import { boards } from "./sources/azure-boards.ts";
-import { CLOSED, linear } from "./sources/linear.ts";
+import { CLOSED, linear, readAssignment, readDiscussion } from "./sources/linear.ts";
 import { t3, actionContext, machineWaitReceipt } from "./sources/t3.ts";
 
 const READ_THREAD = "tools.slack.mcp.slack_read_thread";
 const READ_CHANNEL = "tools.slack.mcp.slack_read_channel";
-const ISSUE = "tools.linear.get_issue";
-const COMMENTS = "tools.linear.list_comments";
 const unavailable = () => new SourceError("private action check unavailable");
 
 const actions = {
@@ -281,7 +279,6 @@ function decide(
       typeof item.detail.to === "string"
         ? item.detail.to
         : null;
-    const executor = new Executor(source, [ISSUE, COMMENTS], timeout);
     if (item.kind === "ticket.assigned" || item.kind === "deadline.soon" || revisedDue) {
       const owned = section.mine[item.ref];
       if (!owned) return null;
@@ -289,20 +286,9 @@ function decide(
       if (source.scope) {
         if (health.at !== iso(now) || health.note) return null;
       } else {
-        const [issue] = executor.call([
-          { path: ISSUE, input: { id: item.ref, fields: ["assigneeId", "statusType", "dueDate"] } },
-        ]);
-        const current = read(
-          object({
-            assigneeId: nullable(string),
-            statusType: string,
-            dueDate: nullable(calendarDate),
-          }),
-          issue,
-          "assigned issue",
-        );
+        const current = readAssignment(source, item.ref, timeout);
         if (section.me === null) throw unavailable();
-        if (current.assigneeId !== section.me || CLOSED.has(current.statusType)) return null;
+        if (current.assignee?.id !== section.me || CLOSED.has(current.statusType)) return null;
         due = current.dueDate;
       }
       if (item.kind === "ticket.assigned") return "Triage your new assignment";
@@ -317,18 +303,15 @@ function decide(
     }
     if (source.scope) return null;
     if (item.kind === "ticket.mention" || item.kind === "ticket.comment") {
-      const [comments, issue] = executor.call([
-        { path: COMMENTS, input: { issueId: item.ref, limit: 30, orderBy: "createdAt" } },
-        ...(item.detail.type === "issueMention"
-          ? [{ path: ISSUE, input: { id: item.ref, fields: ["title", "description"] } }]
-          : []),
-      ]);
+      const inText = item.detail.type === "issueMention";
+      const issue = readDiscussion(source, item.ref, inText, timeout);
       return classify({
         kind: item.kind,
         eventAt: item.at,
         user: section.me,
-        comments,
-        issue,
+        comments: issue.comments,
+        title: issue.title,
+        description: issue.description,
       });
     }
   }
