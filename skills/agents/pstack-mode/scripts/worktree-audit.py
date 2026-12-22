@@ -76,7 +76,9 @@ def audit(repo, base, activity=None, ownership=None):
             reasons.append('primary checkout')
         if checkout.get('locked'):
             reasons.append('Git worktree is locked')
-        status = git(path, 'status', '--porcelain', '-z', '--untracked-files=all', '--ignored=matching', '--ignore-submodules=none')
+        if any(Path(path) in Path(other['path']).parents for other in checkouts):
+            reasons.append('contains another worktree')
+        status = git(path, 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--ignored=matching', '--ignore-submodules=none')
         if status.returncode:
             reasons.append('working state unavailable')
         entries = status.stdout.split(b'\0') if not status.returncode else []
