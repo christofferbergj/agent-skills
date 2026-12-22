@@ -29,7 +29,9 @@ EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
 PARAMETER = r'\$\{(?![\s|])[^{}\'"`\\\n]*\}'
 PLAIN = re.compile(r'\$\$|' + PARAMETER + r"""|\\.|'[^']*'|\$'(?:\\.|[^'\\])*'|<<<|[<>]&|&>|>\||[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
 QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
-BACKTICKS = re.compile(r'`((?:\\.|[^`\\])*)`?', re.DOTALL)
+BACKTICKS = re.compile(r'(?:\\.|[^`\\])*', re.DOTALL)
+# In a `$(…)`, a double-quoted string and a comment are one token too, so that only its own parentheses count.
+SUBSTITUTED = re.compile(r'"(?:\\.|[^"\\])*"|(?<=[\s;&|(<>])(?<!\\[^\n])#[^\n]*|' + PLAIN.pattern, re.DOTALL)
 # Assignments and redirects that stand before a command name.
 PREFIXES = re.compile(r'(?:(?:\w+(?:\[\S*?\])?\+?=|\d*[<>]+[&|]?[ \t]*)\S*\s+)*')
 # The words after `gh` that hand its input to a shell.
@@ -43,11 +45,6 @@ SEPARATORS = {';', '&', '|', '||', '|&', '\n', ')'}
 
 # What an open parenthesis restores when it closes, its position and token, and whether a text command takes what it holds.
 Scope = namedtuple('Scope', 'start before piped quoted opened opener inert')
-
-
-def ends_word(token):
-    """Whether a `#` after this token starts a comment."""
-    return token[0] != '\\' and token[-1] in ' \t\r\n;&|()<>'
 
 
 def split_heredocs(command):
@@ -101,7 +98,7 @@ def split_heredocs(command):
             continue
         elif quoted:
             pass
-        elif token == '#' and (not result or ends_word(result[-1])):
+        elif token == '#' and (not result or (result[-1][0] != '\\' and result[-1][-1] in ' \t\r\n;&|()<>')):
             index += len(command[index:].split('\n', 1)[0])
             continue
         elif token == '<<' and any(scope.opener == '((' for scope in outer):
@@ -167,31 +164,21 @@ def split_heredocs(command):
 
 
 def substitutions(text):
-    """Yield the commands in each `$(…)` and pair of backticks in expanded text."""
-    quoted = []  # For each open parenthesis: whether a double quote is open in it.
-    start = index = 0
-    while index < len(text):
-        token = (PLAIN if quoted and not quoted[-1] else QUOTED).match(text, index)[0]
-        if token == '`':
-            token, script = BACKTICKS.match(text, index).group(0, 1)
-            yield script.replace('\\`', '\n')
-        elif token == '#' and quoted and not quoted[-1] and ends_word(previous):
-            token = text[index:].split('\n', 1)[0]
-        elif token == '$(' or (token in ['(', '<(', '>('] and quoted and not quoted[-1]):
-            if not quoted:
-                start = index + len(token)
-            quoted.append(False)
-        elif quoted and token == '"':
-            quoted[-1] = not quoted[-1]
-        elif quoted and token == ')' and not quoted[-1]:
-            quoted.pop()
-            if not quoted:
-                yield text[start:index]
-        if token != '\\\n':
-            previous = token
-        index += len(token)
-    if quoted:
-        yield text[start:]
+    """Yield the commands in each `$(…)` and pair of backticks in expanded text, nested ones too."""
+    index = 0
+    while opener := EXPANSION.search(text, index):
+        start = index = opener.end()
+        if opener[0][-1] == '`':
+            index = BACKTICKS.match(text, start).end()
+            yield text[start:index].replace('\\`', '\n')
+            index += 1
+        elif opener[0][-1] == '(':
+            depth = 1
+            for token in SUBSTITUTED.finditer(text, start):
+                depth += (token[0] in ['(', '$(', '<(', '>(']) - (token[0] == ')')
+                if not depth:
+                    break
+            yield text[start:token.end()]
 
 
 def without_comments(command):
