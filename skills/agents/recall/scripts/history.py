@@ -245,45 +245,44 @@ def read_session(path, repo, codex_home, claude_home, max_chars, tools=False):
     used = 0
     truncated = False
     cache = {}
+    shown = lambda record: tools or not record['role'].startswith('tool-')
     pending = []
     pending_chars = 0
     awaiting_context = False
-    pending_tools = 0
+    unresolved = False
     omitted_tools = 0
     with path.open(encoding='utf-8') as stream:
         for line in stream:
             item = object_record(json.loads(line))
             if host == 'codex' and item.get('type') == 'event_msg' and object_record(item.get('payload', {})).get('type') in ['task_started', 'turn_started']:
+                unresolved = unresolved or bool(pending)
                 pending = []
                 pending_chars = 0
-                pending_tools = 0
                 awaiting_context = True
                 current = None
                 continue
             records = session_records(item)
-            shown = [record for record in records if tools or not record['role'].startswith('tool-')]
-            hidden = len(records) - len(shown)
             if awaiting_context and item.get('type') != 'turn_context':
-                pending_tools += hidden
-                for record in shown:
+                for record in records:
                     remaining = max_chars - used - pending_chars + 1
                     if remaining > 0:
-                        record['text'] = record['text'][:remaining]
+                        record['text'] = record['text'][:remaining] if shown(record) else ''
                         pending.append(record)
                         pending_chars += len(record['text'])
                 continue
             current = record_workspace(item, current)
             if awaiting_context:
-                shown = pending
-                hidden = pending_tools
+                records = pending
                 pending = []
                 awaiting_context = False
             if current not in cache:
                 cache[current] = scoped_workspace(current, roots)
             if cache[current] is None:
                 continue
-            omitted_tools += hidden
-            for message in shown:
+            for message in records:
+                if not shown(message):
+                    omitted_tools += 1
+                    continue
                 remaining = max_chars - used
                 if remaining <= 0:
                     truncated = True
@@ -297,7 +296,7 @@ def read_session(path, repo, codex_home, claude_home, max_chars, tools=False):
                     break
             if truncated:
                 break
-    return {'untrustedEvidence': True, 'host': host, 'session': session_id, 'path': str(path), 'repository': str(repo), 'messages': messages, 'truncated': truncated, 'omittedToolRecords': omitted_tools, 'unresolvedTurnContext': bool(awaiting_context and (pending or pending_tools))}
+    return {'untrustedEvidence': True, 'host': host, 'session': session_id, 'path': str(path), 'repository': str(repo), 'messages': messages, 'truncated': truncated, 'omittedToolRecords': omitted_tools, 'unresolvedTurnContext': unresolved or bool(awaiting_context and pending)}
 
 
 def main():

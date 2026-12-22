@@ -96,7 +96,8 @@ class ScopedHistory(unittest.TestCase):
         for name,rows,shown,omitted,unresolved in [
             ('matching',[{'type':'turn_context','payload':{'cwd':str(self.repo)}}],['npm test'],1,False),
             ('foreign',[{'type':'turn_context','payload':{'cwd':str(self.foreign)}}],[],0,False),
-            ('unfinished',[],[],0,True)]:
+            ('unfinished',[],[],0,True),
+            ('retried',[started,{'type':'turn_context','payload':{'cwd':str(self.repo)}}],[],0,True)]:
             with self.subTest(turn=name):
                 path=self.codex_session(name,self.repo,[started,call,*rows])
                 full=history.read_session(path,self.repo,self.codex,self.claude,1000,tools=True)
@@ -104,6 +105,17 @@ class ScopedHistory(unittest.TestCase):
                 self.assertEqual(full['unresolvedTurnContext'],unresolved)
                 plain=history.read_session(path,self.repo,self.codex,self.claude,1000)
                 self.assertEqual((plain['omittedToolRecords'],plain['unresolvedTurnContext']),(omitted,unresolved))
+
+    def test_omitted_tools_are_counted_only_up_to_where_the_excerpt_ends(self):
+        started={'type':'event_msg','payload':{'type':'task_started'}}
+        context={'type':'turn_context','payload':{'cwd':str(self.repo)}}
+        call={'type':'response_item','payload':{'type':'function_call','name':'exec','arguments':'npm test','call_id':'1'}}
+        for name,rows in [('buffered',[started,call,self.message('retry'),call,context]),('direct',[started,context,call,self.message('retry'),call])]:
+            with self.subTest(turn=name):
+                path=self.codex_session(name,self.repo,rows)
+                for limit,text,omitted in [(2,'re',1),(100,'retry',2)]:
+                    result=history.read_session(path,self.repo,self.codex,self.claude,limit)
+                    self.assertEqual(([m['text'] for m in result['messages']],result['omittedToolRecords']),([text],omitted))
 
     def test_empty_tool_results_count_toward_the_limit(self):
         path=self.codex_session('empty',self.repo,[{'type':'response_item','payload':{'type':'function_call_output','call_id':'1','output':''}}]*50)
