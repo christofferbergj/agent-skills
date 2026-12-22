@@ -72,6 +72,38 @@ class ScopedHistory(unittest.TestCase):
         self.assertEqual(len(text),12)
         self.assertTrue(result['truncated'])
 
+    def test_tools_flag_shows_what_a_codex_session_ran(self):
+        rows=[self.message('run the tests'),
+              {'type':'response_item','payload':{'type':'function_call','name':'exec','arguments':'{"cmd":"npm test"}','call_id':'1'}},
+              {'type':'response_item','payload':{'type':'function_call_output','call_id':'1','output':'FAIL login.test'}},
+              {'type':'response_item','payload':{'type':'custom_tool_call','name':'apply_patch','input':'*** Begin Patch','call_id':'2'}},
+              {'type':'response_item','payload':{'type':'custom_tool_call_output','call_id':'2','output':[{'type':'input_text','text':'patched'}]}}]
+        path=self.codex_session('tools',self.repo,rows)
+        plain=history.read_session(path,self.repo,self.codex,self.claude,1000)
+        self.assertEqual([m['text'] for m in plain['messages']],['run the tests'])
+        self.assertEqual(plain['omittedToolRecords'],4)
+        full=history.read_session(path,self.repo,self.codex,self.claude,1000,tools=True)
+        self.assertEqual([(m['role'],m.get('tool'),m['text']) for m in full['messages']],[
+            ('user',None,'run the tests'),('tool-call','exec','{"cmd":"npm test"}'),('tool-result',None,'FAIL login.test'),
+            ('tool-call','apply_patch','*** Begin Patch'),('tool-result',None,'patched')])
+        self.assertEqual(full['omittedToolRecords'],0)
+
+    def test_tools_flag_shows_claude_errors_and_skips_foreign_workspaces(self):
+        directory=self.claude/'projects/project'
+        directory.mkdir()
+        path=directory/'conversation.jsonl'
+        def row(role,cwd,*parts):
+            return {'type':role,'cwd':str(cwd),'sessionId':'tools','message':{'role':role,'content':list(parts)}}
+        path.write_text('\n'.join(json.dumps(item) for item in [
+            row('assistant',self.repo,{'type':'text','text':'Testing.'},{'type':'tool_use','id':'1','name':'Bash','input':{'command':'npm test'}}),
+            row('user',self.repo,{'type':'tool_result','tool_use_id':'1','is_error':True,'content':[{'type':'text','text':'FAIL login.test'},{'type':'image','source':{}}]}),
+            row('user',self.foreign,{'type':'tool_result','tool_use_id':'2','content':'FOREIGN PRIVATE TEXT'})])+'\n')
+        full=history.read_session(path,self.repo,self.codex,self.claude,1000,tools=True)
+        self.assertEqual(full['messages'],[
+            {'role':'assistant','text':'Testing.'},{'role':'tool-call','tool':'Bash','text':'{"command": "npm test"}'},
+            {'role':'tool-result','error':True,'text':'FAIL login.test\n[image]'}])
+        self.assertTrue(history.read_session(path,self.repo,self.codex,self.claude,12,tools=True)['truncated'])
+
     def test_subdirectory_is_scoped_but_nested_foreign_repository_is_not(self):
         directory=self.repo/'package'
         directory.mkdir()

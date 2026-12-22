@@ -76,11 +76,15 @@ def audit(repo, base, activity=None, ownership=None):
             reasons.append('primary checkout')
         if checkout.get('locked'):
             reasons.append('Git worktree is locked')
-        status = git(path, 'status', '--porcelain', '--untracked-files=all', '--ignored=matching', '--ignore-submodules=none')
+        status = git(path, 'status', '--porcelain', '-z', '--untracked-files=all', '--ignored=matching', '--ignore-submodules=none')
         if status.returncode:
             reasons.append('working state unavailable')
-        elif status.stdout:
-            reasons.append('tracked, untracked, or ignored files exist')
+        entries = status.stdout.split(b'\0') if not status.returncode else []
+        ignored = [os.fsdecode(entry[3:]) for entry in entries if entry.startswith(b'!! ')]
+        if any(entry.startswith(b'?? ') for entry in entries):
+            reasons.append('untracked files exist')
+        if any(entry and not entry.startswith((b'!! ', b'?? ')) for entry in entries):
+            reasons.append('tracked edits exist')
         indexed = git(path, 'ls-files', '-v', '-z')
         if indexed.returncode or any(cell[:1].islower() or cell.startswith(b'S ') for cell in indexed.stdout.split(b'\0') if cell):
             reasons.append('index flags can hide local changes or index state is unknown')
@@ -110,7 +114,7 @@ def audit(repo, base, activity=None, ownership=None):
                 age = int((now - int(stamp.stdout)) / 86400)
         rows.append({
             'path': path, 'head': head, 'sizeKiB': None if path == primary else disk_usage_kib(path), 'headAgeDays': age,
-            'mergedIntoBase': merged, 'ownerKind': owner.get('kind'),
+            'mergedIntoBase': merged, 'ignoredPaths': ignored, 'ownerKind': owner.get('kind'),
             'bucket': 'hold' if reasons else 'candidate-for-final-inspection', 'reasons': reasons,
         })
     rows.sort(key=lambda row: row['sizeKiB'] if row['sizeKiB'] is not None else -1, reverse=True)
