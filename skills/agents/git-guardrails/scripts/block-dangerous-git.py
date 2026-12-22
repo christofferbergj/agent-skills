@@ -114,7 +114,7 @@ def without_inert_heredocs(command):
             if token == ')' and outer:
                 start, before, piped, quoted, opened, *_ = outer.pop()
                 shape[opened:] = '_' * (len(result) - opened)
-            elif token != '\n' or words():
+            elif token != '\n' or ''.join(shape[start:]).strip():
                 pipe = token in ['|', '|&']
                 for word in re.findall(r'[^\s<>]+', ''.join(shape[start:])):
                     if word in ['case', 'function']:
