@@ -8,7 +8,7 @@
 - Tracking policy: upstream `main`, scoped to `pstack/`.
 - Imported from commit: `e5136d82418d2db3165ea1050d17577cd618cc05`.
 - Reviewed through commit: `b4a4f6151b8e77f8d71045f09f553a733cf0ed37`.
-- Fidelity checked through: `67f6abcbeaa4b549c30f7fd7074424b3f747dcab`.
+- Fidelity checked through: `6e5454d3122958dd6a90e7299668a37cf2440ec3`.
 - Last upstream review: 2026-11-17.
 - License: [MIT, copyright 2026 Lauren Tan](LICENSE). Retain this notice with derived material.
 
@@ -95,6 +95,8 @@ Local maintenance on 2026-12-21: the owner moved Claude work to Opus 5.6 and Son
 
 Local maintenance on 2026-12-21, by the owner's choice: with `codexUsage.creditReserve` set, `scripts/target.py` asks `codex app-server` for the ChatGPT credit balance and keeps a Codex target running at standard speed above that reserve where it would have returned `fallback` (ADR 0004, 2026-12-21). Without the setting nothing changes.
 
+Local audit on 2026-12-22: `scripts/target.py --help` limits the credit reserve to cross-vendor Codex targets. It said every Codex target, but native Codex roles and seats never read the balance, as ADR 0004 intends. The reserve also bounds an empty window that no other rule skips, such as a `--review-loop` window with no known reset, which the entry above leaves out. The tracked files are unchanged upstream since the last fidelity check, and fidelity passes in both directions at Pstack `6e5454d3122958dd6a90e7299668a37cf2440ec3` and addystack `dd3d73feb106309e39fb0213f8124b612f0e6e21`.
+
 ## Second source: T3 delegation
 
 - Original author: Oliver Cederborg.
@@ -104,7 +106,7 @@ Local maintenance on 2026-12-21, by the owner's choice: with `codexUsage.creditR
 - Tracking policy: upstream `main`, reviewed as a principle source under the adaptation contract's [principle-derived skills](../../agents/maintain-skills/references/ADAPTATION.md#principle-derived-skills).
 - Imported from commit: `e8db4fa3e2468a0b9e0297955367ff6efde28dee`, in the earlier repository: [olivercederborg/skills at `e8db4fa`](https://github.com/olivercederborg/skills/tree/e8db4fa3e2468a0b9e0297955367ff6efde28dee).
 - Reviewed through commit: `5e730bc0148cfe4609c5f10a7456aa10cee89311`.
-- Fidelity checked through: `5e730bc0148cfe4609c5f10a7456aa10cee89311`.
+- Fidelity checked through: `dd3d73feb106309e39fb0213f8124b612f0e6e21`.
 - Last upstream review: 2026-12-14.
 - Moved from: [olivercederborg/skills](https://github.com/olivercederborg/skills) on 2026-11-08, when Oliver's kit restarted in addystack at v0.1.0 (`bcf7d16`). The old repository is now his private workshop and isn't tracked. The import and the decisions through `ed7f6da` name its commits.
 - License: [MIT, copyright 2026 Oliver Cederborg](LICENSE), the second notice in that file. Retain it with `references/t3.md`.

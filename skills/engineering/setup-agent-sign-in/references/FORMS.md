@@ -1,6 +1,6 @@
 # Login forms
 
-Match the login page to one shape, then use its save options and sign-in code. Every shape fills the password through `agent-browser auth login`, which waits for visible, editable fields and fills them inside the browser.
+Match the login page to one shape, then use its save options and sign-in code. Every shape fills the password through `agent-browser auth login`, which waits for visible, editable fields and fills them inside the browser. It fills only a page on the origin of its `--url`, and otherwise stops with `does not match credential origin`.
 
 ## One page
 
@@ -14,6 +14,13 @@ The email and password fields and the submit button sit on one page.
   ```
 
   `--url` points the saved login at the current environment's login page, so one saved login serves every environment that shares the test users.
+
+- **Hosted pages**: when the login path redirects to a provider on its own host, replace that line. The template has already opened `$login_url`, so wait for the provider's page and fill it in place, with `provider_login_url` set beside `login_url`, and picked with its URL glob by `$app_origin` when environments use different provider hosts:
+
+  ```bash
+  agent-browser wait --url '<provider-login-url-glob>' >/dev/null
+  agent-browser auth login "$profile" --no-navigate --url "$provider_login_url" >/dev/null
+  ```
 
 ## Email first, then password
 
@@ -40,7 +47,7 @@ The email goes on one screen and the password on the next, with the email shown 
   fi
   ```
 
-  With `--no-navigate`, `auth login` fills only a page on its URL's origin. `--url` sets that URL, so set `password_step_url` beside `login_url` and one saved login serves every environment: `$login_url` when the password step stays on the app, or the provider's sign-in URL on a hosted page, picked by `$app_origin` when environments use different provider hosts.
+  With `--no-navigate`, `--url` only names the origin the page must be on, so set `password_step_url` beside `login_url` and one saved login serves every environment: `$login_url` when the password step stays on the app, or the provider's sign-in URL on a hosted page, picked by `$app_origin` when environments use different provider hosts.
 
   When the password step keeps the same URL, wait for its field instead: `agent-browser wait '<password-selector>'`. Keep the `sleep` and the retry click only when the probe shows the provider dropping an early submit.
 

@@ -8,7 +8,7 @@
 - Tracking policy: upstream `main`, scoped to `pstack/`.
 - Imported from commit: `e5136d82418d2db3165ea1050d17577cd618cc05`.
 - Reviewed through commit: `0b46ec399d55f2829e88822998f53b84944837d3`.
-- Fidelity checked through: `67f6abcbeaa4b549c30f7fd7074424b3f747dcab`.
+- Fidelity checked through: `6e5454d3122958dd6a90e7299668a37cf2440ec3`.
 - Last upstream review: 2026-11-20.
 - License: [MIT, copyright 2026 Lauren Tan](LICENSE). Retain this notice with derived material.
 
@@ -57,3 +57,5 @@ Local fidelity review on 2026-12-04 of #166: step 5 now writes `instanceOrder`, 
 Local audit on 2026-12-13: step 5 names `schema_version` and `source_repository`. It sent the writer to `target.py --help` for every key, and that help lists neither, so no document named the key /reflect reads its edit destination from. Recorded with the usage-settings divergence above, with step 3's source-repository question, which the list had left out. The last-review date now matches the 2026-11-20 row. No upstream revision reviewed.
 
 Local fidelity check on 2026-12-14 at Pstack `67f6abcbeaa4b549c30f7fd7074424b3f747dcab`. The setup steps are unchanged upstream. The description names the source repository /reflect uses for skill edits. Setup remains a standalone entrypoint, including outside Pstack mode. Checked the setup keys against /swarm and the source destination against /reflect.
+
+Local audit on 2026-12-22: step 3's credit question covers every cross-vendor Codex run, as `target.py --help` says, because a panel's Codex seats spend ChatGPT credits under `creditReserve` as reviews and Computer Use do (ADR 0004, 2026-12-21). `pstack/skills/setup-pstack/` is unchanged since the last fidelity check, and fidelity passes in both directions at Pstack `6e5454d3122958dd6a90e7299668a37cf2440ec3`.
