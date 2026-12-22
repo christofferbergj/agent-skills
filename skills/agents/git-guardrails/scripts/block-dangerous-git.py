@@ -29,6 +29,9 @@ EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
 PARAMETER = r'\$\{(?![\s|])[^{}\'"`\\\n]*\}'
 PLAIN = re.compile(r'\$\$|' + PARAMETER + r"""|\\.|'[^']*'|\$'(?:\\.|[^'\\])*'|<<<|[<>]&|&>|>\||[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
 QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
+BACKTICKS = re.compile(r'((?:\\.|[^`\\])*)`', re.DOTALL)
+# In a `$(…)`, a double-quoted string and a comment are one token too, so that only its own parentheses count.
+SUBSTITUTED = re.compile(r'"(?:\\.|[^"\\])*"|(?<=[\s;&|(<>])(?<!\\[^\n])#[^\n]*|' + PLAIN.pattern, re.DOTALL)
 # Assignments and redirects that stand before a command name.
 PREFIXES = re.compile(r'(?:(?:\w+(?:\[\S*?\])?\+?=|\d*[<>]+[&|]?[ \t]*)\S*\s+)*')
 # The words after `gh` that hand its input to a shell.
@@ -155,7 +158,27 @@ def split_heredocs(command):
     scripts = [text for text, runs, _ in texts if runs or doubt]
     # In expanded text, quotes mean nothing around a `$(…)`, and backticks hold commands unless a backslash escapes them.
     scripts += [re.sub('[\'"]', '', re.sub(r'\\[`$\\]', '_', text)).replace('`', '\n') for text, _, expands in texts if expands]
+    # The quotes inside a `$(…)` do count, as in `$(git commit -m "Fix #12" && git push)`.
+    scripts += [script for text, _, expands in texts if expands for script in substitutions(text)]
     return ''.join(result), scripts
+
+
+def substitutions(text):
+    """Yield the commands in each `$(…)` and pair of backticks in expanded text, nested ones too."""
+    index = 0
+    while opener := EXPANSION.search(text, index):
+        start = index = opener.end()
+        if opener[0][-1] == '`':
+            if pair := BACKTICKS.match(text, start):
+                index = pair.end()
+                yield pair[1].replace('\\`', '\n')
+        elif opener[0][-1] == '(':
+            depth = 1
+            for token in SUBSTITUTED.finditer(text, start):
+                depth += (token[0] in ['(', '$(', '<(', '>(']) - (token[0] == ')')
+                if not depth:
+                    break
+            yield text[start:token.end()]
 
 
 def without_comments(command):
