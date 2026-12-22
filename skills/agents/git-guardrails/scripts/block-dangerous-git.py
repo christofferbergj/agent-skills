@@ -24,13 +24,13 @@ HEREDOC = re.compile(r"""<<(?P<dash>-?)[ \t]*(?:'(?P<single>[^'\n]+)'|"(?P<doubl
 # What makes an unquoted here-document more than text: a command substitution, or a line joined to the next.
 EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
 # A `${…}` with nothing nested in it is one token, so that its parentheses and hashes mean nothing.
-PARAMETER = r'\$\{[^{}\'"`\\$\n]*\}'
+PARAMETER = r'\$\{[^{}\'"`\\\n]*\}'
 PLAIN = re.compile(PARAMETER + r"""|\\.|'[^']*'|\$'|[<>]&|&>|>\||[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
 QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
-# The expansions an assignment's value may hold and still be read.
-SIMPLE = PARAMETER + r"""|\$\([^()'"`\\]*\)|\$[\w?@#*!$-]"""
 # Assignments and redirects that stand before a command name.
-PREFIXES = re.compile(r"""(?:(?:\w+\+?=|\d*[<>]+[&|]?[ \t]*)(?:%s|[^\s'"()`\\$]|'[^']*'|"(?:%s|[^"$`\\])*")*\s+)*""" % (SIMPLE, SIMPLE))
+PREFIXES = re.compile(r'(?:(?:\w+(?:\[\S*?\])?\+?=|\d*[<>]+[&|]?[ \t]*)\S*\s+)*')
+# The words after `gh` that hand its input to a shell.
+GH_SSH = re.compile(r'(?:OPTION )*(?:codespace|cs) (?:OPTION )*ssh\b'.replace('OPTION', r'(?:-\S*=\S*|-\w\S+|(?:-\w|--[\w-]+) \S+)'))
 GROUPS = {'{', 'if', 'while', 'until', 'for', 'select'}
 GROUP_ENDS = {'}', 'done', 'fi'}
 SEPARATORS = {';', '&', '|', '||', '|&', '\n', ')'}
@@ -41,7 +41,8 @@ def without_inert_heredocs(command):
     if '<<' not in command:
         return command
     result = []
-    outer = []  # For each open parenthesis: the state to restore, its token, and whether a text command takes what it holds.
+    shape = []  # The same tokens, with `_` for the whitespace inside a word, so that splitting gives shell words.
+    outer = []  # For each open parenthesis: the state to restore, its position and token, and whether a text command takes what it holds.
     waiting = []  # Here-documents opened on this line, whose text starts on the next.
     start = index = 0  # Where the current command begins in result, and the position in command.
     documents = before = 0  # Here-documents opened so far, and how many of them opened before the current pipeline.
@@ -49,17 +50,15 @@ def without_inert_heredocs(command):
     piped = quoted = False
 
     def words():
-        found = ''.join(result[start:]).split()
+        found = ''.join(shape[start:]).split()
         while found and not piped and found[0] in SHELL_KEYWORDS:
             found.pop(0)
         return PREFIXES.sub('', ' '.join(found) + ' ', count=1).split()
 
     def takes_text():
         found = words() or ['']
-        word = re.split('[<>]', found[0])[0]
-        name = PurePath(word).name
-        # An `=` marks an assignment PREFIXES could not read, and `gh codespace ssh` hands its input to a shell.
-        return name in TEXT_COMMANDS and '=' not in word and not (name == 'gh' and found[1:2] in (['codespace'], ['cs']) and 'ssh' in found)
+        name = PurePath(re.split('[<>]', found[0])[0]).name
+        return name in TEXT_COMMANDS and not (name == 'gh' and GH_SSH.match(' '.join(found[1:])))
 
     def leaks():
         return piped and documents > before and bool(words()) and not takes_text()
@@ -76,10 +75,11 @@ def without_inert_heredocs(command):
         elif token == '$(' or (token == '(' and not quoted):
             if waiting or re.compile(r'\(\s*\)').match(command, index):
                 return command
-            inert = takes_text() if token == '$(' else SHELL_KEYWORDS.issuperset(''.join(result[start:]).split())
+            inert = takes_text() if token == '$(' else SHELL_KEYWORDS.issuperset(''.join(shape[start:]).split())
             # Bash reads `((` as arithmetic first, and can run here-document text when it reads it again as commands.
-            outer.append((start, before, piped, quoted, token, inert and not command.startswith('(', index + len(token))))
+            outer.append((start, before, piped, quoted, len(result), token, inert and not command.startswith('(', index + len(token))))
             result.append(token)
+            shape.append(token)
             index += len(token)
             start, piped, quoted = len(result), False, False
             continue
@@ -101,7 +101,7 @@ def without_inert_heredocs(command):
                 for heredoc in waiting:
                     delimiter = heredoc['single'] or heredoc['double'] or heredoc['bare']
                     # Inside $(…), Bash also ends the text at a line that starts with the delimiter and holds a parenthesis.
-                    closing = r'(?:$|(?!\w)[^\n]*\))' if '$(' in [frame[4] for frame in outer] else '$'
+                    closing = r'(?:$|(?!\w)[^\n]*\))' if '$(' in [frame[5] for frame in outer] else '$'
                     end = re.compile('^' + '\\t*' * bool(heredoc['dash']) + re.escape(delimiter) + closing, re.MULTILINE).search(command, index)
                     expands = heredoc['bare'] and not heredoc['escape']
                     if not end or not end[0].endswith(delimiter) or (expands and EXPANSION.search(command, index, end.start())):
@@ -111,10 +111,11 @@ def without_inert_heredocs(command):
             if leaks():
                 return command
             if token == ')' and outer:
-                start, before, piped, quoted, *_ = outer.pop()
+                start, before, piped, quoted, opened, *_ = outer.pop()
+                shape[opened:] = '_' * (len(result) - opened)
             elif token != '\n' or words():
                 pipe = token in ['|', '|&']
-                for word in re.findall(r'[^\s<>]+', ''.join(result[start:])):
+                for word in re.findall(r'[^\s<>]+', ''.join(shape[start:])):
                     if word in ['case', 'function']:
                         return command
                     if word in GROUPS:
@@ -127,6 +128,7 @@ def without_inert_heredocs(command):
                     before = documents
                 start, piped = len(result) + 1, pipe
         result.append(token)
+        shape.append(token if token.isspace() and not quoted else re.sub(r'\s', '_', token))
         index += len(token)
     return command if outer or leaks() else ''.join(result)
 
