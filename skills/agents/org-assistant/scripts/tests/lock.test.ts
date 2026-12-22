@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { Org, utc } from "./helpers.ts";
+import { FLOCK, Org, utc } from "./helpers.ts";
 
 const SKIPPED = /acme: another scan holds the lock; skipping this one/;
 
@@ -34,6 +34,8 @@ test("a lock file a dead scan left, even one naming a live process, keeps no sca
 });
 
 test("a scan killed while it holds the lock leaves the next one free to run", async (t) => {
+  // A plain-file lock outlives its scan, as the test of a run without flock covers.
+  if (!FLOCK) return t.skip("needs flock(1)");
   const org = new Org(t);
   org.world.t3.show_ms = 20_000;
   org.save();
