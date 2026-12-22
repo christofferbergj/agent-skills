@@ -17,7 +17,9 @@ class GitGuardrails(unittest.TestCase):
                 self.assertIsNotNone(guardrails.denied(command))
 
     def test_operations_behind_shell_keywords_and_prefixes_are_denied(self):
-        for command in ['if true; then git push; fi', 'if git push; then echo done; fi', 'for b in a b; do git push origin $b; done', 'while read b; do git branch -D $b; done', '! git push', '{ git push; }', 'time git push', 'time -p git push', 'sudo git push', 'sudo -u deploy git push', 'nohup git push &', 'if sudo env MODE=fixture git push; then :; fi', 'if true; then MODE=fixture git push; fi']:
+        for command in ['if true; then git push; fi', 'if git push; then echo done; fi', 'for b in a b; do git push origin $b; done', 'while read b; do git branch -D $b; done', '! git push', '{ git push; }', 'time git push', 'time -p git push', 'sudo git push', 'sudo -u deploy git push', 'nohup git push &', 'if sudo env MODE=fixture git push; then :; fi', 'if true; then MODE=fixture git push; fi',
+            'if a; then b; elif git push; then c; else d; fi', 'if a; then b; else git push; fi', 'until git push; do sleep 1; done', 'coproc git push', 'time { git push; }', 'time -o log git push', '/usr/bin/sudo git push',
+            'sudo -nu deploy git push', 'sudo -udeploy git push', 'sudo --user deploy -g staff -R /x --role r git push', 'env -iu NAME git push']:
             with self.subTest(command=command):
                 self.assertIsNotNone(guardrails.denied(command))
         for command in ['echo do git push', 'if git status; then git diff; fi', 'sudo -u git push']:
@@ -25,10 +27,10 @@ class GitGuardrails(unittest.TestCase):
                 self.assertIsNone(guardrails.denied(command))
 
     def test_unstaging_is_allowed_but_restoring_the_working_tree_is_not(self):
-        for command in ['git restore --staged .', 'git restore -S .']:
+        for command in ['git restore --staged .', 'git restore -S .', 'git restore --staged -- .']:
             with self.subTest(command=command):
                 self.assertIsNone(guardrails.denied(command))
-        for command in ['git restore --staged --worktree .', 'git restore -SW .', 'git restore --source HEAD .']:
+        for command in ['git restore --staged --worktree .', 'git restore --staged --work .', 'git restore -SW .', 'git restore --source HEAD .', 'git restore -sSTABLE .', 'git restore -- --staged .']:
             with self.subTest(command=command):
                 self.assertIsNotNone(guardrails.denied(command))
 

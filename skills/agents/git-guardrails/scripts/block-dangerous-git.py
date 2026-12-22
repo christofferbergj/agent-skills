@@ -9,11 +9,12 @@ import sys
 
 VALUE_OPTIONS = {'-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix'}
 WRAPPER_VALUE_OPTIONS = {
-    'env': {'-u', '--unset', '-C', '--chdir'}, 'exec': {'-a'}, 'command': set(), 'builtin': set(), 'nohup': set(),
-    'time': {'-f', '--format', '-o', '--output'}, 'sudo': {'-u', '--user', '-g', '--group', '-C', '-D', '--chdir', '-h', '--host', '-p', '--prompt', '-r', '-t', '-T'},
+    'env': {'-a', '--argv0', '-u', '--unset', '-C', '--chdir'}, 'exec': {'-a'}, 'command': set(), 'builtin': set(), 'nohup': set(),
+    'time': {'-f', '--format', '-o', '--output'},
+    'sudo': {'-u', '--user', '-g', '--group', '-C', '--close-from', '-D', '--chdir', '-h', '--host', '-p', '--prompt', '-R', '--chroot', '-r', '--role', '-t', '--type', '-T', '--command-timeout'},
 }
 # Words that can stand before a command in the same segment, as in `do git push`.
-SHELL_KEYWORDS = {'if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', '{'}
+SHELL_KEYWORDS = {'if', 'then', 'elif', 'else', 'while', 'until', 'do', 'coproc', '!', '{'}
 
 
 def without_comments(command):
@@ -67,20 +68,28 @@ def segments(command):
         yield current
 
 
+def takes_next_word(flag, value_options):
+    """In a short cluster, the first value option takes the rest of the word, or the next word when it comes last."""
+    if flag.startswith('--'):
+        return flag in value_options
+    taking = [index for index, letter in enumerate(flag) if '-' + letter in value_options]
+    return bool(taking) and taking[0] == len(flag) - 1
+
+
 def operation(words):
     words = list(words)
-    while words and words[0] in SHELL_KEYWORDS:
-        words.pop(0)
-    while words and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', words[0], re.DOTALL):
-        words.pop(0)
-    while words and words[0] in WRAPPER_VALUE_OPTIONS:
-        wrapper = words.pop(0)
-        while words and words[0].startswith('-'):
-            flag = words.pop(0)
-            if flag in WRAPPER_VALUE_OPTIONS.get(wrapper, set()) and words:
-                words.pop(0)
-        while words and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', words[0], re.DOTALL):
+    while words:
+        word = words[0]
+        wrapper = PurePath(word).name
+        if word in SHELL_KEYWORDS or re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=.*', word, re.DOTALL):
             words.pop(0)
+        elif wrapper in WRAPPER_VALUE_OPTIONS:
+            words.pop(0)
+            while words and words[0].startswith('-'):
+                if takes_next_word(words.pop(0), WRAPPER_VALUE_OPTIONS[wrapper]) and words:
+                    words.pop(0)
+        else:
+            break
     if not words:
         return None
     executable = PurePath(words[0]).name
@@ -113,8 +122,9 @@ def operation(words):
         if 'D' in short or (deleting and forced):
             return 'forced branch deletion'
     if verb == 'restore':
-        short = ''.join(flag[1:] for flag in arguments if re.fullmatch(r'-[A-Za-z]+', flag))
-        if ('--staged' in arguments or 'S' in short) and not ('--worktree' in arguments or 'W' in short):
+        options = arguments[:arguments.index('--')] if '--' in arguments else arguments
+        flags = {word for word in options if word.startswith('-')}
+        if flags and flags <= {'--staged', '-S'}:
             return None
     if verb in ['checkout', 'restore']:
         paths = arguments[arguments.index('--') + 1:] if '--' in arguments else arguments
