@@ -116,6 +116,10 @@ export type World = {
     team: Record<string, TeamIssue[]>;
     /** The most items a page holds, when it is fewer than a call's `limit`. */
     page_size?: number;
+    /** What changes in Linear right after the first call of one kind, while the scan reads on. */
+    meanwhile?: { after: "mentions" | "assigned"; notifications?: Note[]; closed?: string };
+    /** The key of a team under every other one, whose tickets a team's list brings along. */
+    subteam?: string;
   };
   slack: { me: string; messages: SlackMessage[] };
   github: Record<string, Repo>;
@@ -223,10 +227,15 @@ function page<T>(items: T[], args: Record<string, unknown>, state: World["linear
   };
 }
 
-/** Only the fields a read selects, beside the id Linear always gives. */
-function selected(entity: Record<string, unknown>, select: unknown) {
-  const fields = Object.keys((select ?? {}) as Record<string, unknown>);
-  return Object.fromEntries(["id", ...fields].map((field) => [field, entity[field]]));
+/** Only the fields a read selects, at every depth, beside the id Linear always gives. */
+function selected(value: unknown, select: unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => selected(item, select));
+  if (typeof value !== "object" || value === null) return value;
+  const entity = value as Record<string, unknown>;
+  const fields = Object.entries((select ?? {}) as Record<string, true | { select: unknown }>).map(
+    ([field, how]) => [field, how === true ? entity[field] : selected(entity[field], how.select)],
+  );
+  return Object.fromEntries([["id", entity.id], ...fields]);
 }
 
 /** A world ticket as Linear's issue entity. */
@@ -257,6 +266,18 @@ type IssueQuery = {
   };
 };
 
+/** Lets `meanwhile` happen once the call it follows was answered. */
+function moveOn(args: Record<string, unknown>): void {
+  const now = world();
+  const { meanwhile } = now.linear;
+  const kind = "filter" in args ? "assigned" : String(args.categories);
+  if (meanwhile?.after !== kind) return;
+  now.linear.notifications.push(...(meanwhile.notifications ?? []));
+  now.linear.mine = now.linear.mine.filter((issue) => issue.id !== meanwhile.closed);
+  delete now.linear.meanwhile;
+  writeFileSync(join(FAKE, "world.json"), JSON.stringify(now));
+}
+
 function linear(path: string, args: Record<string, unknown>, state: World["linear"]) {
   if (path === "tools.linear.ListInboxNotifications") {
     // Each ticket shows only its newest item among the categories asked for.
@@ -278,7 +299,11 @@ function linear(path: string, args: Record<string, unknown>, state: World["linea
     if (view.type === "Team" && key === undefined) throw new Error("no such team");
     const all: Partial<MineIssue & TeamIssue>[] =
       filter?.assignee?.$is === "current"
-        ? state.mine.filter((issue) => !key || issue.id.startsWith(`${key}-`))
+        ? state.mine.filter((issue) =>
+            [key ?? "", state.subteam ?? key].some(
+              (team) => !key || issue.id.startsWith(`${team}-`),
+            ),
+          )
         : [...(state.team[key ?? ""] ?? [])];
     const matching = all.filter(
       (issue) =>
@@ -360,6 +385,7 @@ function probe(args: string[], project = false): void {
         : app === "slack"
           ? slack(input, state.slack)
           : linear(path, input, state.linear);
+    if (app === "linear") moveOn(input);
     return { path, ok: true, value: text(payload) };
   });
   console.log("executor_client: fake mapping");

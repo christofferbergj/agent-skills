@@ -12,8 +12,8 @@ import {
   boolean,
   isRecord,
   map,
-  nullable,
   literal,
+  nullable,
   number,
   object,
   record,
@@ -34,9 +34,10 @@ const TOOLS = {
 } as const;
 const ISSUE = /\/issue\/([A-Z][A-Z0-9]*-\d+)/;
 export const CLOSED = new Set(["completed", "canceled", "duplicate"]);
-/** Pages one read takes at most, of the most items Linear puts on one: 1,000 items. */
-const PAGES = 20;
+/** The most items Linear puts on a page, and the most one read of the inbox or of a list takes. */
 const PAGE = 50;
+const INBOX_CAP = 1000;
+const LIST_CAP = 5000;
 const TEAM_MEMORY = 30 * DAY;
 type InboxKind =
   | "ticket.assigned"
@@ -115,14 +116,15 @@ const when: Parser<Stamp> = refine(
 const list = <T>(item: Parser<T>) => map(nullable(array(item)), (value) => value ?? []);
 const more = withDefault(boolean, false);
 
-type Page<T> = { items: T[]; more: boolean };
+/** `total` counts the whole list, where Linear says. */
+type Page<T> = { items: T[]; more: boolean; total: number | null };
 const paging = object({ hasMore: more });
 
 const note = object({ id: string, type: nullable(string), url: nullable(string), createdAt: when });
 type Note = Infer<typeof note>;
 const notes: Parser<Page<Note>> = map(
   object({ notifications: array(note), page: paging }),
-  (read) => ({ items: read.notifications, more: read.page.hasMore }),
+  (read) => ({ items: read.notifications, more: read.page.hasMore, total: null }),
 );
 
 /** Linear names a priority; the snapshot keeps its number. */
@@ -142,9 +144,10 @@ const mineIssue = object({
   project: ref,
 });
 const issues = <T>(item: Parser<T>): Parser<Page<T>> =>
-  map(object({ issues: array(item), page: paging }), (read) => ({
+  map(object({ issues: array(item), page: paging, totalCount: number }), (read) => ({
     items: read.issues,
     more: read.page.hasMore,
+    total: read.totalCount,
   }));
 
 const history = object({
@@ -206,23 +209,30 @@ type Section = Infer<typeof section>;
 type Mark = { at: Stamp; ids: string[] };
 
 /**
- * The items on up to PAGES pages of `tool`; `stop(item)` ends the walk early. `capped` says the walk
+ * Up to `cap` items of `tool`, page by page; `stop(item)` ends the walk early. `capped` says the walk
  * reached the cap with pages left; the next scan doesn't go on from there, so the health line says
- * what this one left unread. Pages go by position, so callers ask for the newest first: an item that arrives
- * meanwhile repeats one already read, rather than hiding one.
+ * what this one left unread. Pages go by position, so an item that leaves the list meanwhile would
+ * hide the one after it: a list whose total changes is read again from its start.
  */
 function walk<T>(
   executor: Executor,
   tool: string,
   input: Record<string, unknown>,
   page: Parser<Page<T>>,
+  cap: number,
   stop: (item: T) => boolean = () => false,
 ): { items: T[]; capped: boolean } {
-  const items: T[] = [];
-  for (let count = 0; count < PAGES; count++) {
+  let items: T[] = [];
+  let total: number | null = null;
+  for (let count = 0; count < cap / PAGE; count++) {
     const paged = { ...input, limit: PAGE, ...(items.length > 0 ? { skip: items.length } : {}) };
     const [value] = executor.call([{ path: tool, input: paged }]);
     const got = read(page, value, tool);
+    if (items.length > 0 && got.total !== total) {
+      items = [];
+      continue;
+    }
+    total = got.total;
     items.push(...got.items);
     if (!got.more || got.items.length === 0 || got.items.some(stop))
       return { items, capped: false };
@@ -231,18 +241,25 @@ function walk<T>(
 }
 
 /** What a read past the cap left out, for the health line. */
-const capNote = (what: string, rest: string) =>
-  `${what} capped at ${(PAGES * PAGE).toLocaleString("en")}: ${rest}`;
+const capNote = (what: string, cap: number, rest: string) =>
+  `${what} capped at ${cap.toLocaleString("en")}: ${rest}`;
 
-/** The id of each team in `keys`, which the issue lists take in place of its key. */
-function teamIds(executor: Executor, keys: readonly string[]): string[] {
+/**
+ * The id of each team in `keys`, which the issue lists take in place of its key. `field` names the
+ * profile's field for an error, which never shows a key.
+ */
+function teamIds(
+  executor: Executor,
+  keys: readonly string[],
+  field: (index: number) => string,
+): string[] {
   const calls = keys.map((id) => ({
     path: TOOLS.entities,
     input: { entities: [{ type: "Team", id }] },
   }));
   return executor.call(calls).map((value, index) => {
     const team = read(found(object({ id: string })), value, TOOLS.entities);
-    if (team === null) throw new SourceError(`team ${keys[index]}: not found`);
+    if (team === null) throw new SourceError(`${field(index)}: no such team`);
     return team.id;
   });
 }
@@ -255,7 +272,7 @@ function newest(items: Note[], mark: Mark): Mark {
 }
 
 /**
- * The inbox items above the watermark, newest first, read down to the first item older than it;
+ * The inbox items above the watermark, read newest first down to the first item older than it;
  * an item at its time that was read already joins once, by its id. The watermark rises to the
  * newest item read, so items a read past the cap didn't reach stay unread.
  */
@@ -264,11 +281,17 @@ function readInbox(executor: Executor, prev: Section | null, since: Stamp) {
   const older = (item: Note) => item.createdAt < mark.at;
   const select = { type: true, url: true, createdAt: true };
   const reads = INBOX_READS.map((filter) =>
-    walk(executor, TOOLS.inbox, { ...filter, select }, notes, older),
+    walk(executor, TOOLS.inbox, { ...filter, select }, notes, INBOX_CAP, older),
   );
+  // The reads share one watermark, so an item newer than all the first one saw waits for the next
+  // scan: taking it could raise the watermark past an item that reached a category already read.
+  const { at: ceiling } = newest(reads[0]?.items ?? [], mark);
   const items = new Map(reads.flatMap((read) => read.items).map((item) => [item.id, item]));
   const fresh = [...items.values()].filter(
-    (item) => !older(item) && !(item.createdAt === mark.at && mark.ids.includes(item.id)),
+    (item) =>
+      !older(item) &&
+      item.createdAt <= ceiling &&
+      !(item.createdAt === mark.at && mark.ids.includes(item.id)),
   );
   const top = newest(fresh, mark);
   return {
@@ -294,7 +317,7 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   const inbox = scope
     ? { fresh: [], capped: false, mark: { inbox_at: now, inbox_ids: [] } }
     : readInbox(executor, prev, since);
-  if (inbox.capped) notes.push(capNote("inbox", "older items unread"));
+  if (inbox.capped) notes.push(capNote("inbox", INBOX_CAP, "older items unread"));
   const { fresh } = inbox;
   const ticketOf = (item: Note) => ISSUE.exec(item.url ?? "")?.[1] ?? null;
   const statusNoted = new Set(
@@ -304,8 +327,8 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   );
 
   // The user's open tickets.
-  const [teamId] = scope?.team ? teamIds(executor, [scope.team]) : [];
-  const listed = walk(
+  const [teamId] = scope?.team ? teamIds(executor, [scope.team], () => "scope.team") : [];
+  const assigned = walk(
     executor,
     TOOLS.list,
     {
@@ -321,30 +344,45 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
       select: MINE_FIELDS,
     },
     issues(mineIssue),
+    LIST_CAP,
   );
-  if (
-    scope &&
-    listed.items.some(
-      (issue) =>
-        (scope.team && !issue.identifier.startsWith(scope.team + "-")) ||
-        (scope.project && scope.project !== issue.project?.id),
-    )
-  )
+  // A team's list can bring its subteams' tickets along.
+  const listed = {
+    ...assigned,
+    items: assigned.items.filter(
+      (issue) => !scope?.team || issue.identifier.startsWith(scope.team + "-"),
+    ),
+  };
+  if (scope?.project && listed.items.some((issue) => scope.project !== issue.project?.id))
     throw new SourceError("issue list returned a ticket outside its scope");
   if (scope && listed.capped)
     throw new SourceError("scoped assignment list incomplete at page limit");
   const open = listed.items.filter((issue) => !CLOSED.has(issue.statusType ?? ""));
-  const me =
-    listed.items.find((issue) => issue.assignee !== null)?.assignee?.id ?? prev?.me ?? null;
+  const assignee = (items: Infer<typeof mineIssue>[]) =>
+    items.find((issue) => issue.assignee !== null)?.assignee?.id ?? null;
+  let me = assignee(listed.items) ?? prev?.me ?? null;
+  if (me === null && !scope) {
+    // With no open ticket, any ticket that was ever the user's says who they are.
+    const input = {
+      view: { type: "All" },
+      filter: { assignee: { $is: "current" } },
+      limit: 1,
+      select: MINE_FIELDS,
+    };
+    const [value] = executor.call([{ path: TOOLS.list, input }]);
+    me = assignee(read(issues(mineIssue), value, TOOLS.list).items);
+  }
   const before = prev?.mine ?? {};
   const stale = open
     .filter((issue) => baseline || !(issue.identifier in before) || (issue.updatedAt ?? "") > since)
     .map((issue) => issue.identifier);
   const details = new Map(
-    executor
-      .call((scope ? [] : stale).map((id) => readIssue(id, HISTORY_FIELDS)))
-      .flatMap((value) => read(found(history), value, TOOLS.entities) ?? [])
-      .map((detail) => [detail.identifier, detail]),
+    executor.call((scope ? [] : stale).map((id) => readIssue(id, HISTORY_FIELDS))).map((value) => {
+      const detail = read(found(history), value, TOOLS.entities);
+      // Going on without it would mark the ticket's change as read.
+      if (detail === null) throw new SourceError("an assigned ticket's history is missing");
+      return [detail.identifier, detail];
+    }),
   );
   const mine: Section["mine"] = {};
   const projects = new Set<string>();
@@ -400,7 +438,7 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   }
   // A list past the cap keeps each ticket it didn't reach as the last scan saw it.
   if (listed.capped) {
-    notes.push(capNote("assigned tickets", "the rest kept as last read"));
+    notes.push(capNote("assigned tickets", LIST_CAP, "the rest kept as last read"));
     const reached = new Set(listed.items.map((issue) => issue.identifier));
     for (const [ref, entry] of Object.entries(before)) if (!reached.has(ref)) mine[ref] = entry;
   }
@@ -494,7 +532,7 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     Object.entries(prev?.team ?? {}).filter(([, entry]) => entry.seen >= forget),
   );
   const names = baseline ? [] : source.teams;
-  for (const [index, id] of teamIds(executor, names).entries()) {
+  for (const [index, id] of teamIds(executor, names, (at) => `teams[${at}]`).entries()) {
     const name = names[index] ?? id;
     const input = {
       view: { type: "Team", teamId: id, facet: "all" },
@@ -502,8 +540,8 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
       select: TEAM_FIELDS,
     };
     const settled = (issue: Infer<typeof teamIssue>) => (issue.updatedAt ?? "") <= since;
-    const read = walk(executor, TOOLS.list, input, issues(teamIssue), settled);
-    if (read.capped) notes.push(capNote(`team ${name}`, "the rest unread"));
+    const read = walk(executor, TOOLS.list, input, issues(teamIssue), LIST_CAP, settled);
+    if (read.capped) notes.push(capNote(`team ${name}`, LIST_CAP, "the rest unread"));
     for (const issue of read.items) {
       if (settled(issue)) continue;
       const ref = issue.identifier;

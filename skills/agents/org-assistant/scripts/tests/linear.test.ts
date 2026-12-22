@@ -147,7 +147,60 @@ test("a mention under a newer item on the same ticket is still read, once", (t) 
   assert.deepEqual(org.found("11:05"), {});
 });
 
-test("a team key Linear doesn't know fails the source by name", (t) => {
+const inbox = (id: string, type: string, ticket: string, at: string) => ({
+  id,
+  type,
+  url: `https://linear.app/example/issue/${ticket}/x`,
+  createdAt: at,
+});
+
+test("a mention that arrives while the inbox is read comes with the next scan", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  org.world.linear.meanwhile = {
+    after: "mentions",
+    notifications: [
+      inbox("n1", "issueCommentMention", "ENG-998", linearTime("10:01")),
+      inbox("n2", "issueAssignedToYou", "ENG-999", linearTime("10:02")),
+    ],
+  };
+  org.save();
+  assert.deepEqual(org.found("10:05"), {});
+  assert.deepEqual(org.found("11:05"), { "ticket.assigned": 1, "ticket.mention": 1 });
+  assert.deepEqual(org.found("12:05"), {});
+});
+
+test("a ticket whose history can't be read keeps its change for the next scan", (t) => {
+  const org = new Org(t);
+  org.startDay();
+  const [ticket] = org.world.linear.mine;
+  assert.ok(ticket);
+  org.world.linear.issues[ticket.id]?.stateHistory?.push({
+    state: { name: "In Review" },
+    startedAt: linearTime("09:30"),
+    endedAt: null,
+  });
+  Object.assign(ticket, { status: "In Review", updatedAt: linearTime("09:30") });
+  org.world.unreadable = [ticket.id];
+  org.save();
+  assert.deepEqual(org.found("10:05"), {});
+  delete org.world.unreadable;
+  org.save();
+  assert.deepEqual(org.found("11:05"), { "ticket.moved": 1 });
+});
+
+test("a user with no open ticket is still known by a closed one", (t) => {
+  const org = new Org(t);
+  for (const ticket of org.world.linear.mine)
+    Object.assign(ticket, { status: "Done", statusType: "completed" });
+  org.save();
+  org.startDay();
+  org.teamFinish("ENG-301", "09:30").assigneeId = "u-me";
+  org.save();
+  assert.deepEqual(org.found("10:05"), {});
+});
+
+test("a team key Linear doesn't know fails the source, naming only its place", (t) => {
   const org = new Org(t);
   org.startDay();
   org.writeProfile((profile) => {
@@ -157,7 +210,7 @@ test("a team key Linear doesn't know fails the source by name", (t) => {
   });
   org.scan("10:05");
   const state = org.snapshot().health.linear;
-  assert.equal(state?.ok === false && state.message, "team GONE: not found");
+  assert.equal(state?.ok === false && state.message, "teams[0]: no such team");
 });
 
 test("inbox times in another format still compare in order", (t) => {
@@ -317,13 +370,13 @@ test("an assigned list past the cap says so, and keeps the tickets it didn't rea
   const [template] = org.world.linear.mine;
   assert.ok(template);
   org.world.linear.page_size = 2;
-  const more = Array.from({ length: 40 }, (_, n) => ({ ...template, id: `ENG-${500 + n}` }));
+  const more = Array.from({ length: 200 }, (_, n) => ({ ...template, id: `ENG-${500 + n}` }));
   org.world.linear.mine.unshift(...more);
   org.save();
   org.scan("10:05");
   assert.equal(
     health(org, "10:10"),
-    "ok, assigned tickets capped at 1,000: the rest kept as last read",
+    "ok, assigned tickets capped at 5,000: the rest kept as last read",
   );
   org.note("n1", "issueNewComment", "ENG-101", linearTime("10:30"));
   org.save();
@@ -337,15 +390,15 @@ test("a team read past the cap says so, and the next scan reads on from its time
   assert.ok(sam);
   org.world.linear.page_size = 2;
   const created = { createdAt: linearTime("09:30"), updatedAt: linearTime("09:30") };
-  const tickets = Array.from({ length: 41 }, (_, n) => ({
+  const tickets = Array.from({ length: 201 }, (_, n) => ({
     ...sam,
     ...created,
     id: `ENG-${600 + n}`,
   }));
   org.world.linear.team.ENG?.push(...tickets);
   org.save();
-  assert.deepEqual(org.found("10:05"), { "team.pulse": 40 });
-  assert.equal(health(org, "10:10"), "ok, team ENG capped at 1,000: the rest unread");
+  assert.deepEqual(org.found("10:05"), { "team.pulse": 200 });
+  assert.equal(health(org, "10:10"), "ok, team ENG capped at 5,000: the rest unread");
   assert.deepEqual(org.found("11:05"), {});
   assert.equal(health(org, "11:10"), "ok");
 });

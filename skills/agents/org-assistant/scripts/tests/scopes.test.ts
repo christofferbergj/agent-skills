@@ -62,6 +62,42 @@ test("scoped assignment wakes through the filtered list and each channel has onl
   }
 });
 
+test("a scoped team leaves its subteams' tickets out", (t) => {
+  const org = new Org(t);
+  scoped(org, true);
+  const ticket = org.world.linear.mine[0]!;
+  org.world.linear.subteam = "SUB";
+  org.world.linear.mine = [];
+  org.save();
+  org.scan("08:45");
+  for (const id of ["ENG-150", "SUB-1"])
+    org.world.linear.mine.push({
+      ...ticket,
+      id,
+      projectId: project,
+      updatedAt: linearTime("09:10"),
+    });
+  org.save();
+  org.scan("10:00");
+  assert.deepEqual(org.batch(), ["ticket.assigned ENG-150"]);
+});
+
+test("a ticket closed while the assigned list is read doesn't make another look new", (t) => {
+  const org = new Org(t);
+  scoped(org);
+  const [first, second] = org.world.linear.mine;
+  assert.ok(first && second);
+  org.world.linear.mine.push({ ...second, id: "ENG-103" });
+  for (const ticket of org.world.linear.mine) ticket.projectId = project;
+  org.world.linear.page_size = 1;
+  org.save();
+  org.scan("08:45");
+  org.world.linear.meanwhile = { after: "assigned", closed: first.id };
+  org.save();
+  assert.deepEqual(org.found("10:00"), {});
+  assert.deepEqual(org.found("11:00"), {});
+});
+
 test("narrowing retires a frozen batch before batch lookup, inline, or ordinary retry", (t) => {
   const org = new Org(t);
   org.startDay();
