@@ -116,7 +116,7 @@ def split_heredocs(command):
                 for heredoc, reads in waiting:
                     delimiter = heredoc['single'] or heredoc['double'] or heredoc['bare']
                     # Inside $(…) and <(…), Bash also ends the text at a line that starts with the delimiter and holds a parenthesis.
-                    closing = r'(?:$|((?!\w)[^\n]*\)))' if any(scope.opener in ['$(', '<(', '>('] for scope in outer) else '$'
+                    closing = r'(?:$|([^\n]*\)))' if any(scope.opener in ['$(', '<(', '>('] for scope in outer) else '$'
                     end = re.compile('^' + '\\t*' * bool(heredoc['dash']) + re.escape(delimiter) + closing, re.MULTILINE).search(command, index)
                     expands = heredoc['bare'] and not heredoc['escape']
                     # A backslash that ends an expanded line joins the delimiter to it, so the text goes on.

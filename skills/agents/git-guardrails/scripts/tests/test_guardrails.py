@@ -62,7 +62,7 @@ class GitGuardrails(unittest.TestCase):
                         "M=1\ncase $M in x) true;; esac\ncat > a <<'EOF'\nDon't\nEOF",
                         "bash <<'EOF'\necho \"Don't\"\nEOF\ncat > a <<'EOF'\nDon't\nEOF",
                         "cat \"$(cat <<'E)'\ngit push\nE)\n)\"",
-                        "cat $(cat <<'E'\nEnsure (a)\ngit push\nE\n)",
+                        "cat $(cat <<'E'\nEnsure a\ngit push\nE\n)",
                         "cat ${x%(*} \"${x# (}\" <<'EOF'\ngit push\nEOF",
                         "$HOME/bin/python3 - <<'EOF'\ngit push\nEOF"]:
             with self.subTest(command=command):
@@ -109,6 +109,7 @@ class GitGuardrails(unittest.TestCase):
                         'cat <<EOF\'X\'\nnotes\nEOFX\ngit push\nEOF', "echo '<<EOF'\ngit push\nEOF", 'echo "<<EOF"\ngit push\nEOF', 'cat "$(cat a) <<EOF"\ngit push\nEOF', 'cat <<<EOF\ngit push\nEOF', 'cat a # <<EOF\ngit push\nEOF', 'echo $((1<<EOF))\ngit push\nEOF', 'cat $((1<<EOF))\ngit push\nEOF', "cat $(cat <<'EOF')\ngit push\nEOF",
                         "git commit -m \"$(cat <<'EOF'\nnotes\nEOF)\" && git push\ngit commit -m \"$(cat <<'EOF'\nnotes\nEOF\n)\"",
                         "git commit -m \"$(cat <<'EOF'\nnotes\nEOF 2>/dev/null)\" && git push\ngit commit -m \"$(cat <<'EOF'\nnotes\nEOF\n)\"",
+                        "x=\"$(cat <<EOF\nEOFtrue)\"\ngit push\ny=\"$(cat <<EOF\nEOF\n)\"",
                         "cat $(cat <<'EOF'\nnotes\nEOF); git push; (true)\n: ${x%)${y}*}",
                         "cat $(cat <<-'EOF'\nnotes\n\tEOF )\ngit push\ncat $(cat <<'EOF'\nnotes\nEOF\n)",
                         "cat $(cat <<'E)'\nnotes\nE)); git push; (echo E)\n)",
