@@ -234,7 +234,7 @@ If the carousel is native scroll rather than a JS gesture, prefer `scroll-snap-t
 
 ### 10. Status bar color doesn't match
 
-The status bar and the browser chrome take their color from `theme-color`. One value means light mode gets a dark bar or dark mode gets a white one. Give each scheme its own:
+The status bar and the browser chrome take their color from `theme-color`, except in a Safari 26 or later tab, which ignores the tag and tints its bars from the page: there, give `body` and any fixed or sticky bar at the screen edge the matching background. One value means light mode gets a dark bar or dark mode gets a white one. Give each scheme its own:
 
 ```html
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />

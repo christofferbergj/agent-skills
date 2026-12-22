@@ -76,11 +76,16 @@ def audit(repo, base, activity=None, ownership=None):
             reasons.append('primary checkout')
         if checkout.get('locked'):
             reasons.append('Git worktree is locked')
-        status = git(path, 'status', '--porcelain', '--untracked-files=all', '--ignored=matching', '--ignore-submodules=none')
+        if any(Path(path) in Path(other['path']).parents for other in checkouts):
+            reasons.append('contains another worktree')
+        status = git(path, 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--ignore-submodules=none')
         if status.returncode:
             reasons.append('working state unavailable')
-        elif status.stdout:
-            reasons.append('tracked, untracked, or ignored files exist')
+        entries = [entry for entry in status.stdout.split(b'\0') if entry] if not status.returncode else []
+        if any(entry.startswith(b'?? ') for entry in entries):
+            reasons.append('untracked files exist')
+        if any(not entry.startswith(b'?? ') for entry in entries):
+            reasons.append('tracked edits exist')
         indexed = git(path, 'ls-files', '-v', '-z')
         if indexed.returncode or any(cell[:1].islower() or cell.startswith(b'S ') for cell in indexed.stdout.split(b'\0') if cell):
             reasons.append('index flags can hide local changes or index state is unknown')

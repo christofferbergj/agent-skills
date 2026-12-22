@@ -72,6 +72,75 @@ class ScopedHistory(unittest.TestCase):
         self.assertEqual(len(text),12)
         self.assertTrue(result['truncated'])
 
+    def test_tools_flag_shows_what_a_codex_session_ran(self):
+        rows=[self.message('run the tests'),
+              {'type':'response_item','payload':{'type':'function_call','name':'exec','arguments':'{"cmd":"npm test"}','call_id':'1'}},
+              {'type':'response_item','payload':{'type':'function_call_output','call_id':'1','output':'FAIL login.test'}},
+              {'type':'response_item','payload':{'type':'custom_tool_call','name':'apply_patch','input':'*** Begin Patch','call_id':'2'}},
+              {'type':'response_item','payload':{'type':'custom_tool_call_output','call_id':'2','output':[{'type':'input_text','text':'patched'}]}},
+              {'type':'response_item','payload':{'type':'web_search_call','action':{'query':'docs'}}},
+              {'type':'response_item','payload':{'type':'tool_search_output','call_id':'3','tools':[{'type':'function','name':'read_file'}]}}]
+        path=self.codex_session('tools',self.repo,rows)
+        plain=history.read_session(path,self.repo,self.codex,self.claude,1000)
+        self.assertEqual([m['text'] for m in plain['messages']],['run the tests'])
+        self.assertEqual(plain['omittedToolRecords'],6)
+        full=history.read_session(path,self.repo,self.codex,self.claude,1000,tools=True)
+        self.assertEqual([(m['role'],m.get('call'),m.get('tool'),m['text']) for m in full['messages']],[
+            ('user',None,None,'run the tests'),('tool-call','1','exec','{"cmd":"npm test"}'),('tool-result','1',None,'FAIL login.test'),
+            ('tool-call','2','apply_patch','*** Begin Patch'),('tool-result','2',None,'patched'),
+            ('tool-call',None,'web_search_call','{"query": "docs"}'),('tool-result','3',None,'[{"type": "function", "name": "read_file"}]')])
+        self.assertEqual(full['omittedToolRecords'],0)
+
+    def test_tool_records_before_their_turn_context_wait_for_its_workspace(self):
+        started={'type':'event_msg','payload':{'type':'task_started'}}
+        call={'type':'response_item','payload':{'type':'function_call','name':'exec','arguments':'npm test','call_id':'1'}}
+        for name,rows,shown,omitted,unresolved in [
+            ('matching',[{'type':'turn_context','payload':{'cwd':str(self.repo)}}],['npm test'],1,False),
+            ('foreign',[{'type':'turn_context','payload':{'cwd':str(self.foreign)}}],[],0,False),
+            ('unfinished',[],[],0,True),
+            ('retried',[started,{'type':'turn_context','payload':{'cwd':str(self.repo)}}],[],0,True)]:
+            with self.subTest(turn=name):
+                path=self.codex_session(name,self.repo,[started,call,*rows])
+                full=history.read_session(path,self.repo,self.codex,self.claude,1000,tools=True)
+                self.assertEqual([m['text'] for m in full['messages']],shown)
+                self.assertEqual(full['unresolvedTurnContext'],unresolved)
+                plain=history.read_session(path,self.repo,self.codex,self.claude,1000)
+                self.assertEqual((plain['omittedToolRecords'],plain['unresolvedTurnContext']),(omitted,unresolved))
+
+    def test_omitted_tools_are_counted_only_up_to_where_the_excerpt_ends(self):
+        started={'type':'event_msg','payload':{'type':'task_started'}}
+        context={'type':'turn_context','payload':{'cwd':str(self.repo)}}
+        call={'type':'response_item','payload':{'type':'function_call','name':'exec','arguments':'npm test','call_id':'1'}}
+        for name,rows in [('buffered',[started,call,self.message('retry'),call,context]),('direct',[started,context,call,self.message('retry'),call])]:
+            with self.subTest(turn=name):
+                path=self.codex_session(name,self.repo,rows)
+                for limit,text,omitted in [(2,'re',1),(100,'retry',2)]:
+                    result=history.read_session(path,self.repo,self.codex,self.claude,limit)
+                    self.assertEqual(([m['text'] for m in result['messages']],result['omittedToolRecords']),([text],omitted))
+
+    def test_empty_tool_results_count_toward_the_limit(self):
+        path=self.codex_session('empty',self.repo,[{'type':'response_item','payload':{'type':'function_call_output','call_id':'1','output':''}}]*50)
+        for limit,shown in [(14,['(empty)']*2),(16,['(empty)']*2+['(e'])]:
+            result=history.read_session(path,self.repo,self.codex,self.claude,limit,tools=True)
+            self.assertEqual([m['text'] for m in result['messages']],shown)
+            self.assertTrue(result['truncated'])
+
+    def test_tools_flag_shows_claude_errors_and_skips_foreign_workspaces(self):
+        directory=self.claude/'projects/project'
+        directory.mkdir()
+        path=directory/'conversation.jsonl'
+        def row(role,cwd,*parts):
+            return {'type':role,'cwd':str(cwd),'sessionId':'tools','message':{'role':role,'content':list(parts)}}
+        path.write_text('\n'.join(json.dumps(item) for item in [
+            row('assistant',self.repo,{'type':'text','text':'Testing.'},{'type':'tool_use','id':'1','name':'Bash','input':{'command':'npm test'}}),
+            row('user',self.repo,{'type':'tool_result','tool_use_id':'1','is_error':True,'content':[{'type':'text','text':'FAIL login.test'},{'type':'image','source':{}}]},{'type':'text','text':'Try again.'}),
+            row('user',self.foreign,{'type':'tool_result','tool_use_id':'2','content':'FOREIGN PRIVATE TEXT'})])+'\n')
+        full=history.read_session(path,self.repo,self.codex,self.claude,1000,tools=True)
+        self.assertEqual(full['messages'],[
+            {'role':'assistant','text':'Testing.'},{'role':'tool-call','call':'1','tool':'Bash','text':'{"command": "npm test"}'},
+            {'role':'tool-result','call':'1','error':True,'text':'FAIL login.test\n[image]'},{'role':'user','text':'Try again.'}])
+        self.assertTrue(history.read_session(path,self.repo,self.codex,self.claude,12,tools=True)['truncated'])
+
     def test_subdirectory_is_scoped_but_nested_foreign_repository_is_not(self):
         directory=self.repo/'package'
         directory.mkdir()

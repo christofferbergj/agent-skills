@@ -79,7 +79,8 @@ Let them edit unresolved choices before writing. Existing agreed values do not r
 
 **Pick the file to edit:**
 
-- If `CLAUDE.md` exists, edit it.
+- If both exist and one only imports the other, edit the one that holds the rules, so both hosts load the block.
+- Else if `CLAUDE.md` exists, edit it.
 - Else if `AGENTS.md` exists, edit it.
 - If neither exists, recommend creating `AGENTS.md`, since both Codex and Claude Code read it, and create it once the user agrees.
 

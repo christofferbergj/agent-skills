@@ -100,8 +100,12 @@ def claude_workflow_journal(path):
     return path.name == 'journal.jsonl' and path.parent.parent.name == 'workflows'
 
 
+def turn_started(item):
+    return item.get('type') == 'event_msg' and object_record(item.get('payload', {})).get('type') in ['task_started', 'turn_started']
+
+
 def record_workspace(item, current):
-    if item.get('type') == 'event_msg' and object_record(item.get('payload', {})).get('type') in ['task_started', 'turn_started']:
+    if turn_started(item):
         return None
     if 'cwd' in item:
         current = workspace(item['cwd'])
@@ -165,6 +169,40 @@ def index_history(repo, codex_home, claude_home, days):
     return {'repository': str(repo), 'generatedAt': time.time(), 'activityInspection': 'workspace-metadata', 'workspaces': sorted(map(str, roots)), 'days': days, 'coverage': coverage, 'sessions': sessions}
 
 
+def tool_text(value):
+    """Flatten a tool record's input or output: a string, content parts, or a JSON value. Never empty, so every record counts toward the excerpt's limit."""
+    if isinstance(value, list) and all(isinstance(part, dict) for part in value):
+        text = '\n'.join(part['text'] if isinstance(part.get('text'), str) else f"[{part.get('type', 'part')}]" for part in value)
+    else:
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    return text or '(empty)'
+
+
+def tool_records(item):
+    payload = object_record(item.get('payload', {}))
+    kind = payload.get('type')
+    if item.get('type') == 'response_item' and isinstance(kind, str):
+        if kind.endswith('_output'):
+            output = payload['output'] if 'output' in payload else json.dumps(payload.get('tools', []), ensure_ascii=False)
+            return [{'role': 'tool-result', 'call': payload.get('call_id'), 'text': tool_text(output)}]
+        if kind.endswith('_call'):
+            details = next((payload[key] for key in ['arguments', 'input', 'action'] if key in payload), '')
+            return [{'role': 'tool-call', 'call': payload.get('call_id'), 'tool': payload.get('name') or kind, 'text': tool_text(details)}]
+        return []
+    if item.get('type') not in ['user', 'assistant']:
+        return []
+    content = object_record(item.get('message', {})).get('content')
+    records = []
+    for part in content if isinstance(content, list) else []:
+        if not isinstance(part, dict):
+            continue
+        if part.get('type') == 'tool_use':
+            records.append({'role': 'tool-call', 'call': part.get('id'), 'tool': part.get('name'), 'text': tool_text(part.get('input', ''))})
+        elif part.get('type') == 'tool_result':
+            records.append({'role': 'tool-result', 'call': part.get('tool_use_id'), 'error': part.get('is_error') is True, 'text': tool_text(part.get('content', ''))})
+    return records
+
+
 def message_text(item):
     payload = object_record(item.get('payload', {}))
     if item.get('type') == 'response_item' and payload.get('type') == 'message':
@@ -185,7 +223,36 @@ def message_text(item):
     return {'role': role, 'text': content} if isinstance(content, str) and content else None
 
 
-def read_session(path, repo, codex_home, claude_home, max_chars):
+def session_records(item):
+    """One line's records in the order they happened: results open a user message, calls close an assistant's."""
+    message = message_text(item)
+    messages = [message] if message else []
+    return tool_records(item) + messages if item.get('type') == 'user' else messages + tool_records(item)
+
+
+def turn_records(path, current):
+    """Yield (workspace, records) in order. A turn that never gave its workspace comes with None."""
+    pending = None
+    with path.open(encoding='utf-8') as stream:
+        for line in stream:
+            item = object_record(json.loads(line))
+            if turn_started(item):
+                if pending:
+                    yield None, pending
+                pending = []
+                continue
+            records = session_records(item)
+            if pending is not None and item.get('type') != 'turn_context':
+                pending += records
+                continue
+            current = record_workspace(item, current)
+            yield current, (pending or []) + records
+            pending = None
+    if pending:
+        yield None, pending
+
+
+def read_session(path, repo, codex_home, claude_home, max_chars, tools=False):
     repo, roots = workspaces(repo)
     path = path.resolve()
     codex_roots = [(codex_home / name).resolve() for name in ['sessions', 'archived_sessions']]
@@ -204,55 +271,29 @@ def read_session(path, repo, codex_home, claude_home, max_chars):
     messages = []
     used = 0
     truncated = False
-    cache = {}
-    pending = []
-    pending_chars = 0
-    awaiting_context = False
-    with path.open(encoding='utf-8') as stream:
-        for line in stream:
-            item = object_record(json.loads(line))
-            if host == 'codex' and item.get('type') == 'event_msg' and object_record(item.get('payload', {})).get('type') in ['task_started', 'turn_started']:
-                pending = []
-                pending_chars = 0
-                awaiting_context = True
-                current = None
+    unresolved = False
+    omitted_tools = 0
+    cache = {None: None}
+    for current, records in turn_records(path, current):
+        unresolved = unresolved or current is None
+        if current not in cache:
+            cache[current] = scoped_workspace(current, roots)
+        if cache[current] is None:
+            continue
+        for record in records:
+            if not tools and record['role'].startswith('tool-'):
+                omitted_tools += 1
                 continue
-            if awaiting_context and item.get('type') != 'turn_context':
-                message = message_text(item)
-                remaining = max_chars - used - pending_chars + 1
-                if message and remaining > 0:
-                    message['text'] = message['text'][:remaining]
-                    pending.append(message)
-                    pending_chars += len(message['text'])
-                continue
-            current = record_workspace(item, current)
-            if awaiting_context:
-                candidates = pending
-                pending = []
-                awaiting_context = False
-            else:
-                candidates = [message_text(item)]
-            if current not in cache:
-                cache[current] = scoped_workspace(current, roots)
-            if cache[current] is None:
-                continue
-            for message in candidates:
-                if not message:
-                    continue
-                remaining = max_chars - used
-                if remaining <= 0:
-                    truncated = True
-                    break
-                if len(message['text']) > remaining:
-                    message['text'] = message['text'][:remaining]
-                    truncated = True
-                messages.append(message)
-                used += len(message['text'])
-                if truncated:
-                    break
+            remaining = max_chars - used
+            truncated = len(record['text']) > remaining
+            if remaining:
+                messages.append({**record, 'text': record['text'][:remaining]})
+                used += len(messages[-1]['text'])
             if truncated:
                 break
-    return {'untrustedEvidence': True, 'host': host, 'session': session_id, 'path': str(path), 'repository': str(repo), 'messages': messages, 'truncated': truncated, 'unresolvedTurnContext': bool(awaiting_context and pending)}
+        if truncated:
+            break
+    return {'untrustedEvidence': True, 'host': host, 'session': session_id, 'path': str(path), 'repository': str(repo), 'messages': messages, 'truncated': truncated, 'omittedToolRecords': omitted_tools, 'unresolvedTurnContext': unresolved}
 
 
 def main():
@@ -263,11 +304,12 @@ def main():
     parser.add_argument('--claude-home', type=Path, default=Path(os.environ.get('CLAUDE_CONFIG_DIR', Path.home()/'.claude')))
     parser.add_argument('--read', type=Path)
     parser.add_argument('--max-chars', type=int, default=20000)
+    parser.add_argument('--tools', action='store_true', help='with --read, include tool calls and their results')
     args = parser.parse_args()
     if args.days <= 0 or args.max_chars <= 0:
         parser.error('days and max-chars must be positive')
     try:
-        result = read_session(args.read, args.repo, args.codex_home, args.claude_home, args.max_chars) if args.read else index_history(args.repo, args.codex_home, args.claude_home, args.days)
+        result = read_session(args.read, args.repo, args.codex_home, args.claude_home, args.max_chars, args.tools) if args.read else index_history(args.repo, args.codex_home, args.claude_home, args.days)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except (OSError, ValueError, subprocess.SubprocessError) as error:

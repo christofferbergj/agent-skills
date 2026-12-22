@@ -25,7 +25,7 @@ User items are rows, or a line under their item:
 - **Review**: an interface or a draft that waits only for the user's look, shown as the view. A draft that goes out on their yes takes the card's Message view.
 - **Do**: a login, device step, or payment, with why you can't do it, its steps numbered below. Show it once, in the reply that first needs it.
 
-**Budget**: up to six items; other prose, lines under items too, and the view stay under 60 words; a fact that fits no row goes in the fold. Drafts, steps, the fold, and the ending don't count.
+**Budget**: up to six items; other prose, lines under items too, stays under 60 words; a fact that fits no row goes in the fold. The view, drafts, steps, the fold, and the ending don't count.
 
 ```markdown
 ✅ **Exports no longer time out on big companies.**

@@ -44,7 +44,7 @@ class WorktreeAudit(unittest.TestCase):
         self.assertEqual(smallest['path'], str(self.checkout))
         self.assertGreater(largest['sizeKiB'], smallest['sizeKiB'])
         self.assertEqual(largest['headAgeDays'], 3)
-        self.assertIn('tracked, untracked, or ignored files exist', largest['reasons'])
+        self.assertIn('untracked files exist', largest['reasons'])
 
     def test_missing_checkout_has_unknown_measurements_and_sorts_last(self):
         self.checkout.rename(self.root / 'missing')
@@ -85,15 +85,39 @@ class WorktreeAudit(unittest.TestCase):
         self.owners['generatedAt']=time.time()-1000
         self.assertEqual(self.result(self.history,self.owners)['bucket'],'hold')
 
-    def test_ignored_private_files_are_preserved(self):
+    def test_tracked_edits_and_untracked_files_are_held_for_their_own_reason(self):
+        git=['git','-C',str(self.checkout),'-c','user.name=Fixture','-c','user.email=fixture@example.invalid']
+        (self.checkout/'work.txt').write_text('one')
+        self.assertEqual(self.result(self.history,self.owners)['reasons'],['untracked files exist'])
+        subprocess.run([*git,'add','work.txt'],check=True)
+        self.assertEqual(self.result(self.history,self.owners)['reasons'],['tracked edits exist'])
+
+    def test_ignored_files_do_not_hold(self):
         subprocess.run(['git','-C',str(self.checkout),'config','core.excludesFile',str(self.root/'ignore')],check=True)
-        (self.root/'ignore').write_text('.env\n')
+        (self.root/'ignore').write_text('.env\nnode_modules\n')
         private=self.checkout/'.env'
         private.write_text('fixture only')
-        row=self.result(self.history,self.owners)
-        self.assertEqual(row['bucket'],'hold')
-        self.assertTrue(any('ignored' in reason for reason in row['reasons']))
+        (self.checkout/'node_modules/package').mkdir(parents=True)
+        (self.checkout/'node_modules/package/index.js').write_text('built')
+        self.assertEqual(self.result(self.history,self.owners)['bucket'],'candidate-for-final-inspection')
         self.assertTrue(private.exists())
+
+    def test_checkout_holding_another_worktree_under_an_ignored_path_is_held(self):
+        subprocess.run(['git','-C',str(self.checkout),'config','core.excludesFile',str(self.root/'ignore')],check=True)
+        (self.root/'ignore').write_text('.claude/worktrees/\n')
+        inner=self.checkout/'.claude/worktrees/inner'
+        subprocess.run(['git','-C',str(self.checkout),'worktree','add','-q','-b','inner',str(inner)],check=True)
+        self.assertEqual(self.result(self.history,self.owners)['reasons'],['contains another worktree'])
+
+    def test_renamed_files_are_only_tracked_edits(self):
+        git=['git','-C',str(self.checkout),'-c','user.name=Fixture','-c','user.email=fixture@example.invalid']
+        (self.checkout/'?? old').write_text('one')
+        subprocess.run([*git,'add','.'],check=True)
+        subprocess.run([*git,'commit','-qm','Add'],check=True)
+        subprocess.run([*git,'mv','?? old','new'],check=True)
+        reasons=self.result(self.history,self.owners)['reasons']
+        self.assertIn('tracked edits exist',reasons)
+        self.assertNotIn('untracked files exist',reasons)
 
     def test_primary_locked_missing_and_uncontained_checkouts_are_held(self):
         report=audit.audit(self.repo,'HEAD',self.history,self.owners)

@@ -57,7 +57,7 @@ Hunt for: `ease-in` anywhere, bare `ease`/`linear` on entrances (Sonner-style to
   **Modals are exempt** — they appear centered; `transform-origin: center` is correct there. Do not report it.
 - **Press feedback**: `transform: scale(0.97)` on `:active` with `transition: transform 160ms var(--ease-out)`. Keep it subtle (0.95–0.98).
 
-Hunt for: `scale(0)`, pure-fade entrances with no initial transform, `transform-origin: center` (or none) on trigger-anchored elements, pressable elements with no press feedback.
+Hunt for: `scale(0)`, pure-fade entrances with no initial transform (except on a frequent surface kept opacity-only on purpose, as /remove-animations leaves), `transform-origin: center` (or none) on trigger-anchored elements, pressable elements with no press feedback.
 
 ## 4. Interruptibility
 

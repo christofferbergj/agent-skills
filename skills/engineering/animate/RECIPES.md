@@ -112,7 +112,8 @@ Animate the backdrop's opacity alongside it so they read as one surface.
   transition: transform 500ms var(--ease-drawer);
 }
 
-.drawer[data-closed] {
+.drawer[data-starting-style],
+.drawer[data-ending-style] {
   transform: translateY(100%);
 }
 ```
