@@ -25,7 +25,10 @@ HEREDOC = re.compile(r"""<<(?P<dash>-?)[ \t]*(?:'(?P<single>[^'\n]+)'|"(?P<doubl
 EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
 PLAIN = re.compile(r"""\\.|'[^']*'|\$'|[<>]&|&>|[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
 QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
-GROUP_ENDS = {'}', 'done', 'fi', 'esac'}
+# Assignments and redirects that stand before a command name.
+PREFIXES = re.compile(r"""(?:(?:\w+=|\d*[<>]+&?[ \t]*)(?:[^\s'"()`\\]|'[^']*'|"[^"$`\\]*")*\s+)*""")
+GROUPS = {'{', 'if', 'while', 'until', 'for', 'select'}
+GROUP_ENDS = {'}', 'done', 'fi'}
 SEPARATORS = {';', '&', '|', '||', '|&', '\n', ')'}
 
 
@@ -38,13 +41,14 @@ def without_inert_heredocs(command):
     waiting = []  # Here-documents opened on this line, whose text starts on the next.
     start = index = 0  # Where the current command begins in result, and the position in command.
     documents = before = 0  # Here-documents opened so far, and how many of them opened before the current pipeline.
-    piped = quoted = function = False
+    groups = []  # For each open group: how many here-documents opened before it.
+    piped = quoted = False
 
     def words():
         found = ''.join(result[start:]).split()
-        while found and not piped and (found[0] in SHELL_KEYWORDS or re.fullmatch(r'\w+=[^\'"]*', found[0])):
+        while found and not piped and found[0] in SHELL_KEYWORDS:
             found.pop(0)
-        return found
+        return PREFIXES.sub('', ' '.join(found) + ' ', count=1).split()
 
     def takes_text():
         return PurePath(re.split('[<>]', (words() or [''])[0])[0]).name in TEXT_COMMANDS
@@ -62,18 +66,18 @@ def without_inert_heredocs(command):
         if token == '"':
             quoted = not quoted
         elif token == '$(' or (token == '(' and not quoted):
-            if waiting:
+            if waiting or re.compile(r'\(\s*\)').match(command, index):
                 return command
             outer.append((start, before, piped, quoted, takes_text() if token == '$(' else SHELL_KEYWORDS.issuperset(''.join(result[start:]).split())))
             result.append(token)
             index += len(token)
-            function = function or command.startswith('()', index - 1)
             start, piped, quoted = len(result), False, False
             continue
         elif quoted:
             pass
         elif token == '#' and (not result or (result[-1][0] != '\\' and result[-1][-1] in ' \t\r\n;&|()<>')):
-            token = command[index:].split('\n', 1)[0]
+            index += len(command[index:].split('\n', 1)[0])
+            continue
         elif token == '<<':
             heredoc = HEREDOC.match(command, index)
             if not heredoc or not takes_text() or not all(inert for *_, inert in outer):
@@ -98,14 +102,21 @@ def without_inert_heredocs(command):
                 start, before, piped, quoted, _ = outer.pop()
             elif token != '\n' or words():
                 pipe = token in ['|', '|&']
+                for word in re.findall(r'[^\s<>]+', ''.join(result[start:])):
+                    if word in ['case', 'function']:
+                        return command
+                    if word in GROUPS:
+                        groups.append(before)
+                    elif word in GROUP_ENDS:
+                        before = groups.pop() if groups else 0
+                    if word not in SHELL_KEYWORDS:
+                        break
                 if not pipe:
                     before = documents
-                elif function or (words() or [''])[0] in GROUP_ENDS:
-                    before = 0
                 start, piped = len(result) + 1, pipe
         result.append(token)
         index += len(token)
-    return command if leaks() else ''.join(result)
+    return command if outer or leaks() else ''.join(result)
 
 
 def without_comments(command):
