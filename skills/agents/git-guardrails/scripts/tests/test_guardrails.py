@@ -26,17 +26,29 @@ class GitGuardrails(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIsNone(guardrails.denied(command))
 
-    def test_text_in_a_here_document_is_checked_only_when_a_shell_runs_it(self):
-        written = ["cat > notes.md <<'EOF'\nif ok; then git push; fi\nEOF", "git commit -F - <<'EOF'\nDon't run git push\nEOF", 'cat <<-EOF > a\n\tgit push\n\tEOF', 'cat <<A <<"B"\ngit push\nA\ngit push\nB', 'cat > deploy.sh <<\\EOF\n$(git push)\nEOF',
-            "cat > a <<'EOF'\n$(git push)\nEOF", "bash setup.sh\ncat > a <<'EOF'\ngit push\nEOF", 'cat > a <<A\nnotes\nA\ncat > b <<B\ngit push\nB', "git commit -m \"$(cat <<'EOF'\n\"Don't\" run git push\nEOF\n)\""]
-        run = ["bash <<'EOF'\ngit push\nEOF", "cat <<'EOF' | sudo /bin/sh\ngit push\nEOF", 'ssh host <<EOF\ngit push\nEOF', 'cat <<EOF\n$(git push)\nEOF', 'cat <<EOF && git push\nnotes\nEOF', 'cat <<EOF\nnever closed\ngit push',
-            "echo '<<EOF'\ngit push\nEOF", 'cat <<<EOF\ngit push\nEOF', 'echo "<<EOF"\ngit push\nEOF', 'echo "$(date)" "<<EOF"\ngit push\nEOF']
-        for command in written:
+    def test_here_document_text_is_allowed_when_only_text_commands_receive_it(self):
+        for command in ["cat > notes.md <<'EOF'\nif ok; then git push; fi\nEOF", "git commit -F - <<'EOF'\nDon't run git push\nEOF", 'cat <<-EOF > a\n\tgit push\n\tEOF', 'cat <<A <<"B"\ngit push\nA\ngit push\nB', 'cat > deploy.sh <<\\EOF\n$(git push)\nEOF',
+                        "cat << 'END-1.x+' > a\ngit push\nEND-1.x+", "cat <<'; git push; #'\nnotes\n; git push; #", 'cat > a <<EOF\nRun \\`git push\\` or \\$(git push)\nEOF', "bash setup.sh\ncat > a <<'EOF'\ngit push\nEOF", 'cat > a <<A\nnotes\nA\ncat > b <<B\ngit push\nB',
+                        "git commit -m \"$(cat <<'EOF'\n\"Don't\" run git push\nEOF\n)\"", "cat <<'EOF' | grep bash\ngit push\nEOF", "cat <<'EOF' 2>&1 |\ngit push\nEOF\n\ntail -1", "A=1 python3 - <<'EOF' # don't\nDon't\nEOF", "cat a#b 2>&1 <<'EOF' || true\ngit push\nEOF", "if true; then cat <<'EOF'; fi\ngit push\nEOF", "(cat <<'EOF'\ngit push\nEOF\n)", "cat 'a' \"b\" \\' <<'EOF'\ngit push\nEOF"]:
             with self.subTest(command=command):
                 self.assertIsNone(guardrails.denied(command))
-        for command in run + [command + '\ngit push' for command in written]:
+                self.assertIsNotNone(guardrails.denied(command + '\ngit push'))
+
+    def test_here_document_text_is_checked_when_another_command_can_receive_it(self):
+        for command in ["bash <<'EOF'\ngit push\nEOF", 'ssh host <<EOF\ngit push\nEOF', "sudo -s <<'EOF'\ngit push\nEOF", "source /dev/stdin <<'EOF'\ngit push\nEOF", "$SHELL <<'EOF'\ngit push\nEOF", "while read -r c; do $c; done <<'EOF'\ngit push\nEOF",
+                        "cat <<'EOF' | sudo /bin/sh\ngit push\nEOF", "cat <<'EOF' |& sh\ngit push\nEOF", "cat <<'EOF' |\ngit push\nEOF\nsh", "{ cat <<'EOF'\ngit push\nEOF\n} | sh", "(cat <<'EOF'\ngit push\nEOF\n) | sh; true", "cat <<'EOF' | { sh; }\ngit push\nEOF", "cat <<'EOF' | (sh)\ngit push\nEOF", "cat <<'EOF' > >(sh)\ngit push\nEOF", "{ cat <<'EOF'\ngit push\nEOF\n} > >(sh)", "cat <<'EOF' |\ngit push\nEOF\n(sh)", "cat <<'EOF' |\ngit push\nEOF\n{ head -0; sh; }",
+                        "eval $(cat <<'EOF'\ngit push\nEOF\n)", "$(cat <<'EOF'\ngit push\nEOF\n)", "bash -c \"$(cat <<'EOF'\ngit push\nEOF\n)\"", "bash <(cat <<'EOF'\ngit push\nEOF\n)", "x=(cat <<'EOF'\ngit push\nEOF\n)", "bash -s \"a\nb\" <<'EOF'\ngit push\nEOF", "bash -s \"\ncat \" <<'EOF'\ngit push\nEOF", "cat `sh <<'EOF'\ngit push\nEOF\n`"]:
             with self.subTest(command=command):
                 self.assertIsNotNone(guardrails.denied(command))
+
+    def test_commands_around_and_inside_a_here_document_are_checked(self):
+        for command in ['cat <<EOF && git push\nnotes\nEOF', 'cat <<EOF\nnever closed\ngit push', 'cat <<A <<B\nnotes\nA\ngit push', 'cat <<EOF\n$(git push)\nEOF', 'cat <<EOF\n$(git push origin "$(git branch --show-current)")\nEOF', 'cat <<EOF\n`cd app && git push origin main`\nEOF', 'cat <<EOF\n$(git pu\\\nsh)\nEOF', 'cat <<EOF\nE\\\nOF\ngit push\nEOF',
+                        'cat <<EOF\'X\'\nnotes\nEOFX\ngit push\nEOF', "echo '<<EOF'\ngit push\nEOF", 'echo "<<EOF"\ngit push\nEOF', 'cat "$(cat a) <<EOF"\ngit push\nEOF', 'cat <<<EOF\ngit push\nEOF', 'cat a # <<EOF\ngit push\nEOF', 'echo $((1<<EOF))\ngit push\nEOF', 'cat $((1<<EOF))\ngit push\nEOF', "cat $(cat <<'EOF')\ngit push\nEOF", "cat <<'EOF' $(\ngit push\nEOF\n)\nEOF"]:
+            with self.subTest(command=command):
+                self.assertIsNotNone(guardrails.denied(command))
+        self.assertIsNone(guardrails.denied("cat <<EOF\n$(printf '%s' 'a)b')\nEOF"))
+        with self.assertRaises(ValueError):
+            guardrails.denied("cat $'\\' <<EOF '\ngit push\nEOF")
 
     def test_unstaging_is_allowed_but_restoring_the_working_tree_is_not(self):
         for command in ['git restore --staged .', 'git restore -S .', 'git restore --staged -- .']:
