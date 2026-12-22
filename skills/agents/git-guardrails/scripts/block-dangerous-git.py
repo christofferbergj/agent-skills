@@ -16,10 +16,33 @@ WRAPPER_VALUE_OPTIONS = {
 # Words that can stand before a command in the same segment, as in `do git push`.
 SHELL_KEYWORDS = {'if', 'then', 'elif', 'else', 'while', 'until', 'do', 'coproc', '!', '{'}
 
+# A here-document opener, as in `<<EOF`, `<<-EOF`, or `<<'EOF'`.
+HEREDOC = re.compile(r"""<<(?P<dash>-?)[ \t]*(?:(?P<quote>['"])(?P<quoted>[^'"\n]+)(?P=quote)|(?P<escape>\\?)(?P<bare>[\w.+-]+))""")
+# Commands that run the text a here-document gives them.
+HEREDOC_RUNNERS = {'bash', 'sh', 'zsh', 'dash', 'ksh', 'ssh'}
 
-def without_comments(command):
-    """Preserve shell word boundaries while removing literal comments."""
+
+def heredoc_text(command, start, heredocs):
+    """Return what a shell runs in the here-documents after this newline, and the newline that ends them. One that never closes is left in place."""
+    substitutions = []
+    position = start
+    for heredoc in heredocs:
+        tabs = '\\t*' if heredoc['dash'] else ''
+        end = re.compile('^' + tabs + re.escape(heredoc['quoted'] or heredoc['bare']) + '$', re.MULTILINE).search(command, position + 1)
+        if end is None:
+            return '', start
+        if not heredoc['quote'] and not heredoc['escape']:
+            substitutions += re.findall(r'\$\([^()]*\)', command[position:end.start()])
+        position = end.end()
+    return ''.join('\n' + text for text in substitutions), position
+
+
+def without_inert_text(command):
+    """Preserve shell word boundaries while removing comments and here-document text that no shell runs."""
     result = []
+    line = 0
+    opened = 0
+    heredocs = []
     quote = None
     word_start = True
     index = 0
@@ -32,12 +55,31 @@ def without_comments(command):
                 word_start = False
             index += 2
             continue
+        if command.startswith('<<<', index):
+            result.append('<<<')
+            index += 3
+            continue
+        heredoc = HEREDOC.match(command, index)
+        if heredoc and (not quote or (quote == '"' and '$(' in ''.join(result[opened:]))):
+            heredocs.append(heredoc)
+            result.append('<<' + (heredoc['quoted'] or heredoc['bare']))
+            word_start = False
+            index = heredoc.end()
+            continue
+        if character == '\n':
+            if heredocs and not HEREDOC_RUNNERS.intersection(re.split(r'[^\w.+-]+', ''.join(result[line:]))):
+                text, index = heredoc_text(command, index, heredocs)
+                result.append(text)
+            heredocs = []
+            line = len(result)
+            character = command[index:index + 1]
         if quote:
             result.append(character)
             if character == quote:
                 quote = None
         elif character in ["'", '"']:
             quote = character
+            opened = len(result)
             word_start = False
             result.append(character)
         elif character == '#' and word_start:
@@ -52,7 +94,7 @@ def without_comments(command):
 
 
 def segments(command):
-    lexer = shlex.shlex(without_comments(command), posix=True, punctuation_chars=';&|()\n')
+    lexer = shlex.shlex(without_inert_text(command), posix=True, punctuation_chars=';&|()\n')
     lexer.whitespace = ' \t\r'
     lexer.whitespace_split = True
     lexer.commenters = ''
