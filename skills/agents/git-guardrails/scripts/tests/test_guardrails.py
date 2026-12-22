@@ -37,6 +37,7 @@ class GitGuardrails(unittest.TestCase):
                         "tr a b <<<c\ncat > a <<'EOF'\ngit push\nEOF",
                         "cat $(cat <<'EOF'\ngit push\nEOF)",
                         "cat <<EOF\nThe $(date) isn't git\nEOF",
+                        "cat <<EOF\n$(date)\n\\`git push\\` is blocked\nEOF",
                         "cat >| a <<'EOF'\ngit push\nEOF",
                         "gh pr create --title 'Fix ssh login' --body-file - <<'EOF'\ngit push\nEOF",
                         "gh repo clone cs ssh <<'EOF'\ngit push\nEOF",
@@ -93,6 +94,7 @@ class GitGuardrails(unittest.TestCase):
                         "bash -c \"$(printf %s \"$(cat <<'EOF'\ngit push\nEOF\n)\")\"",
                         "bash <<'EOF'\ng'i't push\nEOF",
                         "out=\"$(ssh host <<'EOF'\ngit push\nEOF\n)\"",
+                        "bash <<'A' | sh\ncat <<'EOF'\ngit push\nEOF\nA",
                         "cat <<'EOF' | cat ${ cat | sh; }\ngit push\nEOF",
                         "{ { true; }; cat <<'EOF'\ngit push\nEOF\n} | sh", "A=$(echo cat ) sh <<'EOF'\ngit push\nEOF", "A=\"$(echo \" cat \")\" sh <<'EOF'\ngit push\nEOF", "echo x | (cat <<'EOF'\ngit push\nEOF\n) | sh", "cat <<'EOF' |\ngit push\nEOF\n{ head -0; sh; }",
                         "eval $(cat <<'EOF'\ngit push\nEOF\n)", "$(cat <<'EOF'\ngit push\nEOF\n)", "bash -c \"$(cat <<'EOF'\ngit push\nEOF\n)\"", "bash <(cat <<'EOF'\ngit push\nEOF\n)", "x=(cat <<'EOF'\ngit push\nEOF\n)", "bash -s \"a\nb\" <<'EOF'\ngit push\nEOF", "bash -s \"\ncat \" <<'EOF'\ngit push\nEOF", "cat `sh <<'EOF'\ngit push\nEOF\n`"]:
@@ -124,6 +126,7 @@ class GitGuardrails(unittest.TestCase):
                         "date > >(cat <<'EOF'\nDon't\nEOF)\ngit push\ncat <<'EOF'\nIt's\nEOF",
                         "cat <<EOF\nDon't $(git push) it's\nEOF",
                         "cat <<EOF\nDon't\n`git push`\nEOF",
+                        "cat <<EOF\nDon't \\\\`git push`\nEOF",
                         "cat <<'EOF' $(\ngit push\nEOF\n)\nEOF"]:
             with self.subTest(command=command):
                 self.assertIsNotNone(guardrails.denied(command))

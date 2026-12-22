@@ -150,8 +150,8 @@ def split_heredocs(command):
         index += len(token)
     doubt = doubt or bool(outer) or leaks()
     scripts = [text for text, runs, _ in texts if runs or doubt]
-    # In expanded text, quotes mean nothing around a `$(…)`, and backticks hold commands.
-    scripts += [re.sub('[\'"]', '', text).replace('`', '\n') for text, _, expands in texts if expands]
+    # In expanded text, quotes mean nothing around a `$(…)`, and backticks hold commands unless a backslash escapes them.
+    scripts += [re.sub('[\'"]', '', re.sub(r'\\[`$\\]', '_', text)).replace('`', '\n') for text, _, expands in texts if expands]
     return ''.join(result), scripts
 
 
@@ -281,7 +281,16 @@ def denied(command):
     commands, scripts = split_heredocs(command)
     # Prose without the word can be unreadable as a script, and holds no Git command.
     scripts = [script for script in scripts if 'git' in re.sub(r'[\\\'"\n]', '', script)]
-    return first_reason(commands) or next(filter(None, map(denied, scripts)), None)
+    return first_reason(commands) or next(filter(None, map(script_reason, scripts)), None)
+
+
+def script_reason(script):
+    """Read the script whole as well, because another shell can run what its own here-documents print."""
+    try:
+        reason = first_reason(script)
+    except ValueError:
+        reason = None
+    return reason or denied(script)
 
 
 def main():
