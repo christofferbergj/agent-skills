@@ -1,0 +1,34 @@
+# Full review, 2026-12-22
+
+Historical audit record. Counts and pending work describe this snapshot; current behavior lives in each `SKILL.md` and its `UPSTREAM.md`.
+
+The owner asked for a thorough review of every skill: correct, current with its upstream, and true to Lauren Tan's Pstack where that fits, with the library's own adaptations and the Matt Pocock and Emil Kowalski material kept. It ran in audit mode from default-branch commit `a7e9a08`, after the same day's [scheduled audit](2026-12-22-audit.md), and covered all 129 skills instead of a quarter.
+
+## Upstreams
+
+All nine sources fetched, and none changed a tracked file since its last review. Pstack's newest commit is `aa9d1df` (2026-12-03), and `559923e` was cursor/plugins' live `main`. Every skill on Emil Kowalski's skills page is mapped or excluded. All 24 Pstack principles are present and discoverable. Two differences from upstream's inventory stay on purpose: `/no-prose` is excluded because `/audit-agent-documentation` does its job, and the Orchestrate playbook stays although `2f87c85` removed it upstream, because /coordinator runs it.
+
+## Slices
+
+The coordinator read the normalized upstream diffs for Pstack's skills and playbooks. Five read-only Claude workers (Opus 5.6, high) covered the library, and the coordinator checked each finding before fixing it.
+
+| Slice | Skills                              | Repairs                                                                                                                                                                     |
+| ----- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A, B  | Pstack core, helpers and principles | recall hid what an agent ran; the worktree audit held every worktree with an ignored file; a stale platform claim in swarm; statechart's Node 26 failure recorded           |
+| C     | Matt Pocock's skills                | git-guardrails missed Git commands behind shell keywords and prefixes; implement-spec's writers missed `worker.md`; setup-matt-pocock-skills could edit an import-only file |
+| D     | Emil Kowalski's and review skills   | the drawer recipe's selectors; Safari 26's `theme-color`; two motion reviews flagged fades that /remove-animations leaves on purpose                                        |
+| E     | First-party skills                  | reply-shape counted the view toward its word budget; a stale line in pr's record                                                                                            |
+
+## Left as upstream has it
+
+- emil-design-eng and animate give different exit timings, and interrupt-ui and fix-layout-shift keep their upstream advice on `popLayout` and `dvh`. None sends an agent into a wrong step.
+- /coordinator's worker brief leaves out `worker.md`, because that worker stops and reports a call it can't make, where `worker.md` tells an agent to decide.
+
+## Carried and noted
+
+- **everystate #249** stays carried: npm's latest is still 0.4.13.
+- **statechart's upstream suite** has one test that fails on Node 26.15.1 and passes on Node 24, because Node 26 prints a source frame for `throw null`. Not reported upstream.
+
+## Not checked
+
+Safari's tint on a real iPhone, statechart's 18 live Lean tests, a live panel or Computer Use dispatch, an org-assistant scan (no profile on this machine), glab (not installed, docs only), and Codex's own skill index.
