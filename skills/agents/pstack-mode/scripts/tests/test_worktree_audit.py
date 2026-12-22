@@ -92,16 +92,14 @@ class WorktreeAudit(unittest.TestCase):
         subprocess.run([*git,'add','work.txt'],check=True)
         self.assertEqual(self.result(self.history,self.owners)['reasons'],['tracked edits exist'])
 
-    def test_ignored_files_are_listed_for_inspection_without_a_hold(self):
+    def test_ignored_files_do_not_hold(self):
         subprocess.run(['git','-C',str(self.checkout),'config','core.excludesFile',str(self.root/'ignore')],check=True)
         (self.root/'ignore').write_text('.env\nnode_modules\n')
         private=self.checkout/'.env'
         private.write_text('fixture only')
         (self.checkout/'node_modules/package').mkdir(parents=True)
         (self.checkout/'node_modules/package/index.js').write_text('built')
-        row=self.result(self.history,self.owners)
-        self.assertEqual(row['bucket'],'candidate-for-final-inspection')
-        self.assertEqual(sorted(row['ignoredPaths']),['.env','node_modules/'])
+        self.assertEqual(self.result(self.history,self.owners)['bucket'],'candidate-for-final-inspection')
         self.assertTrue(private.exists())
 
     def test_checkout_holding_another_worktree_under_an_ignored_path_is_held(self):

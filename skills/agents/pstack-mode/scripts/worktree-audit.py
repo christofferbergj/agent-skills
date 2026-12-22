@@ -78,14 +78,13 @@ def audit(repo, base, activity=None, ownership=None):
             reasons.append('Git worktree is locked')
         if any(Path(path) in Path(other['path']).parents for other in checkouts):
             reasons.append('contains another worktree')
-        status = git(path, 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--ignored=matching', '--ignore-submodules=none')
+        status = git(path, 'status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--ignore-submodules=none')
         if status.returncode:
             reasons.append('working state unavailable')
-        entries = status.stdout.split(b'\0') if not status.returncode else []
-        ignored = [os.fsdecode(entry[3:]) for entry in entries if entry.startswith(b'!! ')]
+        entries = [entry for entry in status.stdout.split(b'\0') if entry] if not status.returncode else []
         if any(entry.startswith(b'?? ') for entry in entries):
             reasons.append('untracked files exist')
-        if any(entry and not entry.startswith((b'!! ', b'?? ')) for entry in entries):
+        if any(not entry.startswith(b'?? ') for entry in entries):
             reasons.append('tracked edits exist')
         indexed = git(path, 'ls-files', '-v', '-z')
         if indexed.returncode or any(cell[:1].islower() or cell.startswith(b'S ') for cell in indexed.stdout.split(b'\0') if cell):
@@ -116,7 +115,7 @@ def audit(repo, base, activity=None, ownership=None):
                 age = int((now - int(stamp.stdout)) / 86400)
         rows.append({
             'path': path, 'head': head, 'sizeKiB': None if path == primary else disk_usage_kib(path), 'headAgeDays': age,
-            'mergedIntoBase': merged, 'ignoredPaths': ignored, 'ownerKind': owner.get('kind'),
+            'mergedIntoBase': merged, 'ownerKind': owner.get('kind'),
             'bucket': 'hold' if reasons else 'candidate-for-final-inspection', 'reasons': reasons,
         })
     rows.sort(key=lambda row: row['sizeKiB'] if row['sizeKiB'] is not None else -1, reverse=True)
