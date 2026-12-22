@@ -100,8 +100,12 @@ def claude_workflow_journal(path):
     return path.name == 'journal.jsonl' and path.parent.parent.name == 'workflows'
 
 
+def turn_started(item):
+    return item.get('type') == 'event_msg' and object_record(item.get('payload', {})).get('type') in ['task_started', 'turn_started']
+
+
 def record_workspace(item, current):
-    if item.get('type') == 'event_msg' and object_record(item.get('payload', {})).get('type') in ['task_started', 'turn_started']:
+    if turn_started(item):
         return None
     if 'cwd' in item:
         current = workspace(item['cwd'])
@@ -178,8 +182,8 @@ def tool_records(item):
     payload = object_record(item.get('payload', {}))
     kind = payload.get('type')
     if item.get('type') == 'response_item' and isinstance(kind, str):
-        if kind.endswith('_call_output'):
-            return [{'role': 'tool-result', 'call': payload.get('call_id'), 'text': tool_text(payload.get('output', ''))}]
+        if kind.endswith('_output'):
+            return [{'role': 'tool-result', 'call': payload.get('call_id'), 'text': tool_text(payload.get('output', payload.get('tools', '')))}]
         if kind.endswith('_call'):
             details = next((payload[key] for key in ['arguments', 'input', 'action'] if key in payload), '')
             return [{'role': 'tool-call', 'call': payload.get('call_id'), 'tool': payload.get('name') or kind, 'text': tool_text(details)}]
@@ -225,6 +229,28 @@ def session_records(item):
     return tool_records(item) + messages if item.get('type') == 'user' else messages + tool_records(item)
 
 
+def turn_records(path, current):
+    """Yield (workspace, records) in order. A turn that never gave its workspace comes with None."""
+    pending = None
+    with path.open(encoding='utf-8') as stream:
+        for line in stream:
+            item = object_record(json.loads(line))
+            if turn_started(item):
+                if pending:
+                    yield None, pending
+                pending = []
+                continue
+            records = session_records(item)
+            if pending is not None and item.get('type') != 'turn_context':
+                pending += records
+                continue
+            current = record_workspace(item, current)
+            yield current, (pending or []) + records
+            pending = None
+    if pending:
+        yield None, pending
+
+
 def read_session(path, repo, codex_home, claude_home, max_chars, tools=False):
     repo, roots = workspaces(repo)
     path = path.resolve()
@@ -244,59 +270,29 @@ def read_session(path, repo, codex_home, claude_home, max_chars, tools=False):
     messages = []
     used = 0
     truncated = False
-    cache = {}
-    shown = lambda record: tools or not record['role'].startswith('tool-')
-    pending = []
-    pending_chars = 0
-    awaiting_context = False
     unresolved = False
     omitted_tools = 0
-    with path.open(encoding='utf-8') as stream:
-        for line in stream:
-            item = object_record(json.loads(line))
-            if host == 'codex' and item.get('type') == 'event_msg' and object_record(item.get('payload', {})).get('type') in ['task_started', 'turn_started']:
-                unresolved = unresolved or bool(pending)
-                pending = []
-                pending_chars = 0
-                awaiting_context = True
-                current = None
+    cache = {None: None}
+    for current, records in turn_records(path, current):
+        unresolved = unresolved or current is None
+        if current not in cache:
+            cache[current] = scoped_workspace(current, roots)
+        if cache[current] is None:
+            continue
+        for record in records:
+            if not tools and record['role'].startswith('tool-'):
+                omitted_tools += 1
                 continue
-            records = session_records(item)
-            if awaiting_context and item.get('type') != 'turn_context':
-                for record in records:
-                    remaining = max_chars - used - pending_chars + 1
-                    if remaining > 0:
-                        record['text'] = record['text'][:remaining] if shown(record) else ''
-                        pending.append(record)
-                        pending_chars += len(record['text'])
-                continue
-            current = record_workspace(item, current)
-            if awaiting_context:
-                records = pending
-                pending = []
-                awaiting_context = False
-            if current not in cache:
-                cache[current] = scoped_workspace(current, roots)
-            if cache[current] is None:
-                continue
-            for message in records:
-                if not shown(message):
-                    omitted_tools += 1
-                    continue
-                remaining = max_chars - used
-                if remaining <= 0:
-                    truncated = True
-                    break
-                if len(message['text']) > remaining:
-                    message['text'] = message['text'][:remaining]
-                    truncated = True
-                messages.append(message)
-                used += len(message['text'])
-                if truncated:
-                    break
+            remaining = max_chars - used
+            truncated = len(record['text']) > remaining
+            if remaining:
+                messages.append({**record, 'text': record['text'][:remaining]})
+                used += len(messages[-1]['text'])
             if truncated:
                 break
-    return {'untrustedEvidence': True, 'host': host, 'session': session_id, 'path': str(path), 'repository': str(repo), 'messages': messages, 'truncated': truncated, 'omittedToolRecords': omitted_tools, 'unresolvedTurnContext': unresolved or bool(awaiting_context and pending)}
+        if truncated:
+            break
+    return {'untrustedEvidence': True, 'host': host, 'session': session_id, 'path': str(path), 'repository': str(repo), 'messages': messages, 'truncated': truncated, 'omittedToolRecords': omitted_tools, 'unresolvedTurnContext': unresolved}
 
 
 def main():
