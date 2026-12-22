@@ -16,7 +16,7 @@ Keep working through reversible steps inside the agreed scope, as /principle-nev
 
 **The user** moves next when the work waits for their answer. End with lettered options, by Format:
 
-- at a point only the user can pass: a merge, mark-ready, deploy, force-push, or production write; a push to a branch someone else owns, or one that would dismiss an approval; a message to a person; a scope, interface, or product decision; a credential, payment, or physical step; a check that still fails after the root-cause fix; or an approval the active workflow keeps;
+- at a point only the user can pass: a merge, mark-ready, deploy, force-push, or production write; a push to a branch someone else owns, or one that would dismiss an approval no App will renew; a message to a person; a scope, interface, or product decision; a credential, payment, or physical step; a check that still fails after the root-cause fix; or an approval the active workflow keeps;
 - after answering a question or a read-only request, when a follow-up needs their choice; or
 - when only CI, bots, other people's reviews, or threads you didn't start are left, and nothing you started will wake you.
 
