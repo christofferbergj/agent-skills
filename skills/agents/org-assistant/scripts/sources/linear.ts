@@ -669,11 +669,17 @@ export const readAssignment = (source: ExecutorSource, ref: string, timeout: num
   readNow(source, ref, ASSIGNMENT_FIELDS, assignment, timeout);
 
 /**
- * The ticket's text and its 30 newest comments, oldest first; Linear nests replies under the one
- * they answer.
+ * The ticket's 30 newest comments, oldest first; Linear nests replies under the one they answer.
+ * Its title and description are read only when `text` asks, and are null otherwise.
  */
-export function readDiscussion(source: ExecutorSource, ref: string, timeout: number) {
-  const issue = readNow(source, ref, DISCUSSION_FIELDS, discussion, timeout);
+export function readDiscussion(
+  source: ExecutorSource,
+  ref: string,
+  text: boolean,
+  timeout: number,
+) {
+  const select = text ? DISCUSSION_FIELDS : { comments: DISCUSSION_FIELDS.comments };
+  const issue = readNow(source, ref, select, discussion, timeout);
   const comments = issue.comments
     .flatMap(({ replies, ...top }) => [top, ...replies])
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))

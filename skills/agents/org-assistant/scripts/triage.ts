@@ -303,15 +303,15 @@ function decide(
     }
     if (source.scope) return null;
     if (item.kind === "ticket.mention" || item.kind === "ticket.comment") {
-      const issue = readDiscussion(source, item.ref, timeout);
-      const inBody = item.detail.type === "issueMention";
+      const inText = item.detail.type === "issueMention";
+      const issue = readDiscussion(source, item.ref, inText, timeout);
       return classify({
         kind: item.kind,
         eventAt: item.at,
         user: section.me,
         comments: issue.comments,
-        title: inBody ? issue.title : null,
-        description: inBody ? issue.description : null,
+        title: issue.title,
+        description: issue.description,
       });
     }
   }

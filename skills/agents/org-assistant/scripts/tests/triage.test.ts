@@ -211,6 +211,9 @@ test("a mention is judged with the ticket's latest comments, replies among them"
   org.save();
   org.scan("10:00");
   assert.match(org.lastSent()!.message, /Give or decline approval at ENG-101/);
+  const reads = org.probed().map(({ input }) => JSON.stringify(input.selectByType ?? {}));
+  assert.ok(reads.some((select) => select.includes("comments")));
+  assert.ok(!reads.some((select) => select.includes("description"))); // only a mention there needs it
 });
 
 test("an approval behind a slow private check goes first on the next scan", (t) => {
