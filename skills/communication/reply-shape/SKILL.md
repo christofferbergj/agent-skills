@@ -56,7 +56,7 @@ End with /next-options' yes-or-no options.
 
 ## Writing
 
-- **Plain words**: name things by what they do; a label you coined, a hash, or a flag goes in the fold. Inline code only for a name the user would type or search.
+- **Plain words**: name things by what they do; a label you coined, a hash, or a flag goes in the fold. A number says what it means, not a raw score, even in a table. Inline code only for a name the user would type or search.
 - **Names, not numbers**: call each item by its short name; number only a list the user might answer by number. Name each PR or issue in its link once a reply: `[DEV-3127, Failure-only emails](…)`. After a compaction, look a lost name up.
 - **Catch-ups** like /ketchup show all calls awaiting the user past the row limit and budget.
 - **Pictures**: at most one per turn, an image or inline page, only for UI, a chart, or when asked; text views don't count, even when a tool suggests more. A catch-up's media follow /ketchup's rules instead, and a /teach diagram series /teach's.
