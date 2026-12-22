@@ -119,7 +119,8 @@ def split_heredocs(command):
                     closing = r'(?:$|((?!\w)[^\n]*\)))' if any(scope.opener in ['$(', '<(', '>('] for scope in outer) else '$'
                     end = re.compile('^' + '\\t*' * bool(heredoc['dash']) + re.escape(delimiter) + closing, re.MULTILINE).search(command, index)
                     expands = heredoc['bare'] and not heredoc['escape']
-                    if not end:
+                    # A backslash that ends an expanded line joins the delimiter to it, so the text goes on.
+                    if not end or (expands and re.search(r'(?<!\\)(?:\\\\)*\\\n\Z', command[index:end.start()])):
                         return command, []
                     if reads or not hidden:
                         texts.append((command[index:end.start()], reads or not all(scope.inert for scope in outer), expands and EXPANSION.search(command, index, end.start())))
@@ -128,6 +129,8 @@ def split_heredocs(command):
                 waiting = []
             doubt = doubt or leaks()
             if token == ')' and outer:
+                # This can be the end of a pattern, as in `$(case x in x) …`.
+                doubt = doubt or words()[:1] == ['case']
                 start, before, piped, quoted, opened, *_ = outer.pop()
                 shape[opened:] = '_' * (len(result) - opened)
             elif token != '\n' or ''.join(shape[start:]).strip():
