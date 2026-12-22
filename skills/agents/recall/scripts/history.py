@@ -183,7 +183,8 @@ def tool_records(item):
     kind = payload.get('type')
     if item.get('type') == 'response_item' and isinstance(kind, str):
         if kind.endswith('_output'):
-            return [{'role': 'tool-result', 'call': payload.get('call_id'), 'text': tool_text(payload.get('output', payload.get('tools', '')))}]
+            output = payload['output'] if 'output' in payload else json.dumps(payload.get('tools', []), ensure_ascii=False)
+            return [{'role': 'tool-result', 'call': payload.get('call_id'), 'text': tool_text(output)}]
         if kind.endswith('_call'):
             details = next((payload[key] for key in ['arguments', 'input', 'action'] if key in payload), '')
             return [{'role': 'tool-call', 'call': payload.get('call_id'), 'tool': payload.get('name') or kind, 'text': tool_text(details)}]

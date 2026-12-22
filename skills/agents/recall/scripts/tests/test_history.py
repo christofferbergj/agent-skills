@@ -79,7 +79,7 @@ class ScopedHistory(unittest.TestCase):
               {'type':'response_item','payload':{'type':'custom_tool_call','name':'apply_patch','input':'*** Begin Patch','call_id':'2'}},
               {'type':'response_item','payload':{'type':'custom_tool_call_output','call_id':'2','output':[{'type':'input_text','text':'patched'}]}},
               {'type':'response_item','payload':{'type':'web_search_call','action':{'query':'docs'}}},
-              {'type':'response_item','payload':{'type':'tool_search_output','call_id':'3','tools':['read_file']}}]
+              {'type':'response_item','payload':{'type':'tool_search_output','call_id':'3','tools':[{'type':'function','name':'read_file'}]}}]
         path=self.codex_session('tools',self.repo,rows)
         plain=history.read_session(path,self.repo,self.codex,self.claude,1000)
         self.assertEqual([m['text'] for m in plain['messages']],['run the tests'])
@@ -88,7 +88,7 @@ class ScopedHistory(unittest.TestCase):
         self.assertEqual([(m['role'],m.get('call'),m.get('tool'),m['text']) for m in full['messages']],[
             ('user',None,None,'run the tests'),('tool-call','1','exec','{"cmd":"npm test"}'),('tool-result','1',None,'FAIL login.test'),
             ('tool-call','2','apply_patch','*** Begin Patch'),('tool-result','2',None,'patched'),
-            ('tool-call',None,'web_search_call','{"query": "docs"}'),('tool-result','3',None,'["read_file"]')])
+            ('tool-call',None,'web_search_call','{"query": "docs"}'),('tool-result','3',None,'[{"type": "function", "name": "read_file"}]')])
         self.assertEqual(full['omittedToolRecords'],0)
 
     def test_tool_records_before_their_turn_context_wait_for_its_workspace(self):
