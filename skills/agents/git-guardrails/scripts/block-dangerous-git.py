@@ -20,7 +20,7 @@ SHELL_KEYWORDS = {'if', 'then', 'elif', 'else', 'while', 'until', 'do', 'coproc'
 # Commands that store, print, or parse the text they are given. Text that can reach any other command stays checked.
 TEXT_COMMANDS = {'awk', 'cat', 'cut', 'gh', 'git', 'grep', 'head', 'jq', 'node', 'python', 'python3', 'rg', 'sed', 'sort', 'tail', 'tee', 'tr', 'uniq', 'wc'}
 # A here-document opener whose whole delimiter is one plain, quoted, or escaped word.
-HEREDOC = re.compile(r"""<<(?P<dash>-?)[ \t]*(?:'(?P<single>[^'\n]+)'|"(?P<double>[^"\\$`\n]+)"|(?P<escape>\\?)(?P<bare>[^\s;&|()<>'"\\$`]+))(?=[\s;&|()<>]|\Z)""")
+HEREDOC = re.compile(r"""(?<!<)<<(?P<dash>-?)[ \t]*(?:'(?P<single>[^'\n]+)'|"(?P<double>[^"\\$`\n]+)"|(?P<escape>\\?)(?P<bare>[^\s;&|()<>'"\\$`]+))(?=[\s;&|()<>]|\Z)""")
 # What makes an unquoted here-document more than text: a command substitution, or a line joined to the next.
 EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
 # A `${…}` with nothing nested in it is one token, so that its parentheses and hashes mean nothing. Bash 5.3 runs what `${ …; }` holds.
@@ -134,6 +134,21 @@ def without_inert_heredocs(command):
     return command if outer or leaks() else ''.join(result)
 
 
+def without_heredoc_text(command):
+    """Remove the text of every here-document, whoever receives it."""
+    result = []
+    waiting = []
+    for line in command.split('\n'):
+        if waiting:
+            dash, delimiter = waiting[0]
+            if (line.lstrip('\t') if dash else line) == delimiter:
+                waiting.pop(0)
+        else:
+            result.append(line)
+            waiting = [(found['dash'], found['single'] or found['double'] or found['bare']) for found in HEREDOC.finditer(line)]
+    return '\n'.join(result)
+
+
 def without_comments(command):
     """Preserve shell word boundaries while removing literal comments."""
     result = []
@@ -169,7 +184,7 @@ def without_comments(command):
 
 
 def segments(command):
-    lexer = shlex.shlex(without_comments(without_inert_heredocs(command)), posix=True, punctuation_chars=';&|()\n')
+    lexer = shlex.shlex(without_comments(command), posix=True, punctuation_chars=';&|()\n')
     lexer.whitespace = ' \t\r'
     lexer.whitespace_split = True
     lexer.commenters = ''
@@ -250,12 +265,21 @@ def operation(words):
     return None
 
 
+def first_reason(command):
+    return next(filter(None, map(operation, segments(command))), None)
+
+
 def denied(command):
-    for words in segments(command):
-        reason = operation(words)
+    kept = without_inert_heredocs(command)
+    if '<<' in command and kept == command:
+        # A stray quote in the text that stays can hide the commands around it, so check those alone too.
+        try:
+            reason = first_reason(without_heredoc_text(command))
+        except ValueError:
+            reason = None
         if reason:
             return reason
-    return None
+    return first_reason(kept)
 
 
 def main():

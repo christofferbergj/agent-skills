@@ -47,6 +47,7 @@ class GitGuardrails(unittest.TestCase):
                         "cat <<'\tEOF'\ngit push\n\tEOF",
                         "x=$(date)\n{ cat <<'EOF'\ngit push\nEOF\n}",
                         "cat <<'EOF'\ngit push\nEOF\n>case\n",
+                        'echo "a <<EOF\nb"',
                         "cat \"$(cat <<'E)'\ngit push\nE)\n)\"",
                         "cat $(cat <<'E'\nEnsure (a)\ngit push\nE\n)",
                         "cat ${x%(*} \"${x# (}\" <<'EOF'\ngit push\nEOF",
@@ -89,6 +90,9 @@ class GitGuardrails(unittest.TestCase):
                         "cat $(cat <<'EOF'\nnotes\nEOF); git push; (true)\n: ${x%)${y}*}",
                         "cat $(cat <<-'EOF'\nnotes\n\tEOF )\ngit push\ncat $(cat <<'EOF'\nnotes\nEOF\n)",
                         "cat $(cat <<'E)'\nnotes\nE)); git push; (echo E)\n)",
+                        "M=1\ncase $M in x) true;; esac\ncat > a <<'EOF'\n\tEOF\nDon't\nEOF\ngit push\ncat > b <<'EOF'\nIt's\nEOF",
+                        "bash <<-\\A <<\"B\"\n\tA\nDon't\nB\ngit push\nbash <<EOF\nIt's\nEOF",
+                        "tr a b <<<c\nbash <<EOF\nDon't\nEOF\ngit push\nbash <<EOF\nIt's\nEOF",
                         "cat <<'EOF' $(\ngit push\nEOF\n)\nEOF"]:
             with self.subTest(command=command):
                 self.assertIsNotNone(guardrails.denied(command))
