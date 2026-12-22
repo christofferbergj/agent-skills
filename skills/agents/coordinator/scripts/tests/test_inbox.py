@@ -20,8 +20,9 @@ class Inbox(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = pathlib.Path(temporary.name) / "coordinator"
-        self.fake = pathlib.Path(temporary.name) / "fake"
+        folder = pathlib.Path(temporary.name).resolve()  # macOS keeps it behind a symlink; inbox.py prints real paths
+        self.root = folder / "coordinator"
+        self.fake = folder / "fake"
         self.env = fake_t3(self.fake)
         self.threads = {"main": thread("completed", 1)}
 

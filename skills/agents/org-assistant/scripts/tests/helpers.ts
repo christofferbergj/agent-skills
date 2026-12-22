@@ -14,6 +14,7 @@ import {
   openSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -99,13 +100,17 @@ export const LINEAR_TOOLS = [
   "tools.linear.RetrieveEntities",
 ];
 
+/** Whether flock(1) is on PATH; without it, as on a Mac, the scan's locks are plain files. */
+export const FLOCK = spawnSync("flock", ["--version"], { stdio: "ignore" }).status === 0;
+
 export class Org {
   readonly root: string;
   readonly fake: string;
   world: World;
 
   constructor(t: TestContext) {
-    this.root = mkdtempSync(join(tmpdir(), "org-assistant-"));
+    // macOS keeps its temporary folder behind a symlink, and a process reports its real path.
+    this.root = realpathSync(mkdtempSync(join(tmpdir(), "org-assistant-")));
     t.after(() => rmSync(this.root, { recursive: true, force: true }));
     this.fake = join(this.root, "fake");
     mkdirSync(join(this.fake, "bin"), { recursive: true });
@@ -190,6 +195,8 @@ export class Org {
       ORG_ASSISTANT_SLACK_SPACING: "0",
       ORG_ASSISTANT_SLACK_PAUSE: "0",
       ORG_ASSISTANT_LOCK_WAIT: "0",
+      // A flock named in the shell running the tests isn't the one `hold` takes.
+      ORG_ASSISTANT_FLOCK: "",
       // The id of the T3 thread running the tests, when one does, is no assistant thread's.
       T3CODE_THREAD_ID: "",
       ...env,
@@ -260,32 +267,31 @@ export class Org {
   }
 
   /**
-   * Holds one of acme's locks, such as `.lock`, with flock(1) as a running scan holds it, until the
-   * test ends or the returned function lets go.
+   * Holds one of acme's locks, such as `.lock`, as a running scan on this machine holds it, until
+   * the test ends.
    */
-  hold(t: TestContext, name: string): () => void {
+  hold(t: TestContext, name: string): void {
     const file = this.statePath(name);
     mkdirSync(dirname(file), { recursive: true });
+    if (!FLOCK) {
+      writeFileSync(`${file}.held`, "", { flag: "wx" });
+      return;
+    }
     const handle = openSync(file, "a");
+    t.after(() => closeSync(handle));
     const taken = spawnSync("flock", ["--nonblock", "3"], {
       stdio: ["ignore", "ignore", "inherit", handle],
     });
     assert.equal(taken.status, 0, "flock couldn't take the lock");
-    let held = true;
-    const release = () => {
-      if (held) closeSync(handle);
-      held = false;
-    };
-    t.after(release);
-    return release;
   }
 
   /**
-   * Whether another process holds one of acme's locks with flock(1). The probe takes the lock
+   * Whether another process holds one of acme's locks. With flock(1), the probe takes the lock
    * itself while it is free, so a scan starting at that moment sees it held and skips, since tests
    * run with `ORG_ASSISTANT_LOCK_WAIT=0`: call it only once the holder is known to run or be gone.
    */
   locked(name: string): boolean {
+    if (!FLOCK) return existsSync(`${this.statePath(name)}.held`);
     const args = ["--nonblock", "--conflict-exit-code", "75", this.statePath(name), "true"];
     return spawnSync("flock", args).status === 75;
   }
