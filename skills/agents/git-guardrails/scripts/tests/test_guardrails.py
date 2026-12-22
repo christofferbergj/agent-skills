@@ -48,6 +48,13 @@ class GitGuardrails(unittest.TestCase):
                         "x=$(date)\n{ cat <<'EOF'\ngit push\nEOF\n}",
                         "cat <<'EOF'\ngit push\nEOF\n>case\n",
                         'echo "a <<EOF\nb"',
+                        "(if cat <<'EOF'\ngit push\nEOF\nthen true; fi)",
+                        "echo $((1<<2))\ncat <<'EOF'\ngit push\nEOF",
+                        "bash <<'EOF'\nexit\nEOF\ncat > a <<'EOF'\ngit push\nEOF",
+                        "BODY=\"$(cat <<'EOF'\ngit push\nEOF\n)\"\ngh pr create --body \"$BODY\"",
+                        "x=\"$(cat <<'EOF'\nnotes\n)\"",
+                        "M=1\ncase $M in x) true;; esac\ncat > a <<'EOF'\nDon't\nEOF",
+                        "bash <<'EOF'\necho \"Don't\"\nEOF\ncat > a <<'EOF'\nDon't\nEOF",
                         "cat \"$(cat <<'E)'\ngit push\nE)\n)\"",
                         "cat $(cat <<'E'\nEnsure (a)\ngit push\nE\n)",
                         "cat ${x%(*} \"${x# (}\" <<'EOF'\ngit push\nEOF",
@@ -92,13 +99,19 @@ class GitGuardrails(unittest.TestCase):
                         "cat $(cat <<'E)'\nnotes\nE)); git push; (echo E)\n)",
                         "M=1\ncase $M in x) true;; esac\ncat > a <<'EOF'\n\tEOF\nDon't\nEOF\ngit push\ncat > b <<'EOF'\nIt's\nEOF",
                         "bash <<-\\A <<\"B\"\n\tA\nDon't\nB\ngit push\nbash <<EOF\nIt's\nEOF",
+                        "# Use <<'EOF' here\nbash <<EOF\nDon't\nEOF\ngit push\nbash <<EOF\nIt's\nEOF",
+                        "echo $((1<<2))\nbash <<EOF\nDon't\nEOF\ngit push\nbash <<EOF\nIt's\nEOF",
+                        "echo `date` $'a'\ncat <<EOF\nDon't\nEOF\ngit push\ncat <<EOF\nIt's\nEOF",
+                        "cat <(date)\ncat <<EOF\nDon't\nEOF\ngit push\ncat <<EOF\nIt's\nEOF",
+                        "git commit -m \"$(cat <<'EOF'\nA \" here\nEOF)\" && git push\ngit commit -m \"$(cat <<'EOF'\nA \" there\nEOF\n)\"",
+                        "x=\"$(cat <<'EOF'\nnotes\nEOF)\"\nbash <<EOF\nEOF's end\nEOF\ngit push\ncat <<EOF\nIt's\nEOF",
+                        "cat $'\\' <<EOF '\ngit push\nEOF",
+                        "echo $'it\\'s' $'a\\\\'\ngit push\ncat <<EOF\nIt's\nEOF",
                         "tr a b <<<c\nbash <<EOF\nDon't\nEOF\ngit push\nbash <<EOF\nIt's\nEOF",
                         "cat <<'EOF' $(\ngit push\nEOF\n)\nEOF"]:
             with self.subTest(command=command):
                 self.assertIsNotNone(guardrails.denied(command))
         self.assertIsNone(guardrails.denied("cat <<EOF\n$(printf '%s' 'a)b')\nEOF"))
-        with self.assertRaises(ValueError):
-            guardrails.denied("cat $'\\' <<EOF '\ngit push\nEOF")
 
     def test_unstaging_is_allowed_but_restoring_the_working_tree_is_not(self):
         for command in ['git restore --staged .', 'git restore -S .', 'git restore --staged -- .']:
