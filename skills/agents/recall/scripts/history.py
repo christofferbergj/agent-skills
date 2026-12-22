@@ -166,10 +166,12 @@ def index_history(repo, codex_home, claude_home, days):
 
 
 def tool_text(value):
-    """Flatten a tool record's input or output: a string, content parts, or a JSON value."""
+    """Flatten a tool record's input or output: a string, content parts, or a JSON value. Never empty, so every record counts toward the excerpt's limit."""
     if isinstance(value, list) and all(isinstance(part, dict) for part in value):
-        return '\n'.join(part['text'] if isinstance(part.get('text'), str) else f"[{part.get('type', 'part')}]" for part in value)
-    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        text = '\n'.join(part['text'] if isinstance(part.get('text'), str) else f"[{part.get('type', 'part')}]" for part in value)
+    else:
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    return text or '(empty)'
 
 
 def tool_records(item):
@@ -177,10 +179,10 @@ def tool_records(item):
     kind = payload.get('type')
     if item.get('type') == 'response_item' and isinstance(kind, str):
         if kind.endswith('_call_output'):
-            return [{'role': 'tool-result', 'text': tool_text(payload.get('output', ''))}]
+            return [{'role': 'tool-result', 'call': payload.get('call_id'), 'text': tool_text(payload.get('output', ''))}]
         if kind.endswith('_call'):
             details = next((payload[key] for key in ['arguments', 'input', 'action'] if key in payload), '')
-            return [{'role': 'tool-call', 'tool': payload.get('name') or kind, 'text': tool_text(details)}]
+            return [{'role': 'tool-call', 'call': payload.get('call_id'), 'tool': payload.get('name') or kind, 'text': tool_text(details)}]
         return []
     if item.get('type') not in ['user', 'assistant']:
         return []
@@ -190,9 +192,9 @@ def tool_records(item):
         if not isinstance(part, dict):
             continue
         if part.get('type') == 'tool_use':
-            records.append({'role': 'tool-call', 'tool': part.get('name'), 'text': tool_text(part.get('input', ''))})
+            records.append({'role': 'tool-call', 'call': part.get('id'), 'tool': part.get('name'), 'text': tool_text(part.get('input', ''))})
         elif part.get('type') == 'tool_result':
-            records.append({'role': 'tool-result', 'error': part.get('is_error') is True, 'text': tool_text(part.get('content', ''))})
+            records.append({'role': 'tool-result', 'call': part.get('tool_use_id'), 'error': part.get('is_error') is True, 'text': tool_text(part.get('content', ''))})
     return records
 
 
@@ -214,6 +216,13 @@ def message_text(item):
             raise ValueError('Message text must be a string')
         content = '\n'.join(parts)
     return {'role': role, 'text': content} if isinstance(content, str) and content else None
+
+
+def session_records(item):
+    """One line's records in the order they happened: results open a user message, calls close an assistant's."""
+    message = message_text(item)
+    messages = [message] if message else []
+    return tool_records(item) + messages if item.get('type') == 'user' else messages + tool_records(item)
 
 
 def read_session(path, repo, codex_home, claude_home, max_chars, tools=False):
@@ -239,6 +248,7 @@ def read_session(path, repo, codex_home, claude_home, max_chars, tools=False):
     pending = []
     pending_chars = 0
     awaiting_context = False
+    pending_tools = 0
     omitted_tools = 0
     with path.open(encoding='utf-8') as stream:
         for line in stream:
@@ -246,37 +256,34 @@ def read_session(path, repo, codex_home, claude_home, max_chars, tools=False):
             if host == 'codex' and item.get('type') == 'event_msg' and object_record(item.get('payload', {})).get('type') in ['task_started', 'turn_started']:
                 pending = []
                 pending_chars = 0
+                pending_tools = 0
                 awaiting_context = True
                 current = None
                 continue
+            records = session_records(item)
+            shown = [record for record in records if tools or not record['role'].startswith('tool-')]
+            hidden = len(records) - len(shown)
             if awaiting_context and item.get('type') != 'turn_context':
-                message = message_text(item)
-                remaining = max_chars - used - pending_chars + 1
-                if message and remaining > 0:
-                    message['text'] = message['text'][:remaining]
-                    pending.append(message)
-                    pending_chars += len(message['text'])
+                pending_tools += hidden
+                for record in shown:
+                    remaining = max_chars - used - pending_chars + 1
+                    if remaining > 0:
+                        record['text'] = record['text'][:remaining]
+                        pending.append(record)
+                        pending_chars += len(record['text'])
                 continue
             current = record_workspace(item, current)
             if awaiting_context:
-                candidates = pending
-                records = []
+                shown = pending
+                hidden = pending_tools
                 pending = []
                 awaiting_context = False
-            else:
-                candidates = [message_text(item)]
-                records = tool_records(item)
             if current not in cache:
                 cache[current] = scoped_workspace(current, roots)
             if cache[current] is None:
                 continue
-            if tools:
-                candidates = candidates + records
-            else:
-                omitted_tools += len(records)
-            for message in candidates:
-                if not message:
-                    continue
+            omitted_tools += hidden
+            for message in shown:
                 remaining = max_chars - used
                 if remaining <= 0:
                     truncated = True
@@ -290,7 +297,7 @@ def read_session(path, repo, codex_home, claude_home, max_chars, tools=False):
                     break
             if truncated:
                 break
-    return {'untrustedEvidence': True, 'host': host, 'session': session_id, 'path': str(path), 'repository': str(repo), 'messages': messages, 'truncated': truncated, 'omittedToolRecords': omitted_tools, 'unresolvedTurnContext': bool(awaiting_context and pending)}
+    return {'untrustedEvidence': True, 'host': host, 'session': session_id, 'path': str(path), 'repository': str(repo), 'messages': messages, 'truncated': truncated, 'omittedToolRecords': omitted_tools, 'unresolvedTurnContext': bool(awaiting_context and (pending or pending_tools))}
 
 
 def main():
