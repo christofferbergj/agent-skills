@@ -3,7 +3,7 @@
  * the tickets those depend on, and each listed team's changes since the last scan. Reads only;
  * never marks an inbox item read. Keeps ids, states, and staff names, never titles.
  */
-import { Executor, SourceError, read } from "../calls.ts";
+import { Executor, SourceError, type ToolCall, read } from "../calls.ts";
 import type { Change } from "../changes.ts";
 import {
   type Infer,
@@ -13,9 +13,9 @@ import {
   isRecord,
   map,
   nullable,
+  literal,
   number,
   object,
-  oneOf,
   record,
   refine,
   string,
@@ -25,17 +25,18 @@ import type { LinearSource } from "../profile.ts";
 import { DAY, HOUR, calendarDate, midnight, time } from "../time.ts";
 import type { Adapter, Context, Window } from "./index.ts";
 
+/** Reads tickets and teams by their key, such as `ENG-1` or `ENG`. */
+export const ENTITIES = "tools.linear.RetrieveEntities";
 const TOOLS = {
-  inbox: "tools.linear.get_notifications",
-  list: "tools.linear.list_issues",
-  issue: "tools.linear.get_issue",
+  inbox: "tools.linear.ListInboxNotifications",
+  list: "tools.linear.ListIssues",
+  entities: ENTITIES,
 } as const;
 const ISSUE = /\/issue\/([A-Z][A-Z0-9]*-\d+)/;
 export const CLOSED = new Set(["completed", "canceled", "duplicate"]);
-/** Pages one read takes at most: 1,000 inbox items, or 5,000 tickets of a list. */
+/** Pages one read takes at most, of the most items Linear puts on one: 1,000 items. */
 const PAGES = 20;
-const INBOX_PAGE = 50;
-const LIST_PAGE = 250;
+const PAGE = 50;
 const TEAM_MEMORY = 30 * DAY;
 type InboxKind =
   | "ticket.assigned"
@@ -53,28 +54,43 @@ const INBOX: Record<string, InboxKind> = {
   issueMention: "ticket.mention",
   issueNewComment: "ticket.comment",
 }; // Due dates and blockers come from the tickets themselves, so their inbox items aren't repeated.
-const MINE_FIELDS = [
-  "id",
-  "status",
-  "statusType",
-  "priority",
-  "dueDate",
-  "assigneeId",
-  "updatedAt",
-  "project",
-  "team",
+/**
+ * The inbox shows only the newest item on each ticket, so a mention under a later status change is
+ * missing from it. Reading each category the scan classifies as well brings those back.
+ */
+const INBOX_READS = [
+  {},
+  ...["mentions", "assignments", "commentsAndReplies", "statusChanges"].map((category) => ({
+    categories: [category],
+  })),
 ];
-const TEAM_FIELDS = [
-  "id",
-  "status",
-  "statusType",
-  "assignee",
-  "assigneeId",
-  "createdAt",
-  "updatedAt",
-  "completedAt",
-  "project",
-];
+const REF = { select: { id: true, name: true } };
+const MINE_FIELDS = {
+  identifier: true,
+  status: true,
+  statusType: true,
+  priority: true,
+  dueDate: true,
+  assignee: REF,
+  updatedAt: true,
+  project: REF,
+};
+const TEAM_FIELDS = {
+  identifier: true,
+  status: true,
+  statusType: true,
+  assignee: REF,
+  createdAt: true,
+  updatedAt: true,
+  completedAt: true,
+  project: REF,
+};
+const HISTORY_FIELDS = {
+  identifier: true,
+  relations: { select: { relationType: true, issue: { select: { identifier: true } } } },
+  stateHistory: true,
+};
+const BLOCKER_FIELDS = { status: true, statusType: true, assignee: REF, updatedAt: true };
 
 /** A time in the one form Linear writes, UTC to the millisecond, so any two compare as strings. */
 type Stamp = string & { readonly __brand: "Stamp" };
@@ -99,39 +115,41 @@ const when: Parser<Stamp> = refine(
 const list = <T>(item: Parser<T>) => map(nullable(array(item)), (value) => value ?? []);
 const more = withDefault(boolean, false);
 
-type Page<T> = { items: T[]; more: boolean; cursor: string | null };
+type Page<T> = { items: T[]; more: boolean };
+const paging = object({ hasMore: more });
 
 const note = object({ id: string, type: nullable(string), url: nullable(string), createdAt: when });
 type Note = Infer<typeof note>;
 const notes: Parser<Page<Note>> = map(
-  object({ notifications: array(note), hasNextPage: more, cursor: nullable(string) }),
-  (read) => ({ items: read.notifications, more: read.hasNextPage, cursor: read.cursor }),
+  object({ notifications: array(note), page: paging }),
+  (read) => ({ items: read.notifications, more: read.page.hasMore }),
 );
 
-const priority = map(nullable(oneOf(number, object({ value: nullable(number) }))), (value) =>
-  typeof value === "object" && value !== null ? value.value : value,
+/** Linear names a priority; the snapshot keeps its number. */
+const PRIORITIES = ["No priority", "Urgent", "High", "Medium", "Low"] as const;
+const priority = map(nullable(literal(...PRIORITIES)), (name) =>
+  name === null ? null : PRIORITIES.indexOf(name),
 );
+const ref = nullable(object({ id: string, name: nullable(string) }));
 const mineIssue = object({
-  id: string,
+  identifier: string,
   status: nullable(string),
   statusType: nullable(string),
-  projectId: nullable(string),
   priority,
   dueDate: nullable(calendarDate),
-  assigneeId: nullable(string),
+  assignee: ref,
   updatedAt: nullable(when),
-  project: nullable(string),
+  project: ref,
 });
 const issues = <T>(item: Parser<T>): Parser<Page<T>> =>
-  map(object({ issues: array(item), hasNextPage: more, cursor: nullable(string) }), (read) => ({
+  map(object({ issues: array(item), page: paging }), (read) => ({
     items: read.issues,
-    more: read.hasNextPage,
-    cursor: read.cursor,
+    more: read.page.hasMore,
   }));
 
 const history = object({
-  id: string,
-  relations: nullable(object({ blockedBy: list(object({ id: string })) })),
+  identifier: string,
+  relations: list(object({ relationType: string, issue: object({ identifier: string }) })),
   stateHistory: list(
     object({ state: nullable(object({ name: nullable(string) })), startedAt: nullable(when) }),
   ),
@@ -139,21 +157,29 @@ const history = object({
 const blocker = object({
   status: nullable(string),
   statusType: nullable(string),
-  assignee: nullable(string),
+  assignee: ref,
   updatedAt: nullable(string),
 });
 
 const teamIssue = object({
-  id: string,
+  identifier: string,
   status: nullable(string),
   statusType: nullable(string),
-  assignee: nullable(string),
-  assigneeId: nullable(string),
+  assignee: ref,
   createdAt: nullable(when),
   updatedAt: nullable(when),
   completedAt: nullable(when),
-  project: nullable(string),
+  project: ref,
 });
+
+/** The read of one ticket's `select` fields, for `found` to parse. */
+export const readIssue = (id: string, select: Record<string, unknown>): ToolCall => ({
+  path: TOOLS.entities,
+  input: { entities: [{ type: "Issue", id }], selectByType: { Issue: select } },
+});
+/** The entity a read by key asked for, or null when Linear can't find it, which is no error there. */
+export const found = <T>(item: Parser<T>): Parser<T | null> =>
+  map(object({ entities: array(item) }), ({ entities }) => entities[0] ?? null);
 
 const stamped = refine(string, isStamp, "expected a time to the millisecond");
 const section = object({
@@ -182,7 +208,8 @@ type Mark = { at: Stamp; ids: string[] };
 /**
  * The items on up to PAGES pages of `tool`; `stop(item)` ends the walk early. `capped` says the walk
  * reached the cap with pages left; the next scan doesn't go on from there, so the health line says
- * what this one left unread.
+ * what this one left unread. Pages go by position, so callers ask for the newest first: an item that arrives
+ * meanwhile repeats one already read, rather than hiding one.
  */
 function walk<T>(
   executor: Executor,
@@ -192,22 +219,33 @@ function walk<T>(
   stop: (item: T) => boolean = () => false,
 ): { items: T[]; capped: boolean } {
   const items: T[] = [];
-  let cursor: string | null = null;
   for (let count = 0; count < PAGES; count++) {
-    const [value] = executor.call([
-      { path: tool, input: cursor === null ? input : { ...input, cursor } },
-    ]);
+    const paged = { ...input, limit: PAGE, ...(items.length > 0 ? { skip: items.length } : {}) };
+    const [value] = executor.call([{ path: tool, input: paged }]);
     const got = read(page, value, tool);
     items.push(...got.items);
-    if (!got.more || got.cursor === null || got.items.some(stop)) return { items, capped: false };
-    cursor = got.cursor;
+    if (!got.more || got.items.length === 0 || got.items.some(stop))
+      return { items, capped: false };
   }
   return { items, capped: true };
 }
 
-/** What a read past the cap of `size`-item pages left out, for the health line. */
-const capNote = (what: string, size: number, rest: string) =>
-  `${what} capped at ${(PAGES * size).toLocaleString("en")}: ${rest}`;
+/** What a read past the cap left out, for the health line. */
+const capNote = (what: string, rest: string) =>
+  `${what} capped at ${(PAGES * PAGE).toLocaleString("en")}: ${rest}`;
+
+/** The id of each team in `keys`, which the issue lists take in place of its key. */
+function teamIds(executor: Executor, keys: readonly string[]): string[] {
+  const calls = keys.map((id) => ({
+    path: TOOLS.entities,
+    input: { entities: [{ type: "Team", id }] },
+  }));
+  return executor.call(calls).map((value, index) => {
+    const team = read(found(object({ id: string })), value, TOOLS.entities);
+    if (team === null) throw new SourceError(`team ${keys[index]}: not found`);
+    return team.id;
+  });
+}
 
 /** The newest of `items` and `mark`, with the ids of the items at that time. */
 function newest(items: Note[], mark: Mark): Mark {
@@ -224,16 +262,27 @@ function newest(items: Note[], mark: Mark): Mark {
 function readInbox(executor: Executor, prev: Section | null, since: Stamp) {
   const mark: Mark = { at: prev?.inbox_at ?? since, ids: prev?.inbox_ids ?? [] };
   const older = (item: Note) => item.createdAt < mark.at;
-  const read = walk(executor, TOOLS.inbox, { limit: INBOX_PAGE }, notes, older);
-  const fresh = read.items.filter(
+  const select = { type: true, url: true, createdAt: true };
+  const reads = INBOX_READS.map((filter) =>
+    walk(executor, TOOLS.inbox, { ...filter, select }, notes, older),
+  );
+  const items = new Map(reads.flatMap((read) => read.items).map((item) => [item.id, item]));
+  const fresh = [...items.values()].filter(
     (item) => !older(item) && !(item.createdAt === mark.at && mark.ids.includes(item.id)),
   );
   const top = newest(fresh, mark);
-  return { fresh, capped: read.capped, mark: { inbox_at: top.at, inbox_ids: top.ids } };
+  return {
+    fresh,
+    capped: reads.some((read) => read.capped),
+    mark: { inbox_at: top.at, inbox_ids: top.ids },
+  };
 }
 
 function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
-  const executor = new Executor(source, source.scope ? [TOOLS.list] : Object.values(TOOLS));
+  const executor = new Executor(
+    source,
+    source.scope ? [TOOLS.list, TOOLS.entities] : Object.values(TOOLS),
+  );
   const now = stamp(ctx.now);
   const baseline = window.kind === "baseline";
   const prev = window.kind === "resume" ? window.prev : null;
@@ -245,7 +294,7 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   const inbox = scope
     ? { fresh: [], capped: false, mark: { inbox_at: now, inbox_ids: [] } }
     : readInbox(executor, prev, since);
-  if (inbox.capped) notes.push(capNote("inbox", INBOX_PAGE, "older items unread"));
+  if (inbox.capped) notes.push(capNote("inbox", "older items unread"));
   const { fresh } = inbox;
   const ticketOf = (item: Note) => ISSUE.exec(item.url ?? "")?.[1] ?? null;
   const statusNoted = new Set(
@@ -255,15 +304,21 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   );
 
   // The user's open tickets.
+  const [teamId] = scope?.team ? teamIds(executor, [scope.team]) : [];
   const listed = walk(
     executor,
     TOOLS.list,
     {
-      assignee: "me",
-      limit: LIST_PAGE,
-      ...scope,
-      ...(scope?.team ? { includeSubTeams: false } : {}),
-      fields: scope ? [...MINE_FIELDS, "projectId"] : MINE_FIELDS,
+      view: teamId
+        ? { type: "Team", teamId, facet: "all", includeSubTeams: false }
+        : { type: "All" },
+      filter: {
+        assignee: { $is: "current" },
+        statusType: { $not: [...CLOSED] },
+        ...(scope?.project ? { project: { $is: scope.project } } : {}),
+      },
+      orderBy: "createdAt",
+      select: MINE_FIELDS,
     },
     issues(mineIssue),
   );
@@ -271,8 +326,8 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     scope &&
     listed.items.some(
       (issue) =>
-        (scope.team && !issue.id.startsWith(scope.team + "-")) ||
-        (scope.project && scope.project !== issue.projectId),
+        (scope.team && !issue.identifier.startsWith(scope.team + "-")) ||
+        (scope.project && scope.project !== issue.project?.id),
     )
   )
     throw new SourceError("issue list returned a ticket outside its scope");
@@ -280,36 +335,34 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     throw new SourceError("scoped assignment list incomplete at page limit");
   const open = listed.items.filter((issue) => !CLOSED.has(issue.statusType ?? ""));
   const me =
-    listed.items.find((issue) => issue.assigneeId !== null)?.assigneeId ?? prev?.me ?? null;
+    listed.items.find((issue) => issue.assignee !== null)?.assignee?.id ?? prev?.me ?? null;
   const before = prev?.mine ?? {};
   const stale = open
-    .filter((issue) => baseline || !(issue.id in before) || (issue.updatedAt ?? "") > since)
-    .map((issue) => issue.id);
+    .filter((issue) => baseline || !(issue.identifier in before) || (issue.updatedAt ?? "") > since)
+    .map((issue) => issue.identifier);
   const details = new Map(
     executor
-      .call(
-        (scope ? [] : stale).map((id) => ({
-          path: TOOLS.issue,
-          input: { id, fields: ["id", "relations", "stateHistory"] },
-        })),
-      )
-      .map((value) => read(history, value, TOOLS.issue))
-      .map((detail) => [detail.id, detail]),
+      .call((scope ? [] : stale).map((id) => readIssue(id, HISTORY_FIELDS)))
+      .flatMap((value) => read(found(history), value, TOOLS.entities) ?? [])
+      .map((detail) => [detail.identifier, detail]),
   );
   const mine: Section["mine"] = {};
   const projects = new Set<string>();
   for (const issue of open) {
-    const ref = issue.id;
+    const ref = issue.identifier;
     const old = before[ref];
     const detail = details.get(ref);
     mine[ref] = {
       priority: issue.priority,
       due: issue.dueDate,
       blockedBy: detail
-        ? (detail.relations?.blockedBy ?? []).map((b) => b.id).sort()
+        ? detail.relations
+            .filter((relation) => relation.relationType === "blockedBy")
+            .map((relation) => relation.issue.identifier)
+            .sort()
         : (old?.blockedBy ?? []),
     };
-    if (issue.project !== null) projects.add(issue.project);
+    if (issue.project !== null) projects.add(issue.project.id);
     if (baseline) continue;
     if (scope && prev && !old)
       changes.push(
@@ -347,8 +400,8 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   }
   // A list past the cap keeps each ticket it didn't reach as the last scan saw it.
   if (listed.capped) {
-    notes.push(capNote("assigned tickets", LIST_PAGE, "the rest kept as last read"));
-    const reached = new Set(listed.items.map((issue) => issue.id));
+    notes.push(capNote("assigned tickets", "the rest kept as last read"));
+    const reached = new Set(listed.items.map((issue) => issue.identifier));
     for (const [ref, entry] of Object.entries(before)) if (!reached.has(ref)) mine[ref] = entry;
   }
 
@@ -397,22 +450,17 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
     if (!scope && pair.ticket in mine) blocks(pair.on, pair.ticket);
   // A blocker this scan can't read keeps its last state: one deleted ticket can't stop the source.
   const order = scope ? [] : [...depends.keys()].sort();
-  const fetched = executor.callEach(
-    order.map((id) => ({
-      path: TOOLS.issue,
-      input: { id, fields: ["id", "status", "statusType", "assignee", "updatedAt"] },
-    })),
-  );
+  const fetched = executor.callEach(order.map((id) => readIssue(id, BLOCKER_FIELDS)));
   const deps: Section["deps"] = {};
   const oldDeps = prev?.deps ?? {};
   order.forEach((ref, index) => {
     const value = fetched[index];
     const old = oldDeps[ref];
-    if (!isRecord(value)) {
+    const issue = isRecord(value) ? read(found(blocker), value, TOOLS.entities) : null;
+    if (issue === null) {
       if (old !== undefined) deps[ref] = old;
       return;
     }
-    const issue = read(blocker, value, TOOLS.issue);
     deps[ref] = { status: issue.status };
     const moment = issue.updatedAt ?? issue.status;
     if (baseline || old === undefined || old.status === issue.status) return;
@@ -433,7 +481,7 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
                 blocks: blocked,
                 before: old.status,
                 to: issue.status,
-                owner: issue.assignee,
+                owner: issue.assignee?.name ?? null,
               },
             }),
       );
@@ -445,16 +493,24 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
   const team = Object.fromEntries(
     Object.entries(prev?.team ?? {}).filter(([, entry]) => entry.seen >= forget),
   );
-  for (const name of baseline ? [] : source.teams) {
-    const input = { team: name, updatedAt: since, limit: LIST_PAGE, fields: TEAM_FIELDS };
-    const read = walk(executor, TOOLS.list, input, issues(teamIssue));
-    if (read.capped) notes.push(capNote(`team ${name}`, LIST_PAGE, "the rest unread"));
+  const names = baseline ? [] : source.teams;
+  for (const [index, id] of teamIds(executor, names).entries()) {
+    const name = names[index] ?? id;
+    const input = {
+      view: { type: "Team", teamId: id, facet: "all" },
+      orderBy: "updatedAt",
+      select: TEAM_FIELDS,
+    };
+    const settled = (issue: Infer<typeof teamIssue>) => (issue.updatedAt ?? "") <= since;
+    const read = walk(executor, TOOLS.list, input, issues(teamIssue), settled);
+    if (read.capped) notes.push(capNote(`team ${name}`, "the rest unread"));
     for (const issue of read.items) {
-      const ref = issue.id;
+      if (settled(issue)) continue;
+      const ref = issue.identifier;
       const old = team[ref];
       team[ref] = { status: issue.status, seen: now };
-      if ((me !== null && issue.assigneeId === me) || ref in mine) continue;
-      const who = issue.assignee ?? "unassigned";
+      if ((me !== null && issue.assignee?.id === me) || ref in mine) continue;
+      const who = issue.assignee?.name ?? "unassigned";
       // A move needs the status this scan saw before; a finish needs only its completion time.
       const movedOn = old !== undefined && old.status !== issue.status;
       const finished = issue.statusType === "completed" && (issue.completedAt ?? "") > since;
@@ -476,11 +532,11 @@ function scan(source: LinearSource, window: Window<Section>, ctx: Context) {
       const created = issue.createdAt;
       if (created === null || created <= since) continue;
       changes.push(
-        issue.project !== null && projects.has(issue.project)
+        issue.project !== null && projects.has(issue.project.id)
           ? ctx.change("ticket.new_in_project", {
               ref,
               at: created,
-              detail: { project: issue.project },
+              detail: { project: issue.project.name ?? issue.project.id },
             })
           : ctx.change("team.pulse", {
               ref,

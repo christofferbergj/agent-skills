@@ -24,7 +24,7 @@ export class SourceError extends Error {
 }
 
 const WRITE =
-  /(^|[._])(mark|save|create|update|delete|archive|retire|restore|send|draft|schedule|post|add|remove|set|invite|upload|complete|react)[_a-z]*$/;
+  /(^|[._])(mark|save|create|update|upsert|bulk|edit|delete|archive|retire|restore|merge|resolve|submit|send|share|draft|schedule|post|pin|add|remove|set|enable|invite|upload|prepare|complete|react|report|rerun|retry|run)[_a-z]*$/i;
 export const LIMITED = /\b429\b|limiting requests|rate.?limit/i;
 const HTTP = /\bHTTP (\d{3})\b/;
 const AUTH =

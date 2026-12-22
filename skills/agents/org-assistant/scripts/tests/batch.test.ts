@@ -312,7 +312,7 @@ test("the team's moves and channel messages sum to one pulse line", (t) => {
   org.scan("10:05", { flags: ["--inline"] });
   const [header, ...rows] = printed(org, "10:10").trim().split("\n");
   assert.match(header ?? "", /^Batch acme-\S+ \(inline, 6 changes\): scan now$/);
-  assert.deepEqual(rows, ["- pulse · Sam Sample 1 moved, 2 finished · #dev 3 messages"]);
+  assert.deepEqual(rows, ["- pulse · Sam Sample 2 finished, 1 moved · #dev 3 messages"]);
 });
 
 test("batch prints the sent batch by default, and either batch by its id", (t) => {

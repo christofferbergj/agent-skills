@@ -305,7 +305,7 @@ test("a status change whose inbox item is past the cap counts once, as the user'
   Object.assign(ticket, { status: "In Review", updatedAt: linearTime("09:30") });
   org.note("n-status", "issueStatusChanged", ticket.id, linearTime("09:30"));
   for (let n = 0; n < 20; n++)
-    org.note(`n${n}`, "issueSubscribed", `ENG-${900 + n}`, later("09:40", n));
+    org.note(`n${n}`, "issueStatusChanged", `ENG-${900 + n}`, later("09:40", n));
   org.save();
   assert.deepEqual(org.found("10:05"), { "linear.other": 20, "ticket.moved": 1 });
   assert.deepEqual(org.found("11:05"), {});

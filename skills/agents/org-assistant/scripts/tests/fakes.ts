@@ -233,6 +233,7 @@ function selected(entity: Record<string, unknown>, select: unknown) {
 function entity(ticket: Partial<MineIssue & TeamIssue> & IssueDetail) {
   const { id, priority, assignee, assigneeId, project, projectId, relations, ...rest } = ticket;
   return {
+    comments: [],
     ...rest,
     id: `uuid-${id}`,
     identifier: id,

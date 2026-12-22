@@ -6,7 +6,7 @@ import { delimiter, dirname, join } from "node:path";
 import { sourceLink } from "./batch.ts";
 import { Executor, SourceError, read, run, runJson } from "./calls.ts";
 import { type Change, changeId, muted, tier } from "./changes.ts";
-import { array, boolean, nullable, object, string } from "./parse.ts";
+import { type Infer, array, boolean, nullable, object, string, unknown } from "./parse.ts";
 import type { Ledger } from "./ledger.ts";
 import type { Pending, SentBatch } from "./pending.ts";
 import type { Profile } from "./profile.ts";
@@ -15,14 +15,28 @@ import { DAY, calendarDate, iso, midnight } from "./time.ts";
 import { slack } from "./sources/slack.ts";
 import { ciOf, github } from "./sources/github.ts";
 import { boards } from "./sources/azure-boards.ts";
-import { CLOSED, linear } from "./sources/linear.ts";
+import { CLOSED, ENTITIES, found, linear, readIssue } from "./sources/linear.ts";
 import { t3, actionContext, machineWaitReceipt } from "./sources/t3.ts";
 
 const READ_THREAD = "tools.slack.mcp.slack_read_thread";
 const READ_CHANNEL = "tools.slack.mcp.slack_read_channel";
-const ISSUE = "tools.linear.get_issue";
-const COMMENTS = "tools.linear.list_comments";
 const unavailable = () => new SourceError("private action check unavailable");
+
+const COMMENT = { createdAt: true, author: true, body: true };
+const comment = { createdAt: string, author: unknown, body: nullable(string) };
+const discussed = found(
+  object({
+    comments: array(object({ ...comment, replies: nullable(array(object(comment))) })),
+    title: nullable(string),
+    description: nullable(string),
+  }),
+);
+/** The ticket's 30 newest comments, oldest first; Linear nests replies under the one they answer. */
+const latest = ({ comments }: NonNullable<Infer<typeof discussed>>) =>
+  comments
+    .flatMap(({ replies, ...top }) => [top, ...(replies ?? [])])
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    .slice(-30);
 
 const actions = {
   ANSWER: "Answer the open question",
@@ -281,7 +295,7 @@ function decide(
       typeof item.detail.to === "string"
         ? item.detail.to
         : null;
-    const executor = new Executor(source, [ISSUE, COMMENTS], timeout);
+    const executor = new Executor(source, [ENTITIES], timeout);
     if (item.kind === "ticket.assigned" || item.kind === "deadline.soon" || revisedDue) {
       const owned = section.mine[item.ref];
       if (!owned) return null;
@@ -290,19 +304,21 @@ function decide(
         if (health.at !== iso(now) || health.note) return null;
       } else {
         const [issue] = executor.call([
-          { path: ISSUE, input: { id: item.ref, fields: ["assigneeId", "statusType", "dueDate"] } },
+          readIssue(item.ref, { assignee: true, statusType: true, dueDate: true }),
         ]);
         const current = read(
-          object({
-            assigneeId: nullable(string),
-            statusType: string,
-            dueDate: nullable(calendarDate),
-          }),
+          found(
+            object({
+              assignee: nullable(object({ id: string })),
+              statusType: string,
+              dueDate: nullable(calendarDate),
+            }),
+          ),
           issue,
           "assigned issue",
         );
-        if (section.me === null) throw unavailable();
-        if (current.assigneeId !== section.me || CLOSED.has(current.statusType)) return null;
+        if (section.me === null || current === null) throw unavailable();
+        if (current.assignee?.id !== section.me || CLOSED.has(current.statusType)) return null;
         due = current.dueDate;
       }
       if (item.kind === "ticket.assigned") return "Triage your new assignment";
@@ -317,18 +333,22 @@ function decide(
     }
     if (source.scope) return null;
     if (item.kind === "ticket.mention" || item.kind === "ticket.comment") {
-      const [comments, issue] = executor.call([
-        { path: COMMENTS, input: { issueId: item.ref, limit: 30, orderBy: "createdAt" } },
-        ...(item.detail.type === "issueMention"
-          ? [{ path: ISSUE, input: { id: item.ref, fields: ["title", "description"] } }]
-          : []),
+      const body = item.detail.type === "issueMention" ? { title: true, description: true } : {};
+      const [value] = executor.call([
+        readIssue(item.ref, {
+          comments: { select: { ...COMMENT, replies: { select: COMMENT } } },
+          ...body,
+        }),
       ]);
+      const issue = read(discussed, value, "ticket discussion");
+      if (issue === null) throw unavailable();
       return classify({
         kind: item.kind,
         eventAt: item.at,
         user: section.me,
-        comments,
-        issue,
+        comments: latest(issue),
+        title: issue.title,
+        description: issue.description,
       });
     }
   }
