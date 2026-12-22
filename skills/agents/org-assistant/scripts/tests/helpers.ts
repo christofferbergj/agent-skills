@@ -100,7 +100,7 @@ export const LINEAR_TOOLS = [
   "tools.linear.RetrieveEntities",
 ];
 
-/** Whether this machine has flock(1); without it, as on a Mac, the scan's locks are plain files. */
+/** Whether flock(1) is on PATH; without it, as on a Mac, the scan's locks are plain files. */
 export const FLOCK = spawnSync("flock", ["--version"], { stdio: "ignore" }).status === 0;
 
 export class Org {
@@ -195,6 +195,8 @@ export class Org {
       ORG_ASSISTANT_SLACK_SPACING: "0",
       ORG_ASSISTANT_SLACK_PAUSE: "0",
       ORG_ASSISTANT_LOCK_WAIT: "0",
+      // A flock named in the shell running the tests isn't the one `hold` takes.
+      ORG_ASSISTANT_FLOCK: "",
       // The id of the T3 thread running the tests, when one does, is no assistant thread's.
       T3CODE_THREAD_ID: "",
       ...env,
@@ -266,27 +268,21 @@ export class Org {
 
   /**
    * Holds one of acme's locks, such as `.lock`, as a running scan on this machine holds it, until
-   * the test ends or the returned function lets go.
+   * the test ends.
    */
-  hold(t: TestContext, name: string): () => void {
+  hold(t: TestContext, name: string): void {
     const file = this.statePath(name);
     mkdirSync(dirname(file), { recursive: true });
-    const handle = FLOCK ? openSync(file, "a") : openSync(`${file}.held`, "wx");
-    if (FLOCK) {
-      const taken = spawnSync("flock", ["--nonblock", "3"], {
-        stdio: ["ignore", "ignore", "inherit", handle],
-      });
-      assert.equal(taken.status, 0, "flock couldn't take the lock");
+    if (!FLOCK) {
+      writeFileSync(`${file}.held`, "", { flag: "wx" });
+      return;
     }
-    let held = true;
-    const release = () => {
-      if (!held) return;
-      held = false;
-      closeSync(handle);
-      if (!FLOCK) rmSync(`${file}.held`, { force: true }); // the test may have removed its folder
-    };
-    t.after(release);
-    return release;
+    const handle = openSync(file, "a");
+    t.after(() => closeSync(handle));
+    const taken = spawnSync("flock", ["--nonblock", "3"], {
+      stdio: ["ignore", "ignore", "inherit", handle],
+    });
+    assert.equal(taken.status, 0, "flock couldn't take the lock");
   }
 
   /**

@@ -34,7 +34,8 @@ test("a lock file a dead scan left, even one naming a live process, keeps no sca
 });
 
 test("a scan killed while it holds the lock leaves the next one free to run", async (t) => {
-  // A plain-file lock outlives its scan, as the test of a run without flock covers.
+  // Only a kernel lock ends with its process. A plain-file one stays, and the test of a run without
+  // flock covers one left behind.
   if (!FLOCK) return t.skip("needs flock(1)");
   const org = new Org(t);
   org.world.t3.show_ms = 20_000;
