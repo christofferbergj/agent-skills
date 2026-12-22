@@ -29,7 +29,7 @@ EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
 PARAMETER = r'\$\{(?![\s|])[^{}\'"`\\\n]*\}'
 PLAIN = re.compile(r'\$\$|' + PARAMETER + r"""|\\.|'[^']*'|\$'(?:\\.|[^'\\])*'|<<<|[<>]&|&>|>\||[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
 QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
-BACKTICKS = re.compile(r'(?:\\.|[^`\\])*', re.DOTALL)
+BACKTICKS = re.compile(r'((?:\\.|[^`\\])*)`', re.DOTALL)
 # In a `$(…)`, a double-quoted string and a comment are one token too, so that only its own parentheses count.
 SUBSTITUTED = re.compile(r'"(?:\\.|[^"\\])*"|(?<=[\s;&|(<>])(?<!\\[^\n])#[^\n]*|' + PLAIN.pattern, re.DOTALL)
 # Assignments and redirects that stand before a command name.
@@ -169,9 +169,9 @@ def substitutions(text):
     while opener := EXPANSION.search(text, index):
         start = index = opener.end()
         if opener[0][-1] == '`':
-            index = BACKTICKS.match(text, start).end()
-            yield text[start:index].replace('\\`', '\n')
-            index += 1
+            if pair := BACKTICKS.match(text, start):
+                index = pair.end()
+                yield pair[1].replace('\\`', '\n')
         elif opener[0][-1] == '(':
             depth = 1
             for token in SUBSTITUTED.finditer(text, start):
