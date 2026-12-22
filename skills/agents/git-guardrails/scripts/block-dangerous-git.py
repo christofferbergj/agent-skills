@@ -23,10 +23,14 @@ TEXT_COMMANDS = {'awk', 'cat', 'cut', 'gh', 'git', 'grep', 'head', 'jq', 'node',
 HEREDOC = re.compile(r"""<<(?P<dash>-?)[ \t]*(?:'(?P<single>[^'\n]+)'|"(?P<double>[^"\\$`\n]+)"|(?P<escape>\\?)(?P<bare>[^\s;&|()<>'"\\$`]+))(?=[\s;&|()<>]|\Z)""")
 # What makes an unquoted here-document more than text: a command substitution, or a line joined to the next.
 EXPANSION = re.compile(r'(?<!\\)(?:\\\\)*(?:\$\(|`|\\\n)')
-PLAIN = re.compile(r"""\\.|'[^']*'|\$'|[<>]&|&>|>\||[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
+# A `${…}` with nothing nested in it is one token, so that its parentheses and hashes mean nothing.
+PARAMETER = r'\$\{[^{}\'"`\\$\n]*\}'
+PLAIN = re.compile(PARAMETER + r"""|\\.|'[^']*'|\$'|[<>]&|&>|>\||[<>]\(|<<|\$\(|\|\||\|&|.""", re.DOTALL)
 QUOTED = re.compile(r'\\.|\$\(|.', re.DOTALL)
+# The expansions an assignment's value may hold and still be read.
+SIMPLE = PARAMETER + r"""|\$\([^()'"`\\]*\)|\$[\w?@#*!$-]"""
 # Assignments and redirects that stand before a command name.
-PREFIXES = re.compile(r"""(?:(?:\w+=|\d*[<>]+&?[ \t]*)(?:[^\s'"()`\\]|'[^']*'|"[^"$`\\]*")*\s+)*""")
+PREFIXES = re.compile(r"""(?:(?:\w+\+?=|\d*[<>]+[&|]?[ \t]*)(?:%s|[^\s'"()`\\$]|'[^']*'|"(?:%s|[^"$`\\])*")*\s+)*""" % (SIMPLE, SIMPLE))
 GROUPS = {'{', 'if', 'while', 'until', 'for', 'select'}
 GROUP_ENDS = {'}', 'done', 'fi'}
 SEPARATORS = {';', '&', '|', '||', '|&', '\n', ')'}
@@ -37,7 +41,7 @@ def without_inert_heredocs(command):
     if '<<' not in command:
         return command
     result = []
-    outer = []  # For each open parenthesis: the state to restore, and whether a text command takes what it holds.
+    outer = []  # For each open parenthesis: the state to restore, its token, and whether a text command takes what it holds.
     waiting = []  # Here-documents opened on this line, whose text starts on the next.
     start = index = 0  # Where the current command begins in result, and the position in command.
     documents = before = 0  # Here-documents opened so far, and how many of them opened before the current pipeline.
@@ -52,9 +56,10 @@ def without_inert_heredocs(command):
 
     def takes_text():
         found = words() or ['']
-        name = PurePath(re.split('[<>]', found[0])[0]).name
+        word = re.split('[<>]', found[0])[0]
+        name = PurePath(word).name
         # An `=` marks an assignment PREFIXES could not read, and `gh codespace ssh` hands its input to a shell.
-        return name in TEXT_COMMANDS and '=' not in found[0] and not (name == 'gh' and 'ssh' in found)
+        return name in TEXT_COMMANDS and '=' not in word and not (name == 'gh' and found[1:2] in (['codespace'], ['cs']) and 'ssh' in found)
 
     def leaks():
         return piped and documents > before and bool(words()) and not takes_text()
@@ -73,7 +78,7 @@ def without_inert_heredocs(command):
                 return command
             inert = takes_text() if token == '$(' else SHELL_KEYWORDS.issuperset(''.join(result[start:]).split())
             # Bash reads `((` as arithmetic first, and can run here-document text when it reads it again as commands.
-            outer.append((start, before, piped, quoted, inert and not command.startswith('(', index + len(token))))
+            outer.append((start, before, piped, quoted, token, inert and not command.startswith('(', index + len(token))))
             result.append(token)
             index += len(token)
             start, piped, quoted = len(result), False, False
@@ -95,18 +100,18 @@ def without_inert_heredocs(command):
             if token == '\n':
                 for heredoc in waiting:
                     delimiter = heredoc['single'] or heredoc['double'] or heredoc['bare']
-                    # Inside $(…), Bash also ends the text at a delimiter that the closing parenthesis follows.
-                    closing = '(?:$|[ \\t]*\\))' if outer else '$'
+                    # Inside $(…), Bash also ends the text at a line that starts with the delimiter and holds a parenthesis.
+                    closing = r'(?:$|(?!\w)[^\n]*\))' if '$(' in [frame[4] for frame in outer] else '$'
                     end = re.compile('^' + '\\t*' * bool(heredoc['dash']) + re.escape(delimiter) + closing, re.MULTILINE).search(command, index)
                     expands = heredoc['bare'] and not heredoc['escape']
-                    if not end or (outer and command[end.end() - 1] == ')') or (expands and EXPANSION.search(command, index, end.start())):
+                    if not end or not end[0].endswith(delimiter) or (expands and EXPANSION.search(command, index, end.start())):
                         return command
                     index = end.end()
                 waiting = []
             if leaks():
                 return command
             if token == ')' and outer:
-                start, before, piped, quoted, _ = outer.pop()
+                start, before, piped, quoted, *_ = outer.pop()
             elif token != '\n' or words():
                 pipe = token in ['|', '|&']
                 for word in re.findall(r'[^\s<>]+', ''.join(result[start:])):
@@ -123,7 +128,7 @@ def without_inert_heredocs(command):
                 start, piped = len(result) + 1, pipe
         result.append(token)
         index += len(token)
-    return command if leaks() else ''.join(result)
+    return command if outer or leaks() else ''.join(result)
 
 
 def without_comments(command):
