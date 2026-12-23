@@ -16,11 +16,11 @@ Keep working through reversible steps inside the agreed scope, as /principle-nev
 
 **The user** moves next when the work waits for their answer. End with lettered options, by Format:
 
-- at a point only the user can pass: a merge, mark-ready, deploy, force-push, or production write; a push to a branch someone else owns, or one that would dismiss an approval; a message to a person; a scope, interface, or product decision; a credential, payment, or physical step; a check that still fails after the root-cause fix; or an approval the active workflow keeps;
+- at a point only the user can pass: a merge, mark-ready, deploy, force-push, or production write; a push to someone else's branch, or one dismissing a person's approval or a required one its App won't renew; a message to a person; a scope, interface, or product decision; a credential, payment, or physical step; a check still failing after the root-cause fix; or an approval the active workflow keeps;
 - after answering a question or a read-only request, when a follow-up needs their choice; or
 - when only CI, bots, other people's reviews, or threads you didn't start are left, and nothing you started will wake you.
 
-When the user's answer is needed while your own work runs, say in one line what still runs, then end with options.
+When the user's answer is needed while your own work runs, say in one line what runs, then give options.
 
 **Nobody** moves next when no found work is left to do or offer: an unblocked defect, cleanup, or follow-up seen in this task, named with its effect, not one you'd go looking for. Do it now if reversible and in scope; offer the rest as `a` unless Leave out drops it or Workflow handoffs says otherwise. Otherwise end with **Done**, without options, and one line naming each open item and why it's open, or that none is. A finished stage whose next stage waits on the user's go ends with options instead, as Workflow handoffs lists.
 
