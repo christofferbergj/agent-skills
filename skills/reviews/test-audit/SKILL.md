@@ -83,11 +83,11 @@ Repair the recorded test defects. Fix flakiness at its cause while preserving as
 
 Before replacing a fixture or double, check which failures the replacement would miss. For example, a fixed answer can hide a caller dropping an argument. Check the relevant inputs instead of copying the implementation. Before regenerating a snapshot that fails in CI, reproduce the mismatch on the failing job's OS and runtime.
 
-Remove newly unused fixtures, imports, snapshots, helpers, and setup. Preserve support used by other packages. Keep test discovery and existing CI routing correct when moving tests; do not weaken gates or quarantine tests to make the result green.
+Remove obsolete setup from the tests you change, and newly unused fixtures, imports, snapshots, helpers, and setup. Preserve support used by other packages. Keep test discovery and existing CI routing correct when moving tests; do not weaken gates or quarantine tests to make the result green.
 
 For any new or rewritten test, answer the value questions in Step 3, then ask what wrong implementation would still pass. Review the existing cases for that behavior as a group first, and treat nearby code as an example, not a template. Extend an existing test before adding a new one, and add a layer only for a distinct failure existing coverage misses. Skip runtime assertions that only repeat a type guarantee. If a test needs many internal mocks, try the next public interface or propose a design change before adding scaffolding. For a bug regression, demonstrate failure on the pre-fix behavior for the intended reason where feasible, then success after the fix. If that cannot be run, record the unverified claim.
 
-Complete when every authorized decision is applied or explicitly blocked, unique cases have an owner, and newly unused support is removed without affecting shared consumers.
+Complete when every authorized decision is applied or explicitly blocked, unique cases have an owner, and obsolete setup in changed tests and newly unused support are removed without affecting shared consumers.
 
 ## 5. Validate preservation
 
