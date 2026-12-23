@@ -33,7 +33,7 @@ Give each subagent the scope, applicable instructions, and Step 3 criteria. Requ
 
 Identify unit, component, integration, contract, end-to-end, visual, property, architecture, and tooling tests actually present, including colocated tests and embedded examples executed by CI. Record shared fixtures and cross-package consumers. Exclude generated or vendored files only with a stated reason; inspect their generators or owning tests when relevant.
 
-Record the starting revision and working-tree state when available. Run the relevant baseline commands before editing, using the same environment and selection intended for final validation. For this baseline and for the final runs, record each suite's duration from an uncached run, and its slowest files where the runner reports them. Distinguish test duration, wall time, and CI job time. Distinguish product failures, flaky results, infrastructure failures, skipped tests, and tests not run. Investigate pre-existing failures while preserving meaningful coverage. Continue static inspection and independent work when execution is unavailable.
+Record the starting revision and working-tree state when available. Run the relevant baseline commands before editing, using the same environment and selection intended for final validation. For this baseline and for the final runs, record each suite's duration from an uncached run, and its slowest files where the runner reports them. Distinguish test duration, wall time, and CI job time. Measure expensive new setup, a suspected slowdown, or a performance claim separately. Distinguish product failures, flaky results, infrastructure failures, skipped tests, and tests not run. Investigate pre-existing failures while preserving meaningful coverage. Continue static inspection and independent work when execution is unavailable.
 
 Complete when discovery results are reconciled and the requested scope has an inventory, discovered commands, and baseline results or explicit execution limits.
 
@@ -77,7 +77,7 @@ Complete when every in-scope test or distinct case group has a decision and evid
 
 ## 4. Apply cleanup by behavior
 
-Group edits by the behavior or subsystem that owns them. Transfer unique cases before deleting their old home. Choose table-driven cases or shared fixtures for readability and stable setup rather than line reduction alone, and keep each distinct scenario visible.
+Group edits by the behavior or subsystem that owns them. Transfer unique cases before deleting their old home. When cases repeat the same steps with different inputs, share the steps and keep each distinct scenario visible. Choose table-driven cases or shared fixtures for readability and stable setup rather than line reduction alone.
 
 Repair the recorded test defects. Fix flakiness at its cause while preserving assertions and meaningful scenarios; retries are not a substitute for that repair, and a longer timeout only buys time until the repair lands. The fix must hold on very slow and very fast machines, so wait on the real completion condition, not elapsed time. In asynchronous end-to-end tests, wait for the required observable state using the harness's bounded wait; an action returning does not prove its downstream work completed.
 
@@ -85,7 +85,7 @@ Before replacing a fixture or double, check which failures the replacement would
 
 Remove newly unused fixtures, imports, snapshots, helpers, and setup. Preserve support used by other packages. Keep test discovery and existing CI routing correct when moving tests; do not weaken gates or quarantine tests to make the result green.
 
-For any new or rewritten test, answer the value questions in Step 3. Extend an existing test before adding a new one. Skip runtime assertions that only repeat a type guarantee. If a test needs many internal mocks, try the next public interface or propose a design change before adding scaffolding. For a bug regression, demonstrate failure on the pre-fix behavior for the intended reason where feasible, then success after the fix. If that cannot be run, record the unverified claim.
+For any new or rewritten test, answer the value questions in Step 3, then ask what wrong implementation would still pass. Extend an existing test before adding a new one, and add a layer only for a distinct failure existing coverage misses. Skip runtime assertions that only repeat a type guarantee. If a test needs many internal mocks, try the next public interface or propose a design change before adding scaffolding. For a bug regression, demonstrate failure on the pre-fix behavior for the intended reason where feasible, then success after the fix. If that cannot be run, record the unverified claim.
 
 Complete when every authorized decision is applied or explicitly blocked, unique cases have an owner, and newly unused support is removed without affecting shared consumers.
 
