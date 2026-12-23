@@ -10,8 +10,8 @@
  * reads `ready`.
  *
  * Prints one line per unfinished item, then a last `verdict:` line:
- *   person   something waits on a person; hand the PR back (exit 2). A required review reads `person`
- *            even when a GitHub App owes it, since GitHub doesn't say whether the App will approve
+ *   person   something waits on a person; hand the PR back (exit 2), unless that is a review a GitHub
+ *            App has yet to give, which GitHub's data doesn't tell apart
  *   threads  address the unresolved review threads (exit 1)
  *   failed   a check failed; fix it or report it (exit 1)
  *   running  a check is still running; keep the watch (exit 0)
