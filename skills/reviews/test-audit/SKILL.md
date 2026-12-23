@@ -33,7 +33,7 @@ Give each subagent the scope, applicable instructions, and Step 3 criteria. Requ
 
 Identify unit, component, integration, contract, end-to-end, visual, property, architecture, and tooling tests actually present, including colocated tests and embedded examples executed by CI. Record shared fixtures and cross-package consumers. Exclude generated or vendored files only with a stated reason; inspect their generators or owning tests when relevant.
 
-Record the starting revision and working-tree state when available. Run the relevant baseline commands before editing, using the same environment and selection intended for final validation. For this baseline and for the final runs, record each suite's duration from an uncached run, and its slowest files where the runner reports them. Distinguish product failures, flaky results, infrastructure failures, skipped tests, and tests not run. Investigate pre-existing failures while preserving meaningful coverage. Continue static inspection and independent work when execution is unavailable.
+Record the starting revision and working-tree state when available. Run the relevant baseline commands before editing, using the same environment and selection intended for final validation. For this baseline and for the final runs, record each suite's duration from an uncached run, and its slowest files where the runner reports them. Distinguish test duration, wall time, and CI job time. Distinguish product failures, flaky results, infrastructure failures, skipped tests, and tests not run. Investigate pre-existing failures while preserving meaningful coverage. Continue static inspection and independent work when execution is unavailable.
 
 Complete when discovery results are reconciled and the requested scope has an inventory, discovered commands, and baseline results or explicit execution limits.
 
@@ -77,9 +77,11 @@ Complete when every in-scope test or distinct case group has a decision and evid
 
 ## 4. Apply cleanup by behavior
 
-Group edits by the behavior or subsystem that owns them. Transfer unique cases before deleting their old home. Choose table-driven cases or shared fixtures for readability and stable setup rather than line reduction alone.
+Group edits by the behavior or subsystem that owns them. Transfer unique cases before deleting their old home. Choose table-driven cases or shared fixtures for readability and stable setup rather than line reduction alone, and keep each distinct scenario visible.
 
 Repair the recorded test defects. Fix flakiness at its cause while preserving assertions and meaningful scenarios; retries are not a substitute for that repair, and a longer timeout only buys time until the repair lands. The fix must hold on very slow and very fast machines, so wait on the real completion condition, not elapsed time. In asynchronous end-to-end tests, wait for the required observable state using the harness's bounded wait; an action returning does not prove its downstream work completed.
+
+Before replacing a fixture or double, check which failures the replacement would miss. For example, a fixed answer can hide a caller dropping an argument. Check the relevant inputs instead of copying the implementation. Before regenerating a snapshot that fails in CI, reproduce the mismatch on the failing job's OS and runtime.
 
 Remove newly unused fixtures, imports, snapshots, helpers, and setup. Preserve support used by other packages. Keep test discovery and existing CI routing correct when moving tests; do not weaken gates or quarantine tests to make the result green.
 
@@ -119,7 +121,7 @@ Complete when the user can distinguish completed work from unresolved decisions 
 
 Search for these leads, then apply Step 3 before deciding:
 
-- Expected values computed by the same code under test; assertions comparing a declaration with a copy of itself.
+- Expected values computed by the same code under test, or read from an input that code can change; assertions comparing a declaration with a copy of itself.
 - Mocks or fixtures that supply the behavior or result the production path should produce.
 - Persistence asserted against a store path the production code never writes.
 - Capability flags asserted instead of the promised delivery or acknowledgement.
