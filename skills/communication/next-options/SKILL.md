@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Next options
 
-The user skims replies and answers a choice with a letter. Follow these rules on every reply to the user for the rest of the conversation, until they ask for normal replies. A delegated task reports to its coordinator in the shape its brief asks for, without options.
+The user skims replies and answers a choice with a letter. Follow these rules on every reply to the user until they ask for normal replies. A delegated task reports to its coordinator in the shape its brief asks for, without options.
 
 ## Pick the ending
 
@@ -40,8 +40,8 @@ When the user's answer is needed while your own work runs, say in one line what 
 - **`a` is the recommendation**: bold only its option text and add the italic tag. Name every push, post, PR, or issue it or a found-work `b` creates. `a` creates no issue, messages no person, and changes no PR's state unless the user asked for that this session, apart from /babysit-and-ship, the /thermos line, and replies to review comments on the user's PRs.
 - **Each option** leads with its exact slash skill or named flow, then — and the action in plain words. Chain skills in run order with → and mark conditional steps. For direct actions, omit the label. Name each item in options, summaries, and handoffs. Check PR, CI, thread, or issue state this turn and drop moot options.
 - **Do it yourself**: an option is never a step for the user while a CLI, an MCP server such as Executor, or computer control could do it. Hand over only credentials, payment, or physical actions, and say why.
-- **Waiting**: when the next step waits on CI, bots, builds, or other threads, do the next independent work in scope first.
-- **Manual checks**: before ending a PR watch turn, run `node ~/.agents/skills/next-options/scripts/pr-waiting-on.ts <PR>` (or this skill's copy). Count a review an App still owes the head as `running`, then redo the verdict. On any `person`, stop the watch (`unwatch_pull_request` in T3 Code), link each item only the user can clear and end with options. On `threads`, address them within the user's grant, or offer to. Ignore `info` for waiting. On `ready`, merging needs the user's go unless a workflow such as /babysit-and-ship holds it and clears its own gates.
+- **Waiting**: when the next step waits on CI, bots, builds, or other threads, do independent work in scope first.
+- **Manual checks**: before ending a PR watch turn, run `node ~/.agents/skills/next-options/scripts/pr-waiting-on.ts <PR>` (or this skill's copy). Count a required review an App owes as `running` until it answers the head in a review or comment, then redo the verdict. On any `person`, stop the watch (`unwatch_pull_request` in T3 Code), link what only the user can clear and end with options. On `threads`, address them within the user's grant, or offer to. Ignore `info` for waiting. On `ready`, merging needs the user's go unless a workflow such as /babysit-and-ship holds it and clears its gates.
 - **Leave out** filler such as stop, done, list what's open, or something else, and any option the user passed over in both of the last two lists, including a past `a`, though never /babysit-and-ship.
 
 ## Answers
