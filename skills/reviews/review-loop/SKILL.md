@@ -61,7 +61,7 @@ Lead with the round, the verdict, and reviewer counts, such as `🔴 **Blocked.*
 
 When the loop ends (step 5), the lead names the end in place of the verdict, on the same line as the last round's verdict and the reviewer counts, so a skill that quotes the verdict line carries the end: `✅ **Ended Clean.** Round 2 read Clean. Codex 0 · Claude 0.`, `✅ **Ended Clean.** Round 3 read Needs cleanup, and its local fixes passed their checks unread. Codex 2.`, or `🔴 **Ended unverified.** Closing round read Blocked: 2 findings open at a1b2c3d. Codex 2.` A delta round no reviewer returned has no verdict or rating: its lead reads `Round 2: no review returned` and names what it left unread, and as the closing round, `🔴 **Ended unverified.** Closing round: no review returned for a1b2c3d..e4f5a6b.`
 
-End by offering the next step: fixing and re-reviewing while findings remain and the loop has not ended. Once the loop ends Clean, prove the change works at its final head through /principle-prove-it-works unless that already ran there, then offer the draft PR through /pr when delivery is within the grant.
+End by offering the next step: fixing and re-reviewing while findings remain and the loop has not ended. Once the loop ends Clean, prove the change works at its final head through /principle-prove-it-works unless that already ran there, then open the draft PR through /pr when delivery is within the grant, or offer it otherwise.
 
 **Complete when:** the report alone shows what each reviewer found, what held up, and what happens next.
 

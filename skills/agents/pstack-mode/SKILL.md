@@ -37,7 +37,7 @@ The remaining triggers live only here:
 
 **Just do it.** Use any MCP tool. Reversible work proceeds without asking, and so do ticket updates and evals within the user's existing authorization.
 
-**Always pause** for a merge or a message to a person the user has not asked for this session, and for irreversible writes: force-push to shared branches, deploys, data deletion.
+**Always pause** for a message to a person the user has not asked for this session, for a merge that neither the user's go nor /babysit-and-ship's **Ship by default** covers, and for irreversible writes: force-push to shared branches, deploys, data deletion.
 
 **Session overrides:** "Don't stop" / "going to bed" / "run until done" / "be fully autonomous" → keep going.
 
