@@ -86,7 +86,9 @@ interface RunRow {
 /**
  * Owner messages are typed by message provenance, whatever created the thread: the owner wrote
  * them in the web or mobile client, outside subagent and delegated-task threads. The window
- * applies to message time, so older threads still active in it count.
+ * applies to message time, so older threads still active in it count. T3 Code marks the `/compact`
+ * it sends by itself with `idleCompaction`: that is no owner message, and its run, which writes no
+ * reply, is skipped when pairing the next message with the reply it answers.
  */
 export function extract(db: DatabaseSync, since: string): OwnerMessage[] {
   const messages = db
@@ -99,6 +101,7 @@ export function extract(db: DatabaseSync, since: string): OwnerMessage[] {
        where m.role = 'user' and m.created_at >= ?
          and json_extract(m.payload_json, '$.createdBy') = 'user'
          and json_extract(m.payload_json, '$.creationSource') in ('web', 'mobile')
+         and json_extract(m.payload_json, '$.idleCompaction') is null
          and t.deleted_at is null
          and coalesce(json_extract(t.payload_json, '$.lineage.relationshipToParent'), '') <> 'subagent'
          and t.thread_id not like 'thread:delegated-task:%'
@@ -112,10 +115,14 @@ export function extract(db: DatabaseSync, since: string): OwnerMessage[] {
      from orchestration_v2_projection_runs where run_id = ?`,
   );
   const previousRun = db.prepare(
-    `select run_id runId, status, completed_at completedAt from orchestration_v2_projection_runs
-     where thread_id = ? and requested_at <= ?
-       and coalesce(json_extract(payload_json, '$.userMessageId'), '') <> ?
-     order by ordinal desc limit 1`,
+    `select r.run_id runId, r.status, r.completed_at completedAt
+     from orchestration_v2_projection_runs r
+     left join orchestration_v2_projection_messages m
+       on m.message_id = json_extract(r.payload_json, '$.userMessageId')
+     where r.thread_id = ? and r.requested_at <= ?
+       and coalesce(json_extract(r.payload_json, '$.userMessageId'), '') <> ?
+       and json_extract(m.payload_json, '$.idleCompaction') is null
+     order by r.ordinal desc limit 1`,
   );
   const finalReply = db.prepare(
     `select json_extract(payload_json, '$.text') text from orchestration_v2_projection_messages
