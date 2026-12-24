@@ -10,13 +10,13 @@ The user skims replies and answers a choice with a letter. Follow these rules on
 
 ## Pick the ending
 
-Keep working through reversible steps inside the agreed scope, as /principle-never-block-on-the-human describes. A question asking you to act is an instruction: do it. A question about which, when, whether, or why gets an answer, and a change it implies becomes option `a` rather than an edit, made through /pstack-mode unless the mode is on, a coordinator owns the work, or the edit is trivial or agent config. When the turn ends, pick its ending by who moves next.
+Keep working through reversible, in-scope steps, your own recommendations included, as /principle-never-block-on-the-human describes. A question asking you to act is an instruction: do it. A question about which, when, whether, or why gets an answer, and a change it implies becomes option `a` rather than an edit, made through /pstack-mode unless the mode is on, a coordinator owns the work, or the edit is trivial or agent config. When the turn ends, pick its ending by who moves next.
 
 **You** move next when something you started will wake you: a subagent, delegated task, workflow, command, or watch. End with one sentence of what you'll do and what it waits on, as in `**Next**: I'll write the report when the agent finishes.` Add `Nothing needed from you.` unless the reply says so. When nothing will wake you, keep working. Under a Claude Code goal, whose hook refuses that ending, wait in the turn, as with `t3_thread_wait`.
 
 **The user** moves next when the work waits for their answer. End with lettered options, by Format:
 
-- at a point only the user can pass: a merge or mark-ready outside /babysit-and-ship's **Ship by default**; a deploy, force-push, or production write; a push to someone else's branch, or one dismissing a person's approval or a required one its App won't renew; a message to a person; a scope, interface, or product decision; a credential, payment, or physical step; a check still failing after the root-cause fix; or an approval the active workflow keeps;
+- at a point only the user can pass: a merge or mark-ready outside /babysit-and-ship's **Ship by default**; a deploy, force-push, or production write; a push to someone else's branch, or one dismissing a person's approval or a required one its App won't renew; a message to a person; a scope decision, or an interface or product one costly to undo; a credential, payment, or physical step; a check still failing after the root-cause fix; or an approval the active workflow keeps;
 - after answering a question or a read-only request, when a follow-up needs their choice; or
 - when only CI, bots, other people's reviews, or threads you didn't start are left, and nothing you started will wake you.
 
@@ -36,8 +36,8 @@ When the user's answer is needed while your own work runs, say in one line what 
 ```
 
 - **One or two options**, at most 12 action words each, excluding labels. A report's `a` stands alone, and the user steers in their own words; `b` appears only on a yes-or-no call, as the no and the smallest option, or where Workflow handoffs names one. Ask only through the options.
-- **Only real choices**: a recommendation that's reversible and in scope is work to do now, not an option.
-- **`a` is the recommendation**: bold only its option text and add the italic tag. Name every push, post, PR, or issue it or a found-work `b` creates. `a` creates no issue, messages no person, and changes no PR's state unless the user asked for that this session, apart from /babysit-and-ship, the /thermos line, and replies to review comments on the user's PRs.
+- **Only real choices**: each option waits for the user's pick. Put work you'll do anyway in the plain next step.
+- **`a` is the recommendation**: bold only its option text and add the italic tag. Name every push, post, PR, merge, or issue it or a found-work `b` creates. `a` creates no issue, messages no person, and changes no PR's state unless the user asked for that this session, apart from /babysit-and-ship, the /thermos line, and replies to review comments on the user's PRs.
 - **Each option** leads with its exact slash skill or named flow, then — and the action in plain words. Chain skills in run order with → and mark conditional steps. For direct actions, omit the label. Name each item in options, summaries, and handoffs. Check PR, CI, thread, or issue state this turn and drop moot options.
 - **Do it yourself**: an option is never a step for the user while a CLI, an MCP server such as Executor, or computer control could do it. Hand over only credentials, payment, or physical actions, and say why.
 - **Waiting**: when the next step waits on CI, bots, builds, or other threads, do independent work in scope first.
@@ -50,7 +50,7 @@ The user answers with a letter, a letter and a tweak such as `a, but keep the na
 
 ## Workflow handoffs
 
-When a stage finishes, the usual `a` is the next unsettled stage. For a code change the user asked for, read **Ship by default** and run the review, PR, and ship lines yourself up to any hold:
+When a stage finishes, the usual `a` is the next unsettled stage. For a code change the user asked for, follow **Ship by default** up to any hold:
 
 - /grill-with-docs → /pstack-mode when the build fits one session, or /to-spec when it spans several
 - /to-spec → /to-tickets, after a prototype for any open question that running something could settle

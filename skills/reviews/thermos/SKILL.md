@@ -1,6 +1,6 @@
 ---
 name: thermos
-description: "Run parallel correctness and maintainability reviews of a change, then combine the findings. Use only when the user names /thermos or picks an option naming it, not for a general review request."
+description: "Run parallel correctness and maintainability reviews of a change, then combine the findings. Use only when the user names /thermos, picks an option naming it, or /babysit-and-ship's Ship by default calls for it, not for a general review request."
 ---
 
 # Thermos
