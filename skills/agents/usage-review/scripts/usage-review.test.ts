@@ -58,6 +58,7 @@ function fixture() {
     text: string,
     source = "web",
     createdBy = role === "user" ? "user" : "agent",
+    idleCompaction?: "onReturn" | "beforeCacheExpires",
   ) =>
     db
       .prepare("insert into orchestration_v2_projection_messages values (?, ?, ?, ?, ?, ?)")
@@ -67,7 +68,7 @@ function fixture() {
         runId,
         role,
         at,
-        JSON.stringify({ text, createdBy, creationSource: source }),
+        JSON.stringify({ text, createdBy, creationSource: source, idleCompaction }),
       );
   return { db, thread, run, message };
 }
@@ -107,6 +108,44 @@ test("owner messages are typed as request, answer, steer, and unpaired", () => {
     "a finished run without a reply is never paired with an older one",
   );
   assert.equal(rows[4].previousRunStatus, "cancelled");
+});
+
+test("a compaction T3 starts by itself is no owner message, and the message after it answers the reply before it", () => {
+  const { db, thread, run, message } = fixture();
+  thread("t");
+  run("r1", "t", "completed", "2026-11-01T10:00:00Z", "2026-11-01T10:05:00Z", "u1");
+  message("u1", "t", "r1", "user", "2026-11-01T10:00:00Z", "build it");
+  message("a1", "t", "r1", "assistant", "2026-11-01T10:04:00Z", MENU);
+  // T3 compacts as the owner returns, so their message lands while that run is active.
+  run("r2", "t", "completed", "2026-11-01T12:00:00Z", "2026-11-01T12:01:00Z", "c2");
+  message("c2", "t", "r2", "user", "2026-11-01T12:00:00Z", "/compact", "web", "user", "onReturn");
+  run("r3", "t", "completed", "2026-11-01T12:00:01Z", "2026-11-01T12:05:00Z", "u3");
+  message("u3", "t", "r3", "user", "2026-11-01T12:00:01Z", "b");
+  message("a3", "t", "r3", "assistant", "2026-11-01T12:04:00Z", MENU);
+  // It also compacts an idle thread before the cache expires.
+  run("r4", "t", "completed", "2026-11-01T12:55:00Z", "2026-11-01T12:56:00Z", "c4");
+  message(
+    "c4",
+    "t",
+    "r4",
+    "user",
+    "2026-11-01T12:55:00Z",
+    "/compact",
+    "server",
+    "agent",
+    "beforeCacheExpires",
+  );
+  run("r5", "t", "completed", "2026-11-01T13:30:00Z", "2026-11-01T13:31:00Z", "u5");
+  message("u5", "t", "r5", "user", "2026-11-01T13:30:00Z", "a");
+
+  assert.deepEqual(
+    extract(db, "2026-11-01T00:00:00Z").map((r) => [r.messageId, r.interaction, r.ending?.kind]),
+    [
+      ["u1", "request", undefined],
+      ["u3", "answer", "options"],
+      ["u5", "answer", "options"],
+    ],
+  );
 });
 
 test("the corpus keeps owner messages in agent-created roots and drops subagents and server messages", () => {
