@@ -50,7 +50,7 @@ The user answers with a letter, a letter and a tweak such as `a, but keep the na
 
 ## Workflow handoffs
 
-For a code change the user asked for, read /babysit-and-ship and follow its **Ship by default**. Otherwise, when a stage finishes, the usual `a` is the next unsettled stage:
+For a code change the user asked for, read /babysit-and-ship and follow its **Ship by default**. Otherwise, the usual `a` is the next unsettled stage:
 
 - /grill-with-docs → /pstack-mode when the build fits one session, or /to-spec when it spans several
 - /to-spec → /to-tickets, after a prototype for any open question that running something could settle
