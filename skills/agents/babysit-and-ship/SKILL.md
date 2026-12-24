@@ -1,11 +1,25 @@
 ---
 name: babysit-and-ship
-description: Takes a PR or stack through to merged, with Pstack's independent verifier before each merge. Use when the user asks to babysit a PR and merge it, to merge it once it's good to go and CI is green, or picks the babysit-and-ship option.
+description: Takes a PR or stack through to merged, with Pstack's independent verifier before each merge. Use when the user asks to babysit a PR and merge it, to merge it once it's good to go and CI is green, or picks the babysit-and-ship option, and when a code change the user asked for has a PR to ship by default.
 ---
 
 # Babysit and ship
 
-The user's request is their go to mark the PR ready and merge it. That go does not cover a PR whose /review-loop ended unverified: show the user its open findings or what no reviewer has read, and merge only once the loop ends Clean. The work runs through two playbooks of the installed /pstack-mode skill: read `~/.agents/skills/pstack-mode/playbooks/babysit.md` and `shipping.md` beside it (or in the `playbooks/` folder of /pstack-mode, if installed elsewhere), and follow them except where a step below says otherwise. In a coordinator thread, the coordinator's merge step owns this go instead.
+The user's go to mark the PR ready and merge it is a request to ship it, or **Ship by default** below. That go does not cover a PR whose /review-loop ended unverified: show the user its open findings or what no reviewer has read, and merge only once the loop ends Clean. The work runs through two playbooks of the installed /pstack-mode skill: read `~/.agents/skills/pstack-mode/playbooks/babysit.md` and `shipping.md` beside it (or in the `playbooks/` folder of /pstack-mode, if installed elsewhere), and follow them except where a step below says otherwise. In a coordinator thread, the coordinator's merge step owns this go instead.
+
+## Ship by default
+
+A request to change code is also the user's go to ship the PRs you open for it: review, fix, mark ready, merge, and confirm live without offering any of those steps. Hold a PR when one of these applies, or when you can't tell whether it does:
+
+- **Earlier stop**: the user asked for less, such as a draft PR, a prototype, or "don't ship"; or the workflow, brief, or scheduled prompt running the work keeps the merge.
+- **Visible**: it redesigns something users see, or changes what a client sees and has yet to accept. A fix that restores the intended look is neither.
+- **Exposure**: it changes a feature flag, a rollout, production data, or access.
+- **Dependency**: it needs a change, such as a backend release, that isn't on production.
+- **Someone else's**: another person owns the PR or its branch.
+
+For a held PR, finish every step before the hold, then offer the ship as `a` and name the hold. The user's go for that PR clears it.
+
+## Steps
 
 Work one frontier, the lowest unmerged PR, at a time through steps 1 to 3, then repeat them for the next frontier until every PR has merged.
 
@@ -17,5 +31,6 @@ Work one frontier, the lowest unmerged PR, at a time through steps 1 to 3, then 
 3. **Ship.** Run Shipping for the frontier. Immediately before merging, repeat both reads in step 2 against the verified head. If either read fails, the head changes, or any blocker or untriaged report appears, return to step 2. Merge with `--match-head-commit <verified sha>` so only the verified head lands. Complete when it reads merged into trunk.
 4. **Loop back on a failed verdict.** Fix a `FAIL` on the PR's own branch and return to step 2 for that PR. When two fixes for the same verifier finding have failed, apply /principle-attack-the-premise before the next one.
 5. **Stop where only the user can act.** Stop the watch or loop and bring the user each item with its link: a required human approval; a check that waits on a person, such as a Chromatic baseline; a bot finding Babysit's triage classes as `ask`; a rebase Babysit reports instead of making; a push to a branch someone else owns, or one that would dismiss a person's approval or a required one its App won't renew, where an App's review has `user.type` `Bot` in `gh api --paginate repos/<owner>/<repo>/pulls/<n>/reviews`; and a check that still fails after the root-cause fix. When the user answers, resume at step 2.
+6. **Confirm it's live.** Where a merge deploys to production, wait until the deployment holding the merge commit succeeds, then check the change there. Where it doesn't, say what still has to happen, and start no deploy. When the change broke production, lead the reply with it and offer the revert as `a`.
 
-**Complete when** every PR reads merged into trunk, every watch or loop you started is stopped, and the reply is Shipping's.
+**Complete when** every PR reads merged into trunk, every watch or loop you started is stopped, and the reply is Shipping's plus what is live.
