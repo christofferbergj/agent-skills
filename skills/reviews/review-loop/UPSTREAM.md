@@ -38,7 +38,7 @@ Adopted principles:
 - A convention finding whose only fix needs a cast or a lint suppression is a follow-up rather than a fix, and a cheaper fix is applied as usual.
 - The counterpart's brief is the whole review: it loads no review skill, and it carries upstream's shared lenses, tracing with real inputs, a second run, and every caller of a shared helper, a claim check, and a duplicate search outside the diff, by naming /thermo-nuclear-review's rubric and pasting /code-review's Standards and Spec checks, where those lenses now live.
 - For code, the counterpart rates the whole change 1-10 with what cost the most: the worst finding sets the band, scope, test proof, and readability pick its half, and the rating changes no verdict or severity. The round takes the Code pass's rating, the counterpart's or its alternate's, moved to the worst kept finding's band when a finding it rests on was dropped, and the report and the coordinator's merge card show it beside the change's size.
-- After the loop ends Clean, the change is proved to work at its final head before the PR is offered, unless that proof already ran there. Upstream recommends its verify-work skill as the next step; here /principle-prove-it-works is work the agent does anyway, so it runs rather than being recommended.
+- After the loop ends Clean, the change is proved to work at its final head before the PR is opened or offered, unless that proof already ran there. Upstream recommends its verify-work skill as the next step; here /principle-prove-it-works is work the agent does anyway, so it runs rather than being recommended.
 
 Departures:
 
