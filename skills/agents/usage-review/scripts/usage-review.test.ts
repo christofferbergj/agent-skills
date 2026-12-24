@@ -136,7 +136,10 @@ test("a compaction T3 starts by itself is no owner message, and the message afte
     "beforeCacheExpires",
   );
   run("r5", "t", "completed", "2026-11-01T13:30:00Z", "2026-11-01T13:31:00Z", "u5");
-  message("u5", "t", "r5", "user", "2026-11-01T13:30:00Z", "a");
+  // One the owner types stays theirs, and its run counts as the one before the next message.
+  message("u5", "t", "r5", "user", "2026-11-01T13:30:00Z", "/compact");
+  run("r6", "t", "completed", "2026-11-01T14:00:00Z", "2026-11-01T14:01:00Z", "u6");
+  message("u6", "t", "r6", "user", "2026-11-01T14:00:00Z", "a");
 
   assert.deepEqual(
     extract(db, "2026-11-01T00:00:00Z").map((r) => [r.messageId, r.interaction, r.ending?.kind]),
@@ -144,6 +147,7 @@ test("a compaction T3 starts by itself is no owner message, and the message afte
       ["u1", "request", undefined],
       ["u3", "answer", "options"],
       ["u5", "answer", "options"],
+      ["u6", "unpaired", undefined],
     ],
   );
 });
