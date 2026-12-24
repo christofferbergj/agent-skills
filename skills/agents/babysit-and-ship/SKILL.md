@@ -15,7 +15,7 @@ When the user asks you for a code change, that is also their go to ship the PRs 
 - **Handed down**: the work came from a workflow, brief, or scheduled prompt that doesn't itself grant the merge.
 - **Visible**: it redesigns something users see, or changes what a client sees and has yet to accept. A fix that restores the intended look is neither.
 - **Exposure**: it changes a feature flag, a rollout, production data, or access.
-- **Dependency**: it needs a change, such as a backend release, that isn't on production and that this request doesn't ship first.
+- **Dependency**: it needs a change, such as a backend release, that won't be live when this PR goes live.
 - **Someone else's**: another person owns the PR or its branch.
 
 For a held PR, still run the review, draft PR, and /thermos as far as the request allows, start none of the steps below, then offer the ship as `a` and name the hold. The user's go for that PR clears it.
