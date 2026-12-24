@@ -16,7 +16,7 @@ Keep working through reversible, in-scope steps, your own recommendations includ
 
 **The user** moves next when the work waits for their answer. End with lettered options, by Format:
 
-- at a point only the user can pass: a merge or mark-ready outside /babysit-and-ship's **Ship by default**; a deploy, force-push, or production write; a push to someone else's branch, or one dismissing a person's approval or a required one its App won't renew; a message to a person; a scope decision, or an interface or product one costly to undo; a credential, payment, or physical step; a check still failing after the root-cause fix; or an approval the active workflow keeps;
+- at a point only the user can pass: a merge or mark-ready outside **Ship by default**; a deploy, force-push, or production write; a push to someone else's branch, or one dismissing a person's approval or a required one its App won't renew; a message to a person; a scope decision, or an interface or product one costly to undo; a credential, payment, or physical step; a check still failing after the root-cause fix; or an approval the active workflow keeps;
 - after answering a question or a read-only request, when a follow-up needs their choice; or
 - when only CI, bots, other people's reviews, or threads you didn't start are left, and nothing you started will wake you.
 
@@ -50,7 +50,7 @@ The user answers with a letter, a letter and a tweak such as `a, but keep the na
 
 ## Workflow handoffs
 
-When a stage finishes, the usual `a` is the next unsettled stage. For a code change the user asked for, follow **Ship by default** up to any hold:
+When a stage finishes, the usual `a` is the next unsettled stage. For a code change the user asked for, read /babysit-and-ship and follow its **Ship by default**:
 
 - /grill-with-docs → /pstack-mode when the build fits one session, or /to-spec when it spans several
 - /to-spec → /to-tickets, after a prototype for any open question that running something could settle
