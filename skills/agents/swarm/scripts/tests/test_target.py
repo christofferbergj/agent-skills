@@ -38,6 +38,7 @@ class TargetResolution(unittest.TestCase):
         self.day.mkdir(parents=True)
         self.config=self.home/'config.json'
         self.config.write_text(json.dumps(CONFIG))
+        self.t3_home=''
         self.credits=None
         self.fetches=0
         self.limits=None
@@ -62,7 +63,7 @@ class TargetResolution(unittest.TestCase):
     def run_target(self,role,parent='claude-code',now=NOW,mac=True,extra=()):
         stream=StringIO()
         target.read_rate_limits.cache_clear()
-        with patch.dict(os.environ,{'PSTACK_CONFIG':str(self.config),'CODEX_HOME':str(self.home),'XDG_CACHE_HOME':str(self.home/'cache')}),patch.object(sys,'argv',['target.py','--parent',parent,*extra,role]),patch.object(target.time,'time',return_value=now),patch.object(target,'fetch_reset_credits',self.fetch),patch.object(target,'app_server_call',self.read_limits),patch.object(target,'has_mac_desktop',return_value=mac),redirect_stdout(stream):
+        with patch.dict(os.environ,{'HOME':str(self.home),'T3CODE_HOME':self.t3_home,'PSTACK_CONFIG':str(self.config),'CODEX_HOME':str(self.home),'XDG_CACHE_HOME':str(self.home/'cache')}),patch.object(sys,'argv',['target.py','--parent',parent,*extra,role]),patch.object(target.time,'time',return_value=now),patch.object(target,'fetch_reset_credits',self.fetch),patch.object(target,'app_server_call',self.read_limits),patch.object(target,'has_mac_desktop',return_value=mac),redirect_stdout(stream):
             self.assertEqual(target.main(),0)
         return json.loads(stream.getvalue())
 
@@ -319,7 +320,7 @@ class TargetResolution(unittest.TestCase):
         self.assertEqual((result['usage']['left'], result['serviceTier']), (47, 'default'))
 
     def write_t3_reading(self, used, checked='2026-10-24T22:00:00.000Z', instance='codex', driver='codex', account='account-a', window='primary', home='.t3', **usage):
-        """Cache T3 Code's reading and return an environment whose user folder is the test's, signed in to account-a."""
+        """Sign Codex in to account-a and cache T3 Code's reading of the account."""
         caches = self.home / home / 'caches'
         caches.mkdir(parents=True, exist_ok=True)
         resets = datetime.fromtimestamp(MIDWEEK, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
@@ -327,19 +328,23 @@ class TargetResolution(unittest.TestCase):
         usage = {'checkedAt': checked, 'windows': [window], **usage}
         (caches / f'{instance}.json').write_text(json.dumps({'driver': driver, 'auth': {'workspaceId': account}, 'usageLimits': usage}))
         (self.home / 'auth.json').write_text(json.dumps({'tokens': {'account_id': 'account-a'}}))
-        return patch.dict(os.environ, {'HOME': str(self.home), 'T3CODE_HOME': '' if home == '.t3' else f'~/{home}'})
 
     def test_newer_t3_reading_replaces_a_spent_log_after_an_early_reset(self):
         self.log('a.jsonl', event(100, resets=MIDWEEK))
-        for home in ('.t3', 'moved'):
-            with self.subTest(home), self.write_t3_reading(0, home=home):
-                result = self.run_target('review-full')
-                self.assertEqual((result['run'], result['usage']), ('codex', {'left': 100, 'seenAt': '2026-10-24T22:00:00.000Z'}))
+        self.write_t3_reading(0)
+        result = self.run_target('review-full')
+        self.assertEqual((result['run'], result['usage']), ('codex', {'left': 100, 'seenAt': '2026-10-24T22:00:00.000Z'}))
+
+    def test_t3code_home_moves_the_readings(self):
+        self.t3_home = '~/moved'
+        self.write_t3_reading(20, home='moved')
+        self.assertEqual(self.run_target('review-full')['usage']['left'], 80)
 
     def test_either_window_of_a_newer_t3_reading_is_paced_like_a_log(self):
         self.log('a.jsonl', event(10, resets=MIDWEEK))
         for window in ('primary', 'secondary'):
-            with self.subTest(window), self.write_t3_reading(53, window=window):
+            with self.subTest(window):
+                self.write_t3_reading(53, window=window)
                 result = self.run_target('review-full')
                 self.assertEqual((result['usage']['left'], result['serviceTier']), (47, 'default'))
 
@@ -351,34 +356,33 @@ class TargetResolution(unittest.TestCase):
             ('2026-10-24T21:00:00.000Z', 'fallback'),
             ('2026-10-24T21:00:00.001Z', 'codex'),
         ):
-            with self.subTest(checked), self.write_t3_reading(0, checked=checked):
+            with self.subTest(checked):
+                self.write_t3_reading(0, checked=checked)
                 self.assertEqual(self.run_target('review-full')['run'], run)
 
     def test_only_the_signed_in_accounts_t3_reading_counts(self):
         self.log('a.jsonl', event(96))
         self.write_t3_reading(0, instance='codex', account='account-b')
-        with self.write_t3_reading(0, instance='unnamed', account=None):
-            self.assertEqual(self.run_target('review-full')['run'], 'fallback')
-            (self.home / 'auth.json').unlink()
-            self.assertEqual(self.run_target('review-full')['run'], 'fallback')
-        with self.write_t3_reading(20, instance='codex-work'):
-            for role in ('review-full', 'computer-use'):
-                self.assertEqual(self.run_target(role)['usage']['left'], 80, role)
+        self.write_t3_reading(0, instance='unnamed', account=None)
+        self.assertEqual(self.run_target('review-full')['run'], 'fallback')
+        (self.home / 'auth.json').unlink()
+        self.assertEqual(self.run_target('review-full')['run'], 'fallback')
+        self.write_t3_reading(20, instance='codex-work')
+        for role in ('review-full', 'computer-use'):
+            self.assertEqual(self.run_target(role)['usage']['left'], 80, role)
 
     def test_a_spent_window_decides_beside_a_fresh_one_in_t3s_reading(self):
-        with self.write_t3_reading(0, windows=[{'id': 'primary', 'usedPercent': 0}, {'id': 'secondary', 'usedPercent': 100}]):
-            self.assertEqual(self.run_target('review-full')['run'], 'fallback')
+        self.write_t3_reading(0, windows=[{'id': 'primary', 'usedPercent': 0}, {'id': 'secondary', 'usedPercent': 100}])
+        self.assertEqual(self.run_target('review-full')['run'], 'fallback')
 
     def test_the_newest_of_an_accounts_t3_readings_decides(self):
-        for newest in ('codex', 'codex-work'):
-            for instance in ('codex', 'codex-work'):
-                spent = instance == newest
-                env = self.write_t3_reading(100 if spent else 0, instance=instance, checked=f'2026-10-24T2{2 + spent}:00:00.000Z')
-            with self.subTest(newest), env:
+        for spent, fresh in (('codex', 'codex-work'), ('codex-work', 'codex')):
+            with self.subTest(spent):
+                self.write_t3_reading(0, instance=fresh)
+                self.write_t3_reading(100, instance=spent, checked='2026-10-24T23:00:00.000Z')
                 self.assertEqual(self.run_target('review-full')['run'], 'fallback')
 
-    def test_unusable_t3_readings_leave_the_log_in_charge(self):
-        self.log('a.jsonl', event(20))
+    def test_an_unusable_t3_reading_leaves_usage_unknown(self):
         cases = (
             {'unavailable': {'reason': 'timeout'}},
             {'driver': 'claudeAgent'},
@@ -388,11 +392,18 @@ class TargetResolution(unittest.TestCase):
             {'windows': [7, {'id': 'primary', 'usedPercent': 'none'}, {'id': 'other', 'usedPercent': 1}]},
         )
         for case in cases:
-            with self.subTest(case), self.write_t3_reading(100, **case):
-                self.assertEqual(self.run_target('review-full')['usage']['left'], 80)
-        with self.write_t3_reading(100):
-            (self.home / '.t3' / 'caches' / 'codex.json').write_text('{not json')
-            self.assertEqual(self.run_target('review-full')['usage']['left'], 80)
+            with self.subTest(case):
+                self.write_t3_reading(100, **case)
+                self.assertIn('unknown', self.run_target('review-full')['note'])
+        (self.home / '.t3' / 'caches' / 'codex.json').write_text('{not json')
+        self.assertIn('unknown', self.run_target('review-full')['note'])
+
+    def test_a_t3_reading_without_the_plans_windows_or_an_unreadable_folder_leaves_the_log_in_charge(self):
+        self.log('a.jsonl', event(20))
+        self.write_t3_reading(100, window='other')
+        self.assertEqual(self.run_target('review-full')['usage']['left'], 80)
+        self.t3_home = 'x' * 300
+        self.assertEqual(self.run_target('review-full')['usage']['left'], 80)
 
     def test_inaccessible_archive_entry_preserves_active_usage(self):
         self.log('active.jsonl', event(53, resets=MIDWEEK))

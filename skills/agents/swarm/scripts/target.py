@@ -35,15 +35,14 @@ cross-vendor target becomes run "fallback", except with --review-loop, which req
 With creditReserve set, which has no default because credits cost money, a cross-vendor Codex target that would
 fall back, or whose window is empty, runs at "default" speed instead while the account's ChatGPT
 credits are above that reserve, and falls back at or below it or when the balance can't be read.
-`codex app-server` gives the balance at each such dispatch, so work already running, or a run this
-machine's logs still show plan usage for, can go below it. The balance itself is never printed,
+`codex app-server` gives the balance at each such dispatch, so work already running, or a run
+whose newest snapshot still shows plan usage, can go below it. The balance itself is never printed,
 because callers publish the note and the reason.
 Usage comes from the newest local snapshot across $CODEX_HOME/sessions,
 $CODEX_HOME/archived_sessions, and T3 Code's own readings in $T3CODE_HOME/caches (default
-~/.t3/caches) of the account $CODEX_HOME is signed in to. T3 refreshes its reading while one of its
-windows is in use, without a Codex run, so it can show an early reset or another machine's use that
-the logs miss. Banked resets come from
-`codex app-server`, cached for an hour per Codex account, and are read only when a window is
+~/.t3/caches) of the account $CODEX_HOME is signed in to. T3 refreshes its readings while a T3 Code
+app window is in use, without a Codex run, so they can show an early reset or another machine's use
+that the logs miss. Banked resets come from `codex app-server`, cached for an hour per Codex account, and are read only when a window is
 under a line or a cross-vendor target falls back.
 
 Codex Computer Use drives a Mac desktop, so a computer-use role on any other machine, such as
@@ -224,27 +223,36 @@ def t3_caches():
     return Path(os.environ.get('T3CODE_HOME') or '~/.t3').expanduser() / 'caches'
 
 
+def t3_usage(cached):
+    """Return the time of a T3 Code cache's usage reading, its usable windows, and whether T3 completed it."""
+    usage = table(cached.get('usageLimits'))
+    windows = usage.get('windows')
+    usable = [
+        {**window, 'resetsAt': utc_time(window.get('resetsAt'))}
+        for window in map(table, windows if isinstance(windows, list) else ())
+        if number(window.get('usedPercent')) is not None
+    ]
+    return utc_time(usage.get('checkedAt')), usable, 'unavailable' not in usage
+
+
 def t3_snapshots(account):
-    """Yield T3 Code's usage readings of the Codex account in last_snapshot's form."""
+    """Yield T3 Code's completed usage readings of the Codex account in last_snapshot's form."""
     for path in t3_caches().glob('*.json') if account else ():
         cached = load_table(path)
         if cached.get('driver') != 'codex' or table(cached.get('auth')).get('workspaceId') != account:
             continue
-        usage = table(cached.get('usageLimits'))
-        checked, windows = text(usage.get('checkedAt')) or '', usage.get('windows')
-        # T3 marks a reading it couldn't complete `unavailable`, beside old windows.
-        if 'unavailable' in usage or not isinstance(windows, list):
-            continue
-        limits = {}
-        for window in map(table, windows):
-            resets = utc_time(window.get('resetsAt'))
-            limits[text(window.get('id'))] = {
-                'used_percent': number(window.get('usedPercent')),
+        checked, windows, complete = t3_usage(cached)
+        limits = {
+            text(window.get('id')): {
+                'used_percent': window['usedPercent'],
                 'window_minutes': window.get('windowDurationMins'),
-                'resets_at': resets and resets.timestamp(),
+                'resets_at': window['resetsAt'] and window['resetsAt'].timestamp(),
             }
-        if any(table(limits.get(name)).get('used_percent') is not None for name in ('primary', 'secondary')):
-            yield checked, limits
+            for window in windows
+        }
+        # An incomplete reading holds old windows, or a limit a Codex run just hit, which its log also shows.
+        if checked and complete and limits.keys() & {'primary', 'secondary'}:
+            yield cached['usageLimits']['checkedAt'], limits
 
 
 def window_left(window, now):
@@ -286,7 +294,8 @@ def read_usage(home, now, settings):
             continue
         if snapshot:
             snapshots.append(snapshot)
-    snapshots.extend(t3_snapshots(codex_account(home)))
+    with contextlib.suppress(OSError):  # Python 3.9's glob raises on a folder it can't open
+        snapshots.extend(t3_snapshots(codex_account(home)))
     if not snapshots:
         return None
     seen, limits = max(snapshots, key=lambda snapshot: utc_time(snapshot[0]) or datetime.min.replace(tzinfo=timezone.utc))
@@ -420,10 +429,7 @@ def credit_balance(result):
 
 def reset_credits(cache, account, now):
     """Return the expiry times of the account's banked resets, None for one that never expires, or None when unknown."""
-    try:
-        cached = table(json.loads(cache.read_text()))
-    except (OSError, ValueError):
-        cached = {}
+    cached = load_table(cache)
     fetched = number(cached.get('fetchedAt'))
     if cached.get('account') == account and fetched is not None and 0 <= now - fetched < RESETS_TTL:
         return unexpired(cached.get('expiries'), now)

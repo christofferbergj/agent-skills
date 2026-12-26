@@ -46,7 +46,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from target import t3_caches, utc_time
+from target import load_table, t3_caches, t3_usage, utc_time
 
 STALE = timedelta(minutes=30)
 RECHECK = timedelta(hours=1)
@@ -66,19 +66,13 @@ Window = tuple[str, float, "datetime | None"]  # id, percent used, reset
 
 def _reading(caches: Path, instance: str) -> tuple[datetime | None, list[Window]]:
     """The time and usable windows of T3's usage reading of the instance, or (None, []) without one."""
-    try:
-        usage = json.loads((caches / f"{instance}.json").read_text()).get("usageLimits")
-        checked, windows = utc_time(usage.get("checkedAt")), usage.get("windows")
-    except (OSError, ValueError, AttributeError):
-        return None, []
-    usable = [(str(w.get("id", "")), w["usedPercent"], utc_time(w.get("resetsAt"))) for w in windows
-              if isinstance(w, dict) and isinstance(w.get("usedPercent"), (int, float))] \
-        if isinstance(windows, list) else []
+    checked, windows, complete = t3_usage(load_table(caches / f"{instance}.json"))
+    usable = [(str(w.get("id", "")), w["usedPercent"], w["resetsAt"]) for w in windows]
     if checked is None or not usable:
         return None, []
     # T3 marks a reading it couldn't complete `unavailable`, beside old windows or ones a limit event
     # just sent, so of those only a full window still proves anything, until its dated reset.
-    if "unavailable" in usage:
+    if not complete:
         return None, [w for w in usable if w[1] >= 100]
     return checked, usable
 
