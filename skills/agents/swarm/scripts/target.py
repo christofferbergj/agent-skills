@@ -35,12 +35,14 @@ cross-vendor target becomes run "fallback", except with --review-loop, which req
 With creditReserve set, which has no default because credits cost money, a cross-vendor Codex target that would
 fall back, or whose window is empty, runs at "default" speed instead while the account's ChatGPT
 credits are above that reserve, and falls back at or below it or when the balance can't be read.
-`codex app-server` gives the balance at each such dispatch, so work already running, or a run this
-machine's logs still show plan usage for, can go below it. The balance itself is never printed,
+`codex app-server` gives the balance at each such dispatch, so work already running, or a run
+whose newest snapshot still shows plan usage, can go below it. The balance itself is never printed,
 because callers publish the note and the reason.
-Usage comes from the newest local snapshot across $CODEX_HOME/sessions and
-$CODEX_HOME/archived_sessions. Banked resets come from
-`codex app-server`, cached for an hour per Codex account, and are read only when a window is
+Usage comes from the newest local snapshot across $CODEX_HOME/sessions,
+$CODEX_HOME/archived_sessions, and T3 Code's own readings in $T3CODE_HOME/caches (default
+~/.t3/caches) of the account $CODEX_HOME is signed in to. T3 refreshes its readings while a T3 Code
+app window is in use, without a Codex run, so they can show an early reset or another machine's use
+that the logs miss. Banked resets come from `codex app-server`, cached for an hour per Codex account, and are read only when a window is
 under a line or a cross-vendor target falls back.
 
 Codex Computer Use drives a Mac desktop, so a computer-use role on any other machine, such as
@@ -151,7 +153,7 @@ def config_path():
     return Path(os.environ.get('PSTACK_CONFIG') or Path.home() / '.config' / 'pstack' / 'config.json')
 
 
-def load_config(path):
+def load_table(path):
     try:
         return table(json.loads(path.read_text()))
     except (OSError, ValueError):
@@ -208,6 +210,51 @@ def last_snapshot(log):
             return text(event.get('timestamp')) or '', limits
 
 
+def utc_time(stamp):
+    """Return an ISO 8601 time as a UTC datetime, taking one without a zone as UTC, or None."""
+    try:
+        found = datetime.fromisoformat(stamp.replace('Z', '+00:00'))  # Python 3.9 reads no Z
+        return (found if found.tzinfo else found.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    except (AttributeError, ValueError, OverflowError):
+        return None
+
+
+def t3_caches():
+    return Path(os.environ.get('T3CODE_HOME') or '~/.t3').expanduser() / 'caches'
+
+
+def t3_usage(cached):
+    """Return the time of a T3 Code cache's usage reading, its usable windows, and whether T3 completed it."""
+    usage = table(cached.get('usageLimits'))
+    windows = usage.get('windows')
+    usable = [
+        {**window, 'resetsAt': utc_time(window.get('resetsAt'))}
+        for window in map(table, windows if isinstance(windows, list) else ())
+        if number(window.get('usedPercent')) is not None
+    ]
+    return utc_time(usage.get('checkedAt')), usable, 'unavailable' not in usage
+
+
+def t3_snapshots(account):
+    """Yield T3 Code's completed usage readings of the Codex account in last_snapshot's form."""
+    for path in t3_caches().glob('*.json') if account else ():
+        cached = load_table(path)
+        if cached.get('driver') != 'codex' or table(cached.get('auth')).get('workspaceId') != account:
+            continue
+        checked, windows, complete = t3_usage(cached)
+        limits = {
+            text(window.get('id')): {
+                'used_percent': window['usedPercent'],
+                'window_minutes': window.get('windowDurationMins'),
+                'resets_at': window['resetsAt'] and window['resetsAt'].timestamp(),
+            }
+            for window in windows
+        }
+        # An incomplete reading holds old windows, or a limit a Codex run just hit, which its log also shows.
+        if checked and complete and limits.keys() & {'primary', 'secondary'}:
+            yield cached['usageLimits']['checkedAt'], limits
+
+
 def window_left(window, now):
     used, resets = number(window.get('used_percent')), number(window.get('resets_at'))
     if used is None:
@@ -235,21 +282,23 @@ def binding_line(window, now, settings):
     return (pace, 'even pace leaves') if pace is not None and pace >= floor else (floor, 'floor')
 
 
-def read_usage(sessions, now, settings):
-    """Return the windows of the newest snapshot and its time, or None.
+def read_usage(home, now, settings):
+    """Return the windows of the newest snapshot, from the logs or T3 Code, and its time, or None.
 
     Each window has its percent left, reset time, and binding line's percent and name."""
     snapshots = []
-    for log in recent_logs(sessions):
+    for log in recent_logs(home / 'sessions'):
         try:
             snapshot = last_snapshot(log)
         except OSError:
             continue
         if snapshot:
             snapshots.append(snapshot)
+    with contextlib.suppress(OSError):  # Python 3.9's glob raises on a folder it can't open
+        snapshots.extend(t3_snapshots(codex_account(home)))
     if not snapshots:
         return None
-    seen, limits = max(snapshots, key=lambda snapshot: snapshot[0])
+    seen, limits = max(snapshots, key=lambda snapshot: utc_time(snapshot[0]) or datetime.min.replace(tzinfo=timezone.utc))
     windows = []
     for window in (table(limits.get('primary')), table(limits.get('secondary'))):
         left = window_left(window, now)
@@ -360,12 +409,8 @@ def unexpired(value, now):
 
 
 def codex_account(home):
-    """Return the identity whose banked resets a cache entry holds: the Codex home and its signed-in account."""
-    try:
-        account = text(table(table(json.loads((home / 'auth.json').read_text())).get('tokens')).get('account_id'))
-    except (OSError, ValueError):
-        account = None
-    return f'{home.resolve()}:{account}'
+    """Return the id of the account the Codex home is signed in to, or None."""
+    return text(table(load_table(home / 'auth.json').get('tokens')).get('account_id'))
 
 
 def credit_balance(result):
@@ -384,10 +429,7 @@ def credit_balance(result):
 
 def reset_credits(cache, account, now):
     """Return the expiry times of the account's banked resets, None for one that never expires, or None when unknown."""
-    try:
-        cached = table(json.loads(cache.read_text()))
-    except (OSError, ValueError):
-        cached = {}
+    cached = load_table(cache)
     fetched = number(cached.get('fetchedAt'))
     if cached.get('account') == account and fetched is not None and 0 <= now - fetched < RESETS_TTL:
         return unexpired(cached.get('expiries'), now)
@@ -611,7 +653,7 @@ def main():
         parser.error('--review-loop requires review-full or review-delta')
     if args.parent == 'codex' and args.role.startswith('computer-use'):
         parser.error('Codex runs computer use itself')
-    config = load_config(config_path())
+    config = load_table(config_path())
     home = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex')
     cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'pstack' / 'codex-reset-credits.json'
     if args.role.startswith('computer-use') and not (args.on_mac or has_mac_desktop()):
@@ -623,14 +665,14 @@ def main():
     if runs_on == 'codex' or args.role in PANEL_ROLES:
         codex_model = configured_codex_model(home)
         try:
-            usage = read_usage(home / 'sessions', now, thresholds(config))
+            usage = read_usage(home, now, thresholds(config))
         except (OSError, ValueError):
             usage = None
     banked = []
 
     def read_banked():
         if not banked:
-            banked.append(reset_credits(cache, codex_account(home), now))
+            banked.append(reset_credits(cache, f'{home.resolve()}:{codex_account(home)}', now))
         return banked[0]
 
     if args.role in PANEL_ROLES:
