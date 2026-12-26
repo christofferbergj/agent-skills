@@ -78,7 +78,7 @@ def consume(credit, summary):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--redeem-when-left', type=float, default=target.thresholds(target.load_config(target.config_path()))['skipWhenLeft'], help='Percent left in the week at which to redeem (default: codexUsage.skipWhenLeft in PSTACK_CONFIG or ~/.config/pstack/config.json, now %(default)s)')
+    parser.add_argument('--redeem-when-left', type=float, default=target.thresholds(target.load_table(target.config_path()))['skipWhenLeft'], help='Percent left in the week at which to redeem (default: codexUsage.skipWhenLeft in PSTACK_CONFIG or ~/.config/pstack/config.json, now %(default)s)')
     parser.add_argument('--margin-hours', type=float, default=MARGIN_HOURS, help='Redeem a lapsing reset this many hours before it expires (default %(default)s)')
     parser.add_argument('--dry-run', action='store_true', help='Print the reset it would redeem without redeeming it')
     args = parser.parse_args()

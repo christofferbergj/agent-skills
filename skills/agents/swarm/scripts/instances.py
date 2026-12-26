@@ -46,19 +46,13 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from target import t3_caches, utc_time
+
 STALE = timedelta(minutes=30)
 RECHECK = timedelta(hours=1)
 NOTICE_LIFE = timedelta(days=7)  # the longest usage window, so any limit has reset by then
 COUNTERPART = {"claudeAgent": "codex", "codex": "claudeAgent"}
 SCOPED = "seven_day_"  # T3's prefix for a window scoped to one model, as seven_day_fable
-
-
-def _time(stamp: object) -> datetime | None:
-    try:
-        moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))  # Python 3.9 reads no Z
-    except (AttributeError, ValueError):
-        return None
-    return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
 
 
 def _limits(window: str, model: str) -> bool:
@@ -74,10 +68,10 @@ def _reading(caches: Path, instance: str) -> tuple[datetime | None, list[Window]
     """The time and usable windows of T3's usage reading of the instance, or (None, []) without one."""
     try:
         usage = json.loads((caches / f"{instance}.json").read_text()).get("usageLimits")
-        checked, windows = _time(usage.get("checkedAt")), usage.get("windows")
+        checked, windows = utc_time(usage.get("checkedAt")), usage.get("windows")
     except (OSError, ValueError, AttributeError):
         return None, []
-    usable = [(str(w.get("id", "")), w["usedPercent"], _time(w.get("resetsAt"))) for w in windows
+    usable = [(str(w.get("id", "")), w["usedPercent"], utc_time(w.get("resetsAt"))) for w in windows
               if isinstance(w, dict) and isinstance(w.get("usedPercent"), (int, float))] \
         if isinstance(windows, list) else []
     if checked is None or not usable:
@@ -160,7 +154,7 @@ def _pair(value: str) -> tuple[str, str]:
 
 def _notice(value: str) -> tuple[str, datetime]:
     instance, stamp = _pair(value)
-    moment = _time(stamp)
+    moment = utc_time(stamp)
     if moment is None:
         raise argparse.ArgumentTypeError(f"takes ID=TIME with an ISO 8601 TIME, not {value!r}")
     return instance, moment
@@ -193,8 +187,7 @@ def main() -> None:
     for instance, moment in args.held:
         if now - moment <= NOTICE_LIFE:
             held[instance] = max(moment, held.get(instance, moment))
-    caches = Path(os.environ.get("T3CODE_HOME") or "~/.t3").expanduser() / "caches"
-    print(json.dumps(pick(sequence, models, held, caches, now, args.unread), indent=1))
+    print(json.dumps(pick(sequence, models, held, t3_caches(), now, args.unread), indent=1))
 
 
 if __name__ == "__main__":
