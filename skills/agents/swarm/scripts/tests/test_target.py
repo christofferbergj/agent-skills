@@ -365,6 +365,18 @@ class TargetResolution(unittest.TestCase):
             for role in ('review-full', 'computer-use'):
                 self.assertEqual(self.run_target(role)['usage']['left'], 80, role)
 
+    def test_a_spent_window_decides_beside_a_fresh_one_in_t3s_reading(self):
+        with self.write_t3_reading(0, windows=[{'id': 'primary', 'usedPercent': 0}, {'id': 'secondary', 'usedPercent': 100}]):
+            self.assertEqual(self.run_target('review-full')['run'], 'fallback')
+
+    def test_the_newest_of_an_accounts_t3_readings_decides(self):
+        for newest in ('codex', 'codex-work'):
+            for instance in ('codex', 'codex-work'):
+                spent = instance == newest
+                env = self.write_t3_reading(100 if spent else 0, instance=instance, checked=f'2026-10-24T2{2 + spent}:00:00.000Z')
+            with self.subTest(newest), env:
+                self.assertEqual(self.run_target('review-full')['run'], 'fallback')
+
     def test_unusable_t3_readings_leave_the_log_in_charge(self):
         self.log('a.jsonl', event(20))
         cases = (
