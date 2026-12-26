@@ -372,12 +372,16 @@ class TargetResolution(unittest.TestCase):
             self.assertEqual(self.run_target(role)['usage']['left'], 80, role)
 
     def test_a_spent_window_beside_one_with_room_in_t3s_reading_decides_until_its_reset(self):
-        resets = {name: datetime.fromtimestamp(NOW + seconds, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z') for name, seconds in (('soon', 7200), ('later', 5 * DAY))}
-        self.write_t3_reading(0, windows=[
-            {'id': 'primary', 'usedPercent': 100, 'windowDurationMins': 300, 'resetsAt': resets['soon']},
-            {'id': 'secondary', 'usedPercent': 30, 'windowDurationMins': 10080, 'resetsAt': resets['later']},
-        ])
-        self.assertEqual([self.run_target('review-full', now=NOW + seconds)['run'] for seconds in (7199, 7200)], ['fallback', 'codex'])
+        def window(name, used, resets):
+            stamp = datetime.fromtimestamp(resets, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+            return {'id': name, 'usedPercent': used, 'windowDurationMins': 10080, 'resetsAt': stamp}
+
+        for spent, roomy in (('primary', 'secondary'), ('secondary', 'primary')):
+            with self.subTest(spent):
+                windows = [window(spent, 100, NOW + 7200), window(roomy, 30, NOW + 5 * DAY)]
+                self.write_t3_reading(0, windows=sorted(windows, key=lambda entry: entry['id']))
+                runs = [self.run_target('review-full', now=NOW + seconds)['run'] for seconds in (7199, 7200)]
+                self.assertEqual(runs, ['fallback', 'codex'])
 
     def test_the_newest_of_an_accounts_t3_readings_decides(self):
         for spent, fresh in (('codex', 'codex-work'), ('codex-work', 'codex')):
