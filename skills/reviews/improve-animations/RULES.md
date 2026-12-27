@@ -93,6 +93,7 @@ CSS **transitions** retarget from the current state mid-animation; **keyframes**
 
 - **Entry without JS**: `@starting-style`, with a `data-mounted` attribute set in `useEffect` as the legacy fallback.
 - **Springs for gestures**, because they carry velocity when interrupted: `{ type: "spring", duration: 0.5, bounce: 0.2 }` (Apple-style; Motion starts it from rest, so not for a release) or `{ type: "spring", stiffness: 300, damping: 28 }` (more control, and it keeps the velocity). Keep bounce at 0.1–0.3; reserve visible bounce for drag-to-dismiss and playful moments.
+- **Decorative mouse tracking** goes through a spring (`useSpring`). Tied directly to the mouse position it feels artificial, because it has no motion of its own.
 - **Asymmetric timing**: slow where the user is deciding, fast where the system responds. Symmetric timing on a press-and-release or a hold is a finding.
   ```css
   .overlay {
@@ -144,7 +145,7 @@ Reduced motion means fewer and gentler animations, **not zero**. Keep transition
 
 The reduced-motion rule has to win. Match the specificity of the start and end states (`.popover[data-starting-style]`, not `.popover`), because that's where the movement is. And if you change `transition-property` there, restate the whole `transition`: a shorter list shifts which duration or `allow-discrete` belongs to which property.
 
-- **A closed element that stays mounted can't be clicked or tabbed into.** `opacity: 0` hides it from the eye only, and once it closes to `scale(0.95)` instead of `scale(0)` it covers the page at almost full size. Add `visibility: hidden` to the closed state and `visibility` to the transition: it flips at the end of the exit, so the fade still shows. `pointer-events: none` alone leaves it in the tab order.
+- **A closed element that stays mounted can't be clicked or tabbed into.** `opacity: 0` hides it from the eye only, and once it closes to `scale(0.95)` instead of `scale(0)` it covers the page at almost full size. Add `visibility: hidden` to the closed state, and `visibility` to that state's transition only: it flips at the end of the exit, so the fade still shows. In the open state's transition it keeps the element hidden for a moment after it opens, so focusing its first item right away fails. `pointer-events: none` alone leaves it in the tab order.
 
 Hunt for: movement with no `prefers-reduced-motion` handling, ungated `:hover` motion, reduced-motion implementations that remove all feedback.
 
