@@ -15,3 +15,5 @@ Revised 2026-11-16: `/coordinator`'s worker brief turns the mode on in each work
 Revised 2026-11-30: `/review-animations`, `/learn-taste`, and `/pick-ui-library` joined them on the same terms when `/next-options` began offering Emil Kowalski's UI chains.
 
 Revised 2026-12-07: Emil Kowalski's `/prototype` joined them on the same terms when the library imported it for the new-UI chain and Pstack's Prototype playbook.
+
+Revised 2026-12-27: `/review-animations` is now `/improve-animations review`, since its author merged the two. `/improve-animations` is model-invoked upstream, so the review no longer waits for the user to name it.

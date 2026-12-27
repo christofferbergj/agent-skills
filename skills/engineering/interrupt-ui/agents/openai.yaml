@@ -1,3 +1,0 @@
-interface:
-  display_name: "Interrupt UI"
-  short_description: "Interrupt every animation halfway and fix the ones that break"
