@@ -52,7 +52,7 @@ End with /next-options' yes-or-no options.
 - **Names, not numbers**: call each item by its short name, looked up again after a compaction. Name each PR or issue in its link: `[DEV-3127, Failure-only emails](…)`.
 - **Once**: show each draft, piece of code, and warning once, but show a draft again in full in the reply that sends it, and a call asked again as its full card.
 - **Pictures**: at most one per turn.
-- **Exceptions**: a /ketchup catch-up shows every open call and its media, and a /teach explanation its diagram series, past the row, word, and picture limits.
+- **Exceptions**: a /ketchup catch-up shows every open call and its media past the row, word, and picture limits. A /teach explanation's diagram series passes only the picture limit.
 
 Before sending, read only what is outside the fold. It must say what happened, what changes in use for the user (or that nothing does, or that you don't know), and what comes next. An option offering new work it doesn't explain gets a Why row naming its letter, or a line under the item it follows from: what's wrong now, what the work changes, and whether it's needed. Then check that each not, only, except, and unit survived the cuts.
 
