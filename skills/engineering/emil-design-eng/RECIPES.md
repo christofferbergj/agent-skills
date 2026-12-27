@@ -294,9 +294,8 @@ last = { y, t: performance.now(), movedAt: 0, velocity: 0 };
 // On every pointermove: how fast is this move, in px/ms?
 const now = performance.now();
 if (y !== last.y) {
-  // At least 10ms, so one pixel isn't a flick. At most 50ms, so a pause doesn't slow one.
-  const elapsed = Math.min(Math.max(now - last.t, 10), 50);
-  last = { y, movedAt: now, velocity: (y - last.y) / elapsed };
+  // at least 10ms, so one pixel isn't a flick
+  last = { y, movedAt: now, velocity: (y - last.y) / Math.max(now - last.t, 10) };
 }
 last.t = now; // a purely sideways move keeps the flick's speed
 ```
