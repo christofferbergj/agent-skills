@@ -227,7 +227,7 @@ For destructive actions where a plain click is too easy to fire by accident.
 
 `linear` is correct here — the fill is a progress indicator, and progress shouldn't ease.
 
-**Fire the action from a timer, not from `transitionend`.** Pressing again while the fill is still draining reverses the transition, and the browser shortens a reversed transition, so the second hold can finish early and delete something. Start a 2s timer on press, clear it on release, and start the fill from empty every time. Also cancel when the finger slides off: check its position on `pointermove`, since touch never sends `pointerleave` while you're pressing.
+**Fire the action from a timer, not from `transitionend`.** Pressing again while the fill is still draining reverses the transition, and the browser shortens a reversed transition, so the second hold can finish early and delete something. Start a 2s timer on press, clear it on release and on `pointercancel` (the press became a scroll, so no release follows), and start the fill from empty every time. Also cancel when the finger slides off: check its position on `pointermove`, since touch never sends `pointerleave` while you're pressing.
 
 Keep the label readable over both colors: clip a second, light copy of it together with the fill, instead of fading the text color while most of the button is still pale.
 

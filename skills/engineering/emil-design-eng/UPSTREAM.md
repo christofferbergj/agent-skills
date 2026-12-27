@@ -18,6 +18,7 @@
 - `RECIPES.md`'s Drawer recipe hides the drawer with `[data-starting-style]` and `[data-ending-style]`, as the file's other popups do, where upstream uses `[data-closed]` alone. With `@base-ui/react` 1.10.0, `[data-closed]` leaves the drawer open at every sampled frame of its entrance, so it pops in. Reason: factually wrong.
 - `RECIPES.md`'s Drag to dismiss sets `last` on pointerdown, which upstream leaves out, so the first move would be measured from the previous drag. Reason: factually wrong.
 - `RECIPES.md`'s drag spring uses `stiffness` and `damping` with the release velocity, and `SKILL.md`'s two spring examples say which one keeps it. /gestures' record holds the measurement. Reason: factually wrong.
+- `RECIPES.md`'s Hold to confirm also clears its timer on `pointercancel`. When the press becomes a scroll the browser sends that and no release, so in Chromium upstream's timer fired the destructive action while the page scrolled. Reason: factually wrong.
 
 `agents/openai.yaml`, this record, and the retained license are locally maintained packaging.
 

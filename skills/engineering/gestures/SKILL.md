@@ -120,6 +120,8 @@ Hold-to-delete and similar press-and-hold interactions use **`linear`** during t
 
 Fire the action from a timer you start on press, not from `transitionend`. A second press while the fill drains reverses the transition, and browsers shorten a reversed transition, so the action can fire early. Start the fill from empty on every press, so it always shows the time that's left.
 
+`pointercancel` clears the timer too: when the press becomes a scroll, no release follows, and the action would fire while the user scrolls.
+
 Sliding off the button cancels. On touch, `pointerleave` won't tell you: the browser captures the pointer for the element you pressed. Check on `pointermove` that the finger is still inside the button's box.
 
 ## Touch checklist
