@@ -220,7 +220,8 @@ def utc_time(stamp):
 
 
 def t3_caches():
-    return Path(os.environ.get('T3CODE_HOME') or '~/.t3').expanduser() / 'caches'
+    # Path.expanduser raises on an unknown ~user; this one leaves it as written, a folder that isn't there.
+    return Path(os.path.expanduser(os.environ.get('T3CODE_HOME') or '~/.t3')) / 'caches'
 
 
 def t3_usage(cached):
@@ -294,8 +295,7 @@ def read_usage(home, now, settings):
             continue
         if snapshot:
             snapshots.append(snapshot)
-    # Python 3.9's glob raises OSError on a folder it can't open, and expanduser RuntimeError on an unknown ~user.
-    with contextlib.suppress(OSError, RuntimeError):
+    with contextlib.suppress(OSError):  # Python 3.9's glob raises on a folder it can't open
         snapshots.extend(t3_snapshots(codex_account(home)))
     if not snapshots:
         return None
