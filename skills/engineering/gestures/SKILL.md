@@ -64,7 +64,8 @@ const last = useRef({ t: 0, velocity: 0 });
 <motion.div
   drag="y"
   style={{ y }}
-  onPointerDown={() => {
+  onPointerDown={(e) => {
+    if (!e.isPrimary) return; // a second finger must not erase the drag's speed
     last.current = { t: performance.now(), velocity: 0 }; // each drag measures from its own press
   }}
   onDrag={(e, info) => {

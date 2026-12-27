@@ -15,7 +15,7 @@
 ## Local adaptations to preserve
 
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply; this list holds only this skill's own divergences.
-- The Motion drag sample sets `last` on `onPointerDown`, and a flick dismisses only below the start. Upstream's sample starts its clock at 0 and never resets it, so one second after load a 16px flick in one move reads 16px/s instead of 1000px/s and snaps back, and a flick back down from above the start dismisses, against the section's own direction rule. Reason: factually wrong.
+- The Motion drag sample sets `last` on the primary finger's `onPointerDown`, and a flick dismisses only below the start. Upstream's sample starts its clock at 0 and never resets it, so one second after load a 16px flick in one move reads 16px/s instead of 1000px/s and snaps back, and a flick back down from above the start dismisses, against the section's own direction rule. Reason: factually wrong.
 - The Motion drag sample settles with `stiffness: 300, damping: 28`. Motion ignores `velocity` on a spring set by `duration` and `bounce`: in motion-dom 14.7.1 its path is the same at −1000, 0, and 1000px/s, while a `stiffness` and `damping` spring follows the velocity. 300 and 28 settle in about the same time and bounce as upstream's 0.5s and 0.2. Reason: factually wrong.
 - The hold gesture also clears its timer on `pointercancel`. When the press becomes a scroll the browser sends that and no release, so in Chromium upstream's timer fired the destructive action while the page scrolled. Reason: factually wrong.
 
