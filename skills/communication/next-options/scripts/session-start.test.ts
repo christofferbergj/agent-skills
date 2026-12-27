@@ -94,17 +94,24 @@ test("offers each UI chain in Emil Kowalski's order", () => {
   const context: string = run().hookSpecificOutput.additionalContext;
   const chains = {
     "new UI":
-      "/prototype or /design-prototype → /animate → /break-ui → /review-animations → /learn-taste",
+      "/prototype or /design-prototype → /emil-design-eng → /break-ui → /improve-animations review → /learn-taste",
     "app motion":
-      "/remove-animations → /improve-animations → /find-animation-opportunities → /animate → /animation-performance",
-    mobile: "/pick-ui-library → /gestures → /mobile-native → /animation-performance",
+      "/improve-animations remove → audit → find → /emil-design-eng → /improve-animations performance",
+    mobile: "/pick-ui-library → /gestures → /mobile-native → /improve-animations performance",
     "app polish":
-      "/break-ui → /fix-layout-shift → /mobile-native → /review-animations → /emil-design-eng",
+      "/break-ui → /fix-layout-shift → /mobile-native → /improve-animations review → /emil-design-eng",
   };
   for (const [label, expected] of Object.entries(chains)) {
     // A chain runs from its label to the next semicolon or full stop, and each → starts a step.
+    // /improve-animations names a way to use it after the skill, and a bare word is its next way.
     const chain = new RegExp(`${label} (/[^;.]*)`).exec(context)?.[1] ?? "";
-    const steps = chain.split("→").map((step) => step.match(/\/[a-z][a-z0-9-]*/g)?.join(" or "));
+    const steps = chain
+      .split("→")
+      .map(
+        (step) =>
+          step.match(/\/improve-animations [a-z]+(?![\w-])|\/[a-z][a-z0-9-]*/g)?.join(" or ") ??
+          step.trim(),
+      );
     assert.equal(steps.join(" → "), expected, label);
   }
 });

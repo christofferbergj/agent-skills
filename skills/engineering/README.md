@@ -6,20 +6,17 @@ Build and debug software, configure development tools, and verify behavior.
 
 | Skill                                                                             | Use it to                                                      |
 | --------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| [animate](animate/SKILL.md)                                                       | Build a web animation that feels right.                        |
-| [animation-performance](animation-performance/SKILL.md)                           | Keep web animations inside the frame budget.                   |
 | [choreograph](choreograph/SKILL.md)                                               | Coordinate several elements that animate together.             |
 | [correct](correct/SKILL.md)                                                       | Prevent recurring mistakes through structural changes.         |
 | [create-formal-verification-skill](create-formal-verification-skill/SKILL.md)     | Generate a reusable formal property check.                     |
 | [create-verification-skill](create-verification-skill/SKILL.md)                   | Create a project-specific verification skill.                  |
 | [diagnosing-bugs](diagnosing-bugs/SKILL.md)                                       | Reproduce and diagnose difficult bugs.                         |
-| [emil-design-eng](emil-design-eng/SKILL.md)                                       | Apply Emil Kowalski's UI polish and interaction details.       |
+| [emil-design-eng](emil-design-eng/SKILL.md)                                       | Build and polish UI motion and interaction details.            |
 | [everystate](everystate/SKILL.md)                                                 | Check a TLA+ model without Java, or a recorded run against it. |
-| [fix-layout-shift](fix-layout-shift/SKILL.md)                                     | Find and fix every layout shift in a web app.                  |
+| [fix-layout-shift](fix-layout-shift/SKILL.md)                                     | Fix layout shift in a component or a whole web app.            |
 | [gestures](gestures/SKILL.md)                                                     | Build drag, swipe, and sheet interactions.                     |
 | [implement](implement/SKILL.md)                                                   | Implement an agreed piece of work.                             |
 | [implement-spec](implement-spec/SKILL.md)                                         | Execute a complete spec and its ticket graph.                  |
-| [interrupt-ui](interrupt-ui/SKILL.md)                                             | Make every web animation interruptible.                        |
 | [linting-alignment](linting-alignment/SKILL.md)                                   | Align linting and formatting tools.                            |
 | [maintain-formal-verification-skill](maintain-formal-verification-skill/SKILL.md) | Reconcile formal checks with changed code.                     |
 | [maintain-verification-skill](maintain-verification-skill/SKILL.md)               | Keep a verification skill and feature map current.             |
@@ -27,7 +24,6 @@ Build and debug software, configure development tools, and verify behavior.
 | [mobile-native](mobile-native/SKILL.md)                                           | Make a web app feel native on a phone.                         |
 | [prune-tests](prune-tests/SKILL.md)                                               | Prune tests that guard no behavior.                            |
 | [pstack-tdd](pstack-tdd/SKILL.md)                                                 | Prove a bug fix with a regression test.                        |
-| [remove-animations](remove-animations/SKILL.md)                                   | Remove animations an interface doesn't need.                   |
 | [setup-agent-sign-in](setup-agent-sign-in/SKILL.md)                               | Save test-user logins that agents sign in with.                |
 | [setup-ts-deep-modules](setup-ts-deep-modules/SKILL.md)                           | Configure deep-module checks for TypeScript.                   |
 | [statechart](statechart/SKILL.md)                                                 | Chart a TLA+ model's states or a Lean 4 proof's structure.     |

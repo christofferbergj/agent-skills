@@ -410,8 +410,10 @@ class TargetResolution(unittest.TestCase):
         self.log('a.jsonl', event(20))
         self.write_t3_reading(100, window='other')
         self.assertEqual(self.run_target('review-full')['usage']['left'], 80)
-        self.t3_home = 'x' * 300
-        self.assertEqual(self.run_target('review-full')['usage']['left'], 80)
+        for unreadable in ('x' * 300, '~no-such-user/t3'):
+            with self.subTest(unreadable):
+                self.t3_home = unreadable
+                self.assertEqual(self.run_target('review-full')['usage']['left'], 80)
 
     def test_inaccessible_archive_entry_preserves_active_usage(self):
         self.log('active.jsonl', event(53, resets=MIDWEEK))

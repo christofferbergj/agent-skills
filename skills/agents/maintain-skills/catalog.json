@@ -275,16 +275,6 @@
       "skillRoot": "skills",
       "skills": [
         {
-          "upstream": "skills/animate",
-          "local": "animate",
-          "directory": "skills/engineering/animate"
-        },
-        {
-          "upstream": "skills/animation-performance",
-          "local": "animation-performance",
-          "directory": "skills/engineering/animation-performance"
-        },
-        {
           "upstream": "skills/break-ui",
           "local": "break-ui",
           "directory": "skills/reviews/break-ui"
@@ -300,11 +290,6 @@
           "directory": "skills/engineering/emil-design-eng"
         },
         {
-          "upstream": "skills/find-animation-opportunities",
-          "local": "find-animation-opportunities",
-          "directory": "skills/reviews/find-animation-opportunities"
-        },
-        {
           "upstream": "skills/fix-layout-shift",
           "local": "fix-layout-shift",
           "directory": "skills/engineering/fix-layout-shift"
@@ -318,11 +303,6 @@
           "upstream": "skills/improve-animations",
           "local": "improve-animations",
           "directory": "skills/reviews/improve-animations"
-        },
-        {
-          "upstream": "skills/interrupt-ui",
-          "local": "interrupt-ui",
-          "directory": "skills/engineering/interrupt-ui"
         },
         {
           "upstream": "skills/learn-taste",
@@ -345,16 +325,6 @@
           "directory": "skills/planning/prototype"
         },
         {
-          "upstream": "skills/remove-animations",
-          "local": "remove-animations",
-          "directory": "skills/engineering/remove-animations"
-        },
-        {
-          "upstream": "skills/review-animations",
-          "local": "review-animations",
-          "directory": "skills/reviews/review-animations"
-        },
-        {
           "upstream": "skills/ui-research",
           "local": "ui-research",
           "directory": "skills/planning/ui-research"
@@ -363,13 +333,19 @@
       "excludedNames": {
         "animate-expo": "Wrong stack: React Native and Expo animation, which none of the owner's projects use",
         "ask-emil": "A router whose routing each skill's own description, /pstack-mode's Feature playbook, and /next-options' UI chains already do, and which names skills this library excludes",
-        "apple-design": "Its gesture and spring sections repeat gestures and animate, its typography and materials sections fall outside this suite's motion and interaction scope, and no adopted skill refers to it",
+        "apple-design": "Its gesture and spring sections repeat gestures and emil-design-eng, its typography and materials sections fall outside this suite's motion and interaction scope, and no adopted skill refers to it",
         "write-swift": "Wrong stack: Swift, which none of the owner's projects use",
         "animation-vocabulary": "User retirement after the 2026-12-10 usage audit: no session used it in a month. No /next-options chain uses it. The ui-research description mentions it for naming effects, a separate task.",
-        "ask-sonner": "User retirement after the 2026-12-10 usage audit: no session used it in a month, and Context7 serves Sonner's current docs when a project needs them"
+        "ask-sonner": "User retirement after the 2026-12-10 usage audit: no session used it in a month, and Context7 serves Sonner's current docs when a project needs them",
+        "animate": "Upstream merged it into emil-design-eng, in 4d18fa4 (#78)",
+        "animation-performance": "Upstream merged it into improve-animations, as `performance`, in 4d18fa4 (#78)",
+        "interrupt-ui": "Upstream merged it into improve-animations, as `interrupt`, in 4d18fa4 (#78)",
+        "remove-animations": "Upstream merged it into improve-animations, as `remove`, in 4d18fa4 (#78)",
+        "find-animation-opportunities": "Upstream merged it into improve-animations, as `find`, in 4d18fa4 (#78)",
+        "review-animations": "Upstream merged it into improve-animations, as `review`, in 4d18fa4 (#78)"
       },
       "sharedRoot": ".",
-      "sharedReviewedThrough": "ea0f5d899893ac08b4ca2e6d7742366844f86882"
+      "sharedReviewedThrough": "3ee2f065beba5b627beba0217d79d17b9c2a8423"
     }
   },
   "owners": {

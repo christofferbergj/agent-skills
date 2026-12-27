@@ -5,7 +5,7 @@ description: Coordinate several elements that animate together — decide what m
 
 # Choreographing Motion
 
-This skill handles the relationships _between_ animations: order, overlap, timing and stillness. A single animation's easing, duration and origin belong to `animate`. Whether something should animate at all is `find-animation-opportunities` or `remove-animations`. Once two or more things move in response to the same event, the decisions here apply.
+This skill handles the relationships _between_ animations: order, overlap, timing and stillness. A single animation's easing, duration and origin belong to `emil-design-eng`. Whether something across the app should animate at all is `/improve-animations find` or `remove`. Once two or more things move in response to the same event, the decisions here apply.
 
 ## Operating Posture
 

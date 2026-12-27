@@ -52,8 +52,8 @@ class Picker(unittest.TestCase):
         for instance in instances:
             self.reading(instance, [window("seven_day", 100, resets)])
 
-    def run_picker(self, *args, home="work", listed=DRIVERS, model=models()):
-        env = {**os.environ, "T3CODE_HOME": str(self.caches.parent), "PSTACK_CONFIG": str(self.config)}
+    def run_picker(self, *args, home="work", listed=DRIVERS, model=models(), t3_home=None):
+        env = {**os.environ, "T3CODE_HOME": t3_home or str(self.caches.parent), "PSTACK_CONFIG": str(self.config)}
         command = [sys.executable, str(SCRIPT), *(["--home", home] if home else []),
                    "--listed", *(f"{i}={d}" for i, d in listed.items())]
         for value in model:
@@ -206,6 +206,11 @@ class Picker(unittest.TestCase):
         (self.caches / "own.json").unlink()
         _, result = self.run_picker()
         self.assertEqual((result["pick"], self.states(result)["own"]), ("own", "unknown"))
+
+    def test_a_t3_home_of_an_unknown_user_has_no_readings(self):
+        self.out("work")
+        code, result = self.run_picker(t3_home="~no-such-user/t3")
+        self.assertEqual((code, result["pick"]), (0, "work"))
 
     def test_a_reading_counts_only_its_usable_windows(self):
         cases = ((1, "unknown"), ([1], "unknown"), ([{"id": "seven_day"}], "unknown"),

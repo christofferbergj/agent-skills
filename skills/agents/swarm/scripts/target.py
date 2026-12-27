@@ -220,7 +220,8 @@ def utc_time(stamp):
 
 
 def t3_caches():
-    return Path(os.environ.get('T3CODE_HOME') or '~/.t3').expanduser() / 'caches'
+    # Path.expanduser raises on an unknown ~user; this one leaves it as written, a folder that isn't there.
+    return Path(os.path.expanduser(os.environ.get('T3CODE_HOME') or '~/.t3')) / 'caches'
 
 
 def t3_usage(cached):
