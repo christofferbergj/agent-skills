@@ -20,14 +20,14 @@ One skill for the motion that's already in your code, with six ways to use it. E
 
 If the user named one (`/improve-animations remove`), use it. Otherwise pick from what they said:
 
-| They say                                                                                                                                       | Use           |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| "Review this", "does this feel right?", "can I ship this?", a diff, a PR, or one component                                                     | `review`      |
-| "Improve the animations", "audit the motion", "make the app feel better", "give me a roadmap", `quick`, `deep`, `plan`, `execute`, `reconcile` | `audit`       |
-| "What could we animate?", "it feels static", "make it feel more alive"                                                                         | `find`        |
-| "Too much is moving", "tone it down", "over-animated", "the animations feel slow and in the way"                                               | `remove`      |
-| "It jumps when I click quickly", "it restarts", "I can't close it while it opens", "is this interruptible?"                                    | `interrupt`   |
-| "It stutters", "it's janky", "it drops frames", "should I add `will-change`?"                                                                  | `performance` |
+| They say                                                                                                                                                                                            | Use           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| "Review this", "does this feel right?", "can I ship this?", a diff, a PR, or one component                                                                                                          | `review`      |
+| "Improve the animations", "audit the motion", "make the app feel better", "give me a roadmap", `quick`, `deep`, `plan`, `execute`, `reconcile`, a rule category such as `accessibility` or `easing` | `audit`       |
+| "What could we animate?", "it feels static", "make it feel more alive"                                                                                                                              | `find`        |
+| "Too much is moving", "tone it down", "over-animated", "the animations feel slow and in the way"                                                                                                    | `remove`      |
+| "It jumps when I click quickly", "it restarts", "I can't close it while it opens", "is this interruptible?"                                                                                         | `interrupt`   |
+| "It stutters", "it's janky", "it drops frames", "should I add `will-change`?"                                                                                                                       | `performance` |
 
 Then **read that way's file and follow it from top to bottom.** Read exactly one, plus the files it points you to, such as [RULES.md](RULES.md). Say which way you're using in one short line, so the user can redirect you.
 
