@@ -18,7 +18,8 @@ Result. Every edit leaves the rest of the file byte for byte and replaces the fi
                                     a card
   project.py DIR queue card ID C    rewrite open item ID's card and print its fingerprint
   project.py DIR queue batch KEY ID...
-                                    put open items in batch KEY, keeping their ids
+                                    put open items in batch KEY, keeping their ids, and
+                                    print the fingerprint each one has now
   project.py DIR queue done ID[@FINGERPRINT]... --answer A
                                     take each item ID off the queue and remove its card,
                                     adding `F asked NAME → A` under Decisions, then print
@@ -1190,7 +1191,8 @@ def _queue(args: argparse.Namespace, path: Path, lines: list[str]) -> str:
         write_card(folder, added.id, card)
         head = [f"queued {added.id}: {added.kind} · {added.name} · fingerprint {fingerprint(added, card)}"]
     elif args.action == "batch":
-        head = [f"batched {item.id}: {item.batch} · {item.name}" for item in queue_batch(lines, args.key, args.idents)]
+        head = [f"batched {item.id}: {item.batch} · {item.name} · fingerprint {fingerprint(item, read_card(folder, item.id))}"
+                for item in queue_batch(lines, args.key, args.idents)]
     elif args.action == "done":
         taken = resolve(lines, folder, args.answered, sys.stdin.read() if args.answer == "-" else args.answer)
         head = [f"done {item.id}: {item.kind} · {item.name}" for item in taken]

@@ -467,6 +467,12 @@ class Cards(Fixture, unittest.TestCase):
         self.assertIn("no open Queue item 2", refused)
         self.assertEqual((self.text(), self.card(1)), (before, CARD[1] + "\n"))
 
+    def test_a_batched_item_is_answered_by_the_fingerprint_batch_printed(self):
+        alone = self.fingerprint(self.project("queue", "add", *CARD, "call", "merge layer 1").stdout)
+        batched = self.fingerprint(self.project("queue", "batch", "merge:export", "1").stdout)
+        self.assertIn("item 1 changed", self.project("queue", "done", f"1@{alone}", "--answer", "a", code=1).stderr)
+        self.project("queue", "done", f"1@{batched}", "--answer", "a")
+
     def test_a_card_with_windows_line_endings_keeps_the_fingerprint_add_printed(self):
         out = self.project("queue", "add", "call", "keep the v1 export", "--card", "Keep it?\r\n\r\na. Yes\r\nb. No").stdout
         self.assertEqual(self.card(1), "Keep it?\n\na. Yes\nb. No\n")
