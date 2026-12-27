@@ -40,7 +40,7 @@ When the reply exists to get a decision that shapes code or the plan, or the use
 - **Headline**: `🟡 **<a yes-or-no question>**`, then in a round of several a strip: `Group 1 🟡 · 2 ⬜`.
 - **Fact table**: Problem as the header row, saying what is wrong and for whom; Pick, with its long-term reason and the one condition that would flip it; Source; Cost only when the pick is hard to undo.
 - **One view**: the interface or diff for a design, what the customer sees and how many it reaches for a product call, the screenshot for UI, or each failed fix and why for a stuck check.
-- **A message**: the header row is `To`, Cost is what it commits the user to, and the view is the draft in full, in their voice.
+- **A message**: the header row is `To`, Cost is what it commits the user to, and the view is the draft in full, in their voice. `b` leaves it unsent; another version is the user's to ask for.
 - **A ship gate**: the header row is the PR, or the stack in merge order. The rows are Risk, Pick, Proof, and, only when a revert won't do, Undo. The view, `You accept`, gives each PR's New, Changes (its effect in use), Edits (files), Goes live, and Left out.
 - **Fold**, for a design or product call: the options you passed over, each with why.
 
