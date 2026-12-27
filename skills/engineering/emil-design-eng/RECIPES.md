@@ -289,22 +289,22 @@ The short version. For snap points, sheets, or reordering use the `gestures` ski
 
 ```js
 // On pointerdown: measure each drag from its own press.
-last = { y, t: performance.now(), velocity: 0 };
+last = { y, t: performance.now(), movedAt: 0, velocity: 0 };
 
 // On every pointermove: how fast is this move, in px/ms?
 const now = performance.now();
 if (y !== last.y) {
-  // A purely sideways move must not erase the flick's speed, and a pause before
-  // the flick must not slow it: count at most 50ms.
-  const elapsed = Math.min(Math.max(now - last.t, 8), 50);
-  last = { y, t: now, velocity: (y - last.y) / elapsed };
+  // At least 10ms, so one pixel isn't a flick. At most 50ms, so a pause doesn't slow one.
+  const elapsed = Math.min(Math.max(now - last.t, 10), 50);
+  last = { y, movedAt: now, velocity: (y - last.y) / elapsed };
 }
+last.t = now; // a purely sideways move keeps the flick's speed
 ```
 
 ```js
 // On release: dismiss on a flick, not just on distance. A finger that rested
 // before lifting has no speed.
-const velocity = performance.now() - last.t < 50 ? last.velocity : 0;
+const velocity = performance.now() - last.movedAt < 50 ? last.velocity : 0;
 
 const flickedBack = Math.sign(velocity) === -Math.sign(swipeAmount) && Math.abs(velocity) > 0.11;
 const flicked = Math.sign(velocity) === Math.sign(swipeAmount) && Math.abs(velocity) > 0.11;
