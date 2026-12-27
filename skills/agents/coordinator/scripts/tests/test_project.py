@@ -454,7 +454,7 @@ class Cards(Fixture, unittest.TestCase):
         self.assertNotIn("no card", self.project("queue", "show").stdout)
         for ident in (1, 2):
             (self.dir / "cards" / f"{ident}.md").unlink()
-        self.assertIn("no card for items 1, 2, so ◉ Main shows only the name", self.project("queue", "show").stdout)
+        self.assertIn("no card for items 1, 2, so a later turn has only the name", self.project("queue", "show").stdout)
         self.project("queue", "card", "1", "Keep it?")
         self.assertIn("no card for item 2, so", self.project("queue", "show").stdout)
 

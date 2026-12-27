@@ -72,33 +72,6 @@ def _write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def _json(path: Path) -> dict | None:
-    try:
-        data = json.loads(path.read_text())
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError, RecursionError) as error:
-        raise ProjectError(f"{path} can't be read ({error})") from error
-    if not isinstance(data, dict):
-        raise ProjectError(f"{path} holds no JSON object")
-    return data
-
-
-MAIN_THREAD = "main.json"  # ◉ Main's thread, which `inbox.py register` writes beside the project folders
-THREAD_ID = re.compile(r"[!-~]+")  # printable ASCII with no space, as every T3 thread id is
-
-
-def main_thread(root: Path) -> str | None:
-    """◉ Main's thread id from ROOT/main.json, or None when it holds none `inbox.py register` takes."""
-    thread = (_json(root / MAIN_THREAD) or {}).get("thread")
-    return thread if isinstance(thread, str) and THREAD_ID.fullmatch(thread) else None
-
-
-def ask_key(project: str, ident: int) -> str:
-    """The key ◉ Main's inbox and its questions give a project's Queue item."""
-    return f"{project}#{ident}"
-
-
 QUEUE_HEADER = ["#", "Kind", "Name", "From", "Since"]
 QUEUE_BATCHED = [*QUEUE_HEADER, "Batch"]
 QUEUE_RANK = {"stuck": 0, "call": 1, "do": 2}  # step 5's order; oldest first within a kind
@@ -192,9 +165,7 @@ def queued(lines: list[str], held: Priority | None = None, now: datetime | None 
 
 
 def rank(item: Item, held: Priority | None) -> tuple:
-    """Where an item goes in queued()'s order before ties, which a queue breaks by id and the
-    machine's inbox by age. Each project's queue sets its own bands, so the inbox keeps every
-    project in its coordinator's order."""
+    """Where an item goes in queued()'s order before ties, which it breaks by id."""
     if item.band == 0:
         return 0, max(_since(item), held.said), _since(item)
     return item.band, QUEUE_RANK[item.kind]
@@ -286,7 +257,7 @@ def card_file(folder: Path, ident: int) -> Path:
 
 def card_text(text: str) -> str:
     """The card as read_card will read it back, with its line endings made \\n, so the fingerprint
-    `queue add` and `queue card` print matches the inbox's."""
+    `queue add` and `queue card` print matches the one `queue done` computes."""
     if not text.strip():
         raise ProjectError("--card takes the card's text, or - to read it from standard input")
     return text.replace("\r\n", "\n").replace("\r", "\n").strip()
@@ -304,10 +275,10 @@ def read_card(folder: Path, ident: int) -> str | None:
 
 
 def card_note(folder: Path, items: list[Item]) -> str | None:
-    """The line naming each item queued before cards, which ◉ Main can show only by its name."""
+    """The line naming each item with no card, which a later turn could show only by its name."""
     uncarded = [str(item.id) for item in items if not card_file(folder, item.id).exists()]
-    return (f"no card for item{'s' if len(uncarded) > 1 else ''} {', '.join(uncarded)}, so ◉ Main shows only the "
-            "name: write each with `queue card <id> -`") if uncarded else None
+    return (f"no card for item{'s' if len(uncarded) > 1 else ''} {', '.join(uncarded)}, so a later turn has "
+            "only the name: write each with `queue card <id> -`") if uncarded else None
 
 
 def write_card(folder: Path, ident: int, text: str) -> None:
