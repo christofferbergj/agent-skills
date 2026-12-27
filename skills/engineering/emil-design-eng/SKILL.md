@@ -123,7 +123,7 @@ Need a curve that isn't here? Take it from [easing.dev](https://easing.dev/) or 
 
 ```js
 { type: "spring", duration: 0.5, bounce: 0.2 }            // Apple-style, easier to reason about; Motion starts it from rest
-{ type: "spring", mass: 1, stiffness: 100, damping: 10 }  // traditional physics, more control; keeps the velocity
+{ type: "spring", stiffness: 300, damping: 28 }           // traditional physics, more control; keeps the velocity
 ```
 
 Keep bounce at 0.1–0.3, and avoid it in most UI. Reserve it for drag-to-dismiss and playful interactions.
