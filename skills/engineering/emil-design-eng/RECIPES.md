@@ -294,8 +294,10 @@ last = { y, t: performance.now(), velocity: 0 };
 // On every pointermove: how fast is this move, in px/ms?
 const now = performance.now();
 if (y !== last.y) {
-  // a purely sideways move must not erase the flick's speed
-  last = { y, t: now, velocity: (y - last.y) / Math.max(now - last.t, 8) };
+  // A purely sideways move must not erase the flick's speed, and a pause before
+  // the flick must not slow it: count at most 50ms.
+  const elapsed = Math.min(Math.max(now - last.t, 8), 50);
+  last = { y, t: now, velocity: (y - last.y) / elapsed };
 }
 ```
 
