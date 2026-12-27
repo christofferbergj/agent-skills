@@ -82,7 +82,8 @@ const last = useRef({ t: 0, velocity: 0 });
     const flickedBack = velocity < -200;
     const flicked = velocity > 500 && info.offset.y > 0;
     if (!cancelled && !flickedBack && (info.offset.y > threshold || flicked)) dismiss();
-    else animate(y, 0, { type: "spring", duration: 0.5, bounce: 0.2, velocity });
+    // Not duration and bounce: Motion ignores velocity on those springs
+    else animate(y, 0, { type: "spring", stiffness: 300, damping: 28, velocity });
   }}
 />;
 ```

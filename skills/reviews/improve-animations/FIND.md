@@ -85,7 +85,7 @@ Sweep for these seams — each is a known class of genuine opportunity:
 
 **Gesture seams**
 
-- Draggable/swipeable elements that snap with no physics → springs (`{ type: "spring", duration: 0.5, bounce: 0.2 }`, bounce 0.1–0.3), velocity-based dismissal (the last move faster than `~0.11px/ms` toward the way out; a flick back cancels), rubber-banding at boundaries instead of hard stops
+- Draggable/swipeable elements that snap with no physics → springs seeded with the release velocity (`{ type: "spring", stiffness: 300, damping: 28, velocity }`), velocity-based dismissal (the last move faster than `~0.11px/ms` toward the way out; a flick back cancels), rubber-banding at boundaries instead of hard stops
 
 **The delight budget**
 

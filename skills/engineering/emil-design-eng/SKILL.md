@@ -122,8 +122,8 @@ Need a curve that isn't here? Take it from [easing.dev](https://easing.dev/) or 
 **Reach for a spring instead** when the motion is drag with momentum, an element that should feel alive, a gesture the user can interrupt or reverse, or decorative mouse-tracking:
 
 ```js
-{ type: "spring", duration: 0.5, bounce: 0.2 }            // Apple-style, easier to reason about
-{ type: "spring", mass: 1, stiffness: 100, damping: 10 }  // traditional physics, more control
+{ type: "spring", duration: 0.5, bounce: 0.2 }            // Apple-style, easier to reason about; Motion starts it from rest
+{ type: "spring", mass: 1, stiffness: 100, damping: 10 }  // traditional physics, more control; keeps the velocity
 ```
 
 Keep bounce at 0.1–0.3, and avoid it in most UI. Reserve it for drag-to-dismiss and playful interactions.

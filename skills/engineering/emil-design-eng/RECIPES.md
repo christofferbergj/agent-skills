@@ -329,7 +329,8 @@ Five details that separate a good drag from a bad one:
 Settle with a spring so an interrupted drag keeps its velocity:
 
 ```js
-{ type: "spring", duration: 0.5, bounce: 0.2 }
+// velocity in px/s. Motion ignores it on a spring set by duration and bounce.
+{ type: "spring", stiffness: 300, damping: 28, velocity: velocity * 1000 }
 ```
 
 ---

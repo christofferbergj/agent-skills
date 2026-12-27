@@ -92,7 +92,7 @@ CSS **transitions** retarget from the current state mid-animation; **keyframes**
 **Name the element that gets interrupted before you report this.** The same element has to change target while it's still moving: a menu toggled twice, a toast dismissed or swiped before it settles, older toasts moving up to make room for a new one. A new toast is a new element, so a burst doesn't restart the ones already on screen, and a one-shot keyframe entrance on something that never changes course is fine. When the problem is too many arriving at once, the fix is less travel, less time, or grouping them.
 
 - **Entry without JS**: `@starting-style`, with a `data-mounted` attribute set in `useEffect` as the legacy fallback.
-- **Springs for gestures**, because they carry velocity when interrupted: `{ type: "spring", duration: 0.5, bounce: 0.2 }` (Apple-style, recommended) or `{ type: "spring", mass: 1, stiffness: 100, damping: 10 }` (more control). Keep bounce at 0.1–0.3; reserve visible bounce for drag-to-dismiss and playful moments.
+- **Springs for gestures**, because they carry velocity when interrupted: `{ type: "spring", duration: 0.5, bounce: 0.2 }` (Apple-style; Motion starts it from rest, so not for a release) or `{ type: "spring", mass: 1, stiffness: 100, damping: 10 }` (more control, and it keeps the velocity). Keep bounce at 0.1–0.3; reserve visible bounce for drag-to-dismiss and playful moments.
 - **Asymmetric timing**: slow where the user is deciding, fast where the system responds. Symmetric timing on a press-and-release or a hold is a finding.
   ```css
   .overlay {

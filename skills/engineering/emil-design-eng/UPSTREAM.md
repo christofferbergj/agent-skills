@@ -17,6 +17,7 @@
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply; this list holds only this skill's own divergences.
 - `RECIPES.md`'s Drawer recipe hides the drawer with `[data-starting-style]` and `[data-ending-style]`, as the file's other popups do, where upstream uses `[data-closed]` alone. With `@base-ui/react` 1.10.0, `[data-closed]` leaves the drawer open at every sampled frame of its entrance, so it pops in. Reason: factually wrong.
 - `RECIPES.md`'s Drag to dismiss sets `last` on pointerdown, which upstream leaves out, so the first move would be measured from the previous drag. Reason: factually wrong.
+- `RECIPES.md`'s drag spring uses `stiffness` and `damping` with the release velocity, and `SKILL.md`'s two spring examples say which one keeps it. /gestures' record holds the measurement. Reason: factually wrong.
 
 `agents/openai.yaml`, this record, and the retained license are locally maintained packaging.
 
