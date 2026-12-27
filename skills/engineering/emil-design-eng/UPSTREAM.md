@@ -19,6 +19,7 @@
 - `RECIPES.md`'s Drag to dismiss sets `last` on pointerdown, which upstream leaves out, so the first move would be measured from the previous drag. Reason: factually wrong.
 - `RECIPES.md`'s drag spring uses `stiffness` and `damping` with the release velocity, and `SKILL.md`'s two spring examples say which one keeps it. /gestures' record holds the measurement. Reason: factually wrong.
 - `RECIPES.md`'s Hold to confirm also clears its timer on `pointercancel`. When the press becomes a scroll the browser sends that and no release, so in Chromium upstream's timer fired the destructive action while the page scrolled. Reason: factually wrong.
+- `RECIPES.md`'s stagger keeps its hidden state in a `from` keyframe with `backwards`, as /choreograph's does, where upstream puts `opacity: 0` on `.item`. The reduced-motion rule in `SKILL.md` swaps in a `fade` keyframe with only a `from`, which then runs from 0 to 0, so the list stays invisible. Reason: factually wrong.
 
 `agents/openai.yaml`, this record, and the retained license are locally maintained packaging.
 

@@ -177,9 +177,7 @@ For a list or grid the user sees occasionally — not for a list they scroll pas
 
 ```css
 .item {
-  opacity: 0;
-  transform: translateY(8px);
-  animation: fadeIn 300ms var(--ease-out) forwards;
+  animation: fadeIn 300ms var(--ease-out) backwards; /* the first keyframe holds during the delay */
 }
 
 .item:nth-child(2) {
@@ -193,9 +191,9 @@ For a list or grid the user sees occasionally — not for a list they scroll pas
 }
 
 @keyframes fadeIn {
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }
 ```
