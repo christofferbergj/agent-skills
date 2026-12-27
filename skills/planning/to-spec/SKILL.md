@@ -7,7 +7,7 @@ Invoke /domain-modeling to resolve and read the project's configured artifacts; 
 
 This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know.
 
-The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
+The issue tracker should have been provided to you, with a triage label vocabulary when the project has one. If the tracker was not, tell the user to run `/setup-matt-pocock-skills`.
 
 ## Process
 
@@ -19,7 +19,7 @@ Invoke /principles for the spec-writing phase. Carry accepted design and coding 
 
 Check with the user that these seams match their expectations.
 
-3. Write the spec using the template below, then publish it to the project issue tracker within the existing action grant. Apply the `ready-for-agent` triage label when no unresolved design or acceptance blocker remains; otherwise report the blocker and leave the spec unready.
+3. Write the spec using the template below, then publish it to the project issue tracker within the existing action grant. When no unresolved design or acceptance blocker remains, apply the `ready-for-agent` triage label if the project has one; otherwise report the blocker and leave the spec unready.
 
 <spec-template>
 
