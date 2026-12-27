@@ -64,6 +64,9 @@ const last = useRef({ t: 0, velocity: 0 });
 <motion.div
   drag="y"
   style={{ y }}
+  onPointerDown={() => {
+    last.current = { t: performance.now(), velocity: 0 }; // each drag measures from its own press
+  }}
   onDrag={(e, info) => {
     if (!info.delta.y) return; // Motion can repeat the last move on the next frame
     const now = performance.now();
@@ -77,7 +80,8 @@ const last = useRef({ t: 0, velocity: 0 });
     const rested = performance.now() - last.current.t > 50;
     const velocity = cancelled || rested ? 0 : last.current.velocity;
     const flickedBack = velocity < -200;
-    if (!cancelled && !flickedBack && (info.offset.y > threshold || velocity > 500)) dismiss();
+    const flicked = velocity > 500 && info.offset.y > 0;
+    if (!cancelled && !flickedBack && (info.offset.y > threshold || flicked)) dismiss();
     else animate(y, 0, { type: "spring", duration: 0.5, bounce: 0.2, velocity });
   }}
 />;

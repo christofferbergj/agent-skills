@@ -290,6 +290,9 @@ No transition while dragging: it should track the pointer 1:1.
 The short version. For snap points, sheets, or reordering use the `gestures` skill. Springs, not durations, because the user can reverse mid-motion.
 
 ```js
+// On pointerdown: measure each drag from its own press.
+last = { y, t: performance.now(), velocity: 0 };
+
 // On every pointermove: how fast is this move, in px/ms?
 const now = performance.now();
 last = { y, t: now, velocity: (y - last.y) / Math.max(now - last.t, 8) };
