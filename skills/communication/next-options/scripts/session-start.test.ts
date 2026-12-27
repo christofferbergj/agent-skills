@@ -109,7 +109,8 @@ test("offers each UI chain in Emil Kowalski's order", () => {
       .split("→")
       .map(
         (step) =>
-          step.match(/\/improve-animations [a-z]+|\/[a-z][a-z0-9-]*/g)?.join(" or ") ?? step.trim(),
+          step.match(/\/improve-animations [a-z]+(?![\w-])|\/[a-z][a-z0-9-]*/g)?.join(" or ") ??
+          step.trim(),
       );
     assert.equal(steps.join(" → "), expected, label);
   }
