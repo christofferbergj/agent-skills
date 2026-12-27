@@ -294,7 +294,8 @@ def read_usage(home, now, settings):
             continue
         if snapshot:
             snapshots.append(snapshot)
-    with contextlib.suppress(OSError):  # Python 3.9's glob raises on a folder it can't open
+    # Python 3.9's glob raises OSError on a folder it can't open, and expanduser RuntimeError on an unknown ~user.
+    with contextlib.suppress(OSError, RuntimeError):
         snapshots.extend(t3_snapshots(codex_account(home)))
     if not snapshots:
         return None
