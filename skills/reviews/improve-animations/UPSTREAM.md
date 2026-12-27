@@ -19,6 +19,7 @@
 - `PLAN-TEMPLATE.md`'s reduced-motion feel check also offers media emulation through the project's verification skill or a browser control tool, beside upstream's Rendering panel. A plan's executor is an agent on these hosts and cannot open DevTools, so upstream's wording leaves the check to a person. Drop this once upstream's check is one an agent can run.
 - `RULES.md`'s pure-fade hunt and `REVIEW.md`'s pure-fade trigger exempt an opacity-only entrance kept on purpose on a frequent surface, which upstream's own `REMOVE.md` prescribes. /next-options' app-motion chain runs `remove` and then `audit`, so without the exemption `audit` reports what `remove` left on purpose, and `review` flags it again.
 - `FIND.md`'s drag spring uses `stiffness` and `damping` with the release velocity, and `RULES.md`'s two spring examples say which one keeps it. /gestures' record holds the measurement. Reason: factually wrong.
+- `SKILL.md` lets the chosen way's file point to others, where upstream allows only `RULES.md`, because `AUDIT.md`'s `execute` reviews its diff with `REVIEW.md`. `AUDIT.md` names a category focus on performance `audit performance`, because the bare word picks the `performance` way. Reason: upstream's text contradicts itself.
 
 `agents/openai.yaml`, this record, and the retained license are locally maintained packaging.
 
