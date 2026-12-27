@@ -62,21 +62,9 @@
           "stage": "engineering"
         },
         {
-          "upstream": "skills/engineering/implement",
-          "local": "implement",
-          "directory": "skills/engineering/implement",
-          "stage": "engineering"
-        },
-        {
           "upstream": "skills/engineering/implement-spec",
           "local": "implement-spec",
           "directory": "skills/engineering/implement-spec",
-          "stage": "engineering"
-        },
-        {
-          "upstream": "skills/engineering/improve-codebase-architecture",
-          "local": "improve-codebase-architecture",
-          "directory": "skills/planning/improve-codebase-architecture",
           "stage": "engineering"
         },
         {
@@ -129,76 +117,15 @@
           "stage": "engineering"
         },
         {
-          "upstream": "skills/engineering/triage",
-          "local": "triage",
-          "directory": "skills/planning/triage",
-          "stage": "engineering"
-        },
-        {
           "upstream": "skills/engineering/wayfinder",
           "local": "wayfinder",
           "directory": "skills/planning/wayfinder",
           "stage": "engineering"
         },
         {
-          "upstream": "skills/engineering/wizard",
-          "local": "wizard",
-          "directory": "skills/agents/wizard",
-          "stage": "engineering"
-        },
-        {
-          "upstream": "skills/in-progress/ea",
-          "local": "ea",
-          "directory": "skills/agents/ea",
-          "stage": "in-progress"
-        },
-        {
-          "upstream": "skills/in-progress/loop-me",
-          "local": "loop-me",
-          "directory": "skills/planning/loop-me",
-          "stage": "in-progress"
-        },
-        {
-          "upstream": "skills/in-progress/perfect-docs",
-          "local": "perfect-docs",
-          "directory": "skills/communication/perfect-docs",
-          "stage": "in-progress"
-        },
-        {
-          "upstream": "skills/in-progress/software-factory",
-          "local": "software-factory",
-          "directory": "skills/planning/software-factory",
-          "stage": "in-progress"
-        },
-        {
-          "upstream": "skills/in-progress/setup-ts-deep-modules",
-          "local": "setup-ts-deep-modules",
-          "directory": "skills/engineering/setup-ts-deep-modules",
-          "stage": "in-progress"
-        },
-        {
-          "upstream": "skills/misc/git-guardrails-claude-code",
-          "local": "git-guardrails",
-          "directory": "skills/agents/git-guardrails",
-          "stage": "misc",
-          "renamed": "Names one host; the local skill covers both Codex and Claude Code."
-        },
-        {
-          "upstream": "skills/productivity/grill-me",
-          "local": "grill-me",
-          "directory": "skills/planning/grill-me",
-          "stage": "productivity"
-        },
-        {
           "upstream": "skills/productivity/grilling",
           "local": "grilling",
           "directory": "skills/planning/grilling",
-          "stage": "productivity"
-        },
-        {
-          "upstream": "skills/productivity/to-questionnaire",
-          "local": "to-questionnaire",
-          "directory": "skills/planning/to-questionnaire",
           "stage": "productivity"
         },
         {
@@ -219,7 +146,19 @@
         "migrate-to-shoehorn": "User retirement: Shoehorn-specific test migration is outside this library's intended use",
         "writing-beats": "User retirement: experimental article-writing workflow is outside this library's intended use",
         "writing-fragments": "User retirement: experimental article-writing workflow is outside this library's intended use",
-        "writing-shape": "User retirement: experimental article-writing workflow is outside this library's intended use"
+        "writing-shape": "User retirement: experimental article-writing workflow is outside this library's intended use",
+        "implement": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month; /pstack-mode and /implement-spec run agreed work",
+        "improve-codebase-architecture": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month; /codebase-design and /untangle-codebase cover the need",
+        "triage": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month",
+        "wizard": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month",
+        "ea": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month; /coordinator and /org-assistant hold the standing work",
+        "loop-me": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month",
+        "perfect-docs": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month, and the owner maintains no library documentation site",
+        "software-factory": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month",
+        "setup-ts-deep-modules": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month",
+        "git-guardrails-claude-code": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month, and the owner's machines run their own Git guard",
+        "grill-me": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month; /grilling and /grill-with-docs hold the interview",
+        "to-questionnaire": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month"
       },
       "excludedPaths": {
         ".changeset": "Matt's release changesets; the skill changes they describe are reviewed in the skills themselves",
@@ -305,11 +244,6 @@
           "directory": "skills/reviews/improve-animations"
         },
         {
-          "upstream": "skills/learn-taste",
-          "local": "learn-taste",
-          "directory": "skills/agents/learn-taste"
-        },
-        {
           "upstream": "skills/mobile-native",
           "local": "mobile-native",
           "directory": "skills/engineering/mobile-native"
@@ -342,7 +276,8 @@
         "interrupt-ui": "Upstream merged it into improve-animations, as `interrupt`, in 4d18fa4 (#78)",
         "remove-animations": "Upstream merged it into improve-animations, as `remove`, in 4d18fa4 (#78)",
         "find-animation-opportunities": "Upstream merged it into improve-animations, as `find`, in 4d18fa4 (#78)",
-        "review-animations": "Upstream merged it into improve-animations, as `review`, in 4d18fa4 (#78)"
+        "review-animations": "Upstream merged it into improve-animations, as `review`, in 4d18fa4 (#78)",
+        "learn-taste": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month"
       },
       "sharedRoot": ".",
       "sharedReviewedThrough": "3ee2f065beba5b627beba0217d79d17b9c2a8423"
