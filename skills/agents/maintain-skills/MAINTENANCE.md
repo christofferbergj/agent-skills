@@ -128,7 +128,7 @@ python3 "$HELPER" prune --state "$STATE" --keep 14
 
 ## Checks
 
-Run `pnpm check` from the worktree root; `scripts/check.sh` lists the gates and suites it runs. It skips Statechart's upstream suite, so when a change touches Statechart's scripts, run that suite as its `UPSTREAM.md` says. Use [Thermos's guide](../../reviews/thermos/MAINTENANCE.md) for Thermos behavior changes.
+Run `pnpm check` from the worktree root; `scripts/check.sh` lists the gates and suites it runs. On a busy machine it outlasts a foreground command's time limit, so run it in the background. It skips Statechart's upstream suite, so when a change touches Statechart's scripts, run that suite as its `UPSTREAM.md` says. Use [Thermos's guide](../../reviews/thermos/MAINTENANCE.md) for Thermos behavior changes.
 
 ## Branches and pull requests
 
