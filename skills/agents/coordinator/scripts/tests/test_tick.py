@@ -592,6 +592,11 @@ class Tick(unittest.TestCase):
         self.tick("--send")
         self.assertIn("- build: no new thread item in 61 min\n", self.sent()[0]["message"])
 
+    def test_a_lead_thread_with_no_status_is_unread_and_saves_nothing(self):
+        self.threads["lead"] = {"runCount": 3}
+        self.assertIn("no thread with a status", self.tick("--send", code=1).stderr)
+        self.assertEqual((self.sent(), (self.dir / "tick.json").exists()), ([], False))
+
     def test_a_pr_number_without_a_checkout_origin_is_flagged(self):
         subprocess.run(["rm", "-rf", str(self.checkout)], check=True)
         self.tick("--send")
