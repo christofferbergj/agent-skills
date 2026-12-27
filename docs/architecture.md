@@ -13,7 +13,7 @@ This repository owns one skill library, combining upstream adaptations with loca
 | [Emil Kowalski's skills](https://github.com/emilkowalski/skills)             | Researching UI patterns, then building and reviewing web interactions, motion, and gestures.                              |
 | [Oliver Cederborg's addystack](https://github.com/olivercederborg/addystack) | The cross-model review loop, lettered next options, reply layout, and the T3 project coordinator, taken as principles.    |
 | [Theo Browne's tstack](https://github.com/t3dotgg/tstack)                    | The council, one review from each model maker the session can run.                                                        |
-| [Caldo's skills](https://github.com/caldoai/skills)                          | The whole-codebase refactor in `untangle-codebase` and the test pruning in `prune-tests`.                                 |
+| [Caldo's skills](https://github.com/caldoai/skills)                          | The whole-codebase refactor in `untangle-codebase`.                                                                       |
 | [Hugo Richard's pr-writing](https://github.com/HugoRCD/hr-folio)             | Evidence by kind of change, honesty rules, and the ELI5 in `pr`, taken as principles.                                     |
 | [Matt Carey's everystate](https://github.com/mattzcarey/everystate)          | Running a TLA+ model check without Java and checking a recorded run against a spec, in `everystate`, taken as principles. |
 

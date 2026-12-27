@@ -1,5 +1,5 @@
 #!/bin/sh
-# Ticks every coordinator project on this machine, then ◉ Main: the timer in references/tick.md
+# Ticks every coordinator project on this machine: the timer in references/tick.md
 # runs it every 10 minutes. `project.py <folder> tick --send` skips a project whose Heartbeat
 # isn't `tick`, so this only touches what was turned on. One failure leaves the rest to run.
 # Usage: tick.sh [coordinator folder, default ~/.local/state/coordinator]
@@ -11,5 +11,4 @@ here="$(cd "$(dirname "$0")" && pwd)"
 for dir in "$root"/*/; do
   [ -f "$dir/project.md" ] && python3 "$here/project.py" "$dir" tick --send
 done
-python3 "$here/inbox.py" "$root" tick --send
 touch "$root/.tick"

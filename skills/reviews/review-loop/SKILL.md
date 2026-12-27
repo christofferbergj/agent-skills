@@ -11,7 +11,7 @@ Review a change with both models, verify what they report, fix it, and re-review
 
 ## Authority
 
-Inside an implementation workflow, such as /implement, /implement-spec, or a Pstack playbook, the loop applies its **fix** findings and re-reviews without asking between rounds. A standalone review request reports round 1 and waits; the user's go then runs the whole loop. Public comments, merges, and PR state changes keep their own authorizations.
+Inside an implementation workflow, such as /implement-spec or a Pstack playbook, the loop applies its **fix** findings and re-reviews without asking between rounds. A standalone review request reports round 1 and waits; the user's go then runs the whole loop. Public comments, merges, and PR state changes keep their own authorizations.
 
 ## 1. Pin the target
 

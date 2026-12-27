@@ -94,7 +94,7 @@ test("offers each UI chain in Emil Kowalski's order", () => {
   const context: string = run().hookSpecificOutput.additionalContext;
   const chains = {
     "new UI":
-      "/prototype or /design-prototype → /emil-design-eng → /break-ui → /improve-animations review → /learn-taste",
+      "/prototype or /design-prototype → /emil-design-eng → /break-ui → /improve-animations review",
     "app motion":
       "/improve-animations remove → audit → find → /emil-design-eng → /improve-animations performance",
     mobile: "/pick-ui-library → /gestures → /mobile-native → /improve-animations performance",

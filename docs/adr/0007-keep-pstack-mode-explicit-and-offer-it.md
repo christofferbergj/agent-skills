@@ -17,3 +17,5 @@ Revised 2026-11-30: `/review-animations`, `/learn-taste`, and `/pick-ui-library`
 Revised 2026-12-07: Emil Kowalski's `/prototype` joined them on the same terms when the library imported it for the new-UI chain and Pstack's Prototype playbook.
 
 Revised 2026-12-27: `/review-animations` is now `/improve-animations review`, since its author merged the two. `/improve-animations` is model-invoked upstream, so the review no longer waits for the user to name it.
+
+Revised later on 2026-12-27: `/pick-ui-library` no longer waits to be named. The owner wants agents to reach for its list on a new project where they name no library, so its description says so. `/learn-taste` is retired, so no chain ends on it.
