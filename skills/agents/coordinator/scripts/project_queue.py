@@ -161,14 +161,8 @@ def queued(lines: list[str], held: Priority | None = None, now: datetime | None 
         old = (now or datetime.now()) - AGED
         items = [replace(item, band=0 if max(_since(item), held.said) <= old else 1 if held.takes(item) else 2)
                  for item in items]
-    return sorted(items, key=lambda item: (*rank(item, held), item.id))
-
-
-def rank(item: Item, held: Priority | None) -> tuple:
-    """Where an item goes in queued()'s order before ties, which it breaks by id."""
-    if item.band == 0:
-        return 0, max(_since(item), held.said), _since(item)
-    return item.band, QUEUE_RANK[item.kind]
+    return sorted(items, key=lambda item: (0, max(_since(item), held.said), _since(item), item.id) if item.band == 0
+                  else (item.band, QUEUE_RANK[item.kind], item.id))
 
 
 def _batch_column(lines: list[str], table: Table) -> Table:

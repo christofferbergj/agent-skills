@@ -15,7 +15,7 @@
 ## Local adaptations to preserve
 
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply; this list holds only this skill's own divergences.
-- The description is about a third of upstream's length: it keeps the job and the kinds of motion that call for the skill, and drops the quoted complaints and the repeated trigger list, since every session loads it (2026-12-27).
+- The description is about a third of upstream's length: it keeps the job and the kinds of motion that call for the skill, and drops the examples of several moving parts, the quoted complaints, and the repeated trigger list, since every session loads it (2026-12-27).
 
 `agents/openai.yaml`, this record, and the retained license are locally maintained packaging.
 

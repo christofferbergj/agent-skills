@@ -15,7 +15,7 @@
 ## Local adaptations to preserve
 
 - The [library-wide adaptations](../../agents/maintain-skills/references/ADAPTATION.md#library-wide-adaptations) apply; this list holds only this skill's own divergences.
-- Model-invoked, where upstream is user-invoked: the description lets an agent load it when a new project, or a part no installed library covers, needs a frontend library the user has not named (2026-12-27).
+- Model-invoked, where upstream is user-invoked: the description lets an agent load it when a new project needs a frontend library the user has not named (2026-12-27).
 
 `agents/openai.yaml`, this record, and the retained license are locally maintained packaging.
 

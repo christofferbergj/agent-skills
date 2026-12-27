@@ -1,6 +1,6 @@
 ---
 name: choreograph
-description: "Coordinate several elements that animate together: what moves, in what order, how much they overlap, and what stays still. Use when building or fixing a stagger, sequence, hero entrance, crossfade or view swap, multi-step flow, or siblings closing a gap."
+description: "Coordinate several elements that animate together: what moves, in what order, how much they overlap, and what stays still. Use when building or fixing a stagger, sequence, hero entrance, crossfade, morph or view swap, multi-step flow, or siblings closing a gap."
 ---
 
 # Choreographing Motion

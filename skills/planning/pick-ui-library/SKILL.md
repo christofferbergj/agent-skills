@@ -1,6 +1,6 @@
 ---
 name: pick-ui-library
-description: "Pick the library for a frontend task from a curated list — primitives, toasts, drawers, command menus, OTP, numbers, charts, virtualization, drag and drop, state, styling. Use when the user asks which frontend library to use, or when a new project, or a part no installed library covers, needs one and the user has not named it."
+description: "Pick the library for a frontend task from a curated list — primitives, toasts, drawers, command menus, OTP, numbers, charts, virtualization, drag and drop, state, styling. Use when the user asks which frontend library to use, or when a new project needs one and the user has not named it."
 ---
 
 # Picking The Right Library
