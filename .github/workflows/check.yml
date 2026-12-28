@@ -29,5 +29,3 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm check
-        env:
-          NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
