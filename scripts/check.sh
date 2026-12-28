@@ -46,7 +46,8 @@ static_lane() {
   step "pstack-mode: bun test and typecheck"
   local runtime
   runtime=$(bun skills/agents/pstack-mode/scripts/bootstrap.ts --print-runtime | tail -1)
-  (cd "$runtime" && bun test && bun run typecheck)
+  # macOS's Bash 3.2 doesn't stop on a failure inside this subshell by itself.
+  (cd "$runtime" && bun test && bun run typecheck) || return 1
 
   step whitespace
   # Diffing against the empty tree checks every tracked file as it is on disk.
