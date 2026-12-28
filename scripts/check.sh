@@ -6,8 +6,8 @@
 # Test suites and type-checked folders are discovered from tracked files, so a
 # new one runs without editing this script.
 #
-# The gates run in three lanes at once. A lane stops at its first failure, the
-# others finish, and each lane's output prints whole once it ends.
+# The gates run in three lanes at once. A lane stops at its first failure and the
+# others finish. Each lane's output prints whole, in the order of `lanes`.
 
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -78,11 +78,26 @@ node_lane() {
 lanes=(static python node)
 pids=()
 logs=$(mktemp -d)
-trap 'rm -rf "$logs"' EXIT
-# Bash makes a background job ignore Ctrl-C, so stop each lane's process group.
-trap 'for pid in "${pids[@]}"; do kill -- "-$pid" 2>/dev/null || true; done; exit 130' INT TERM
 
-set -m # gives each lane a process group
+# Stops every lane still running, however this script ends. An interrupt lets
+# the tests clean up the processes they started; what remains is killed.
+stop_lanes() {
+  trap '' HUP INT TERM
+  local pid try
+  for pid in $(jobs -p); do
+    kill -INT -- "-$pid" 2>/dev/null || continue
+    for try in {1..50}; do
+      kill -0 -- "-$pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill -KILL -- "-$pid" 2>/dev/null || true
+  done
+  rm -rf "$logs"
+}
+trap stop_lanes EXIT
+trap 'exit 130' HUP INT TERM
+
+set -m # gives each lane a process group, which stop_lanes signals
 for lane in "${lanes[@]}"; do
   "${lane}_lane" >"$logs/$lane" 2>&1 </dev/null &
   pids+=($!)
