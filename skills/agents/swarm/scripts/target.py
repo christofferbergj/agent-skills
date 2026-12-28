@@ -58,11 +58,11 @@ A budget moves those default efforts as upstream's does: large not at all, mediu
 down, small two; any other budget, such as a retired unlimited, counts as large. No role or
 counterpart runs above xhigh, so a configured max or ultra effort runs at xhigh. Codex native roles keep the parent's model and effort. A native Codex
 role runs fast while Codex usage allows, and Claude never runs fast. Native roles take
-upstream's labels in kebab case. long-running, the one local role, is a thread that runs for
-hours, such as a coordinator or one of its workers; it keeps the parent's model, so a roles
-entry can move those threads off a model with a tight weekly allowance. A roles entry
-overrides the model or the effort; "inherit-parent" or "auto" as the model keeps the parent's
-model and drops the default effort.
+upstream's labels in kebab case. Two local roles cover threads that run for hours: coordinator is
+a /coordinator project thread, and long-running is one of its workers. Each keeps the parent's
+model, so a roles entry can set its effort or move it off a model with a tight weekly allowance.
+A roles entry overrides the model or the effort; "inherit-parent" or "auto" as the model keeps the
+parent's model and drops the default effort.
 
 A panel takes upstream's three seats: Fable and Opus, each at high moved by the parent's budget,
 and Gemini 4 Neon at xhigh moved by the budget, through T3 Code's Antigravity provider. A seat on
@@ -112,7 +112,7 @@ NATIVE_DEFAULTS = {'claude-code': {
     'feature-refactoring': CODE, 'bug-fix': CODE, 'perf-issue': CODE, 'hillclimb': CODE,
     'judgment-and-prose': CODE, 'swarm-workers': WORKERS,
 }}
-NATIVE_ROLES = {*NATIVE_DEFAULTS['claude-code'], 'long-running'}
+NATIVE_ROLES = {*NATIVE_DEFAULTS['claude-code'], 'coordinator', 'long-running'}
 # Upstream's panel seats, (vendor, model), each at its vendor's effort moved by the budget: Fable and
 # Opus at high, and Gemini 4 Neon at xhigh through T3 Code's Antigravity provider.
 PANEL_ROLES = {'arena-runners', 'interrogate-reviewers'}

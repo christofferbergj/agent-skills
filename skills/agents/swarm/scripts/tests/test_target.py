@@ -492,7 +492,8 @@ class TargetResolution(unittest.TestCase):
         self.assertEqual(self.run_target('swarm-workers'),{'role':'swarm-workers','run':'claude-code','model':'opus','effort':'high'})
         for role in ('feature-refactoring','bug-fix','perf-issue','hillclimb','judgment-and-prose'):
             self.assertEqual(self.run_target(role),{'role':role,'run':'claude-code','model':'opus','effort':'xhigh'},role)
-        self.assertEqual(self.run_target('long-running'),{'role':'long-running','run':'claude-code'})
+        for role in ('coordinator','long-running'):
+            self.assertEqual(self.run_target(role),{'role':role,'run':'claude-code'},role)
         self.assertEqual(self.run_target('bug-fix',parent='codex'),{'role':'bug-fix','run':'codex','serviceTier':'priority'})
         self.log('a.jsonl',event(99,resets=MIDWEEK))
         self.assertEqual(self.run_target('swarm-workers',parent='codex'),{'role':'swarm-workers','run':'codex','serviceTier':'default'})
@@ -512,12 +513,13 @@ class TargetResolution(unittest.TestCase):
             self.assertNotIn('effort',self.run_target('bug-fix',parent='codex'),budget)
 
     def test_configured_native_role_wins_and_inherit_aliases_keep_the_parent_model(self):
-        self.config.write_text(json.dumps({'claude-code':{'roles':{'perf-issue':{'model':'haiku','effort':'low'},'swarm-workers':{'model':'inherit-parent'},'hillclimb':{'model':'auto','effort':'max'},'judgment-and-prose':{'model':'sonnet'},'bug-fix':{'model':'fable','effort':'ultra'},'long-running':{'model':'claude-opus-5-6','effort':'high'}}},'codex':{'roles':{'judgment-and-prose':{'model':'gpt-small','effort':'ultra'}}}}))
+        self.config.write_text(json.dumps({'claude-code':{'roles':{'perf-issue':{'model':'haiku','effort':'low'},'swarm-workers':{'model':'inherit-parent'},'hillclimb':{'model':'auto','effort':'max'},'judgment-and-prose':{'model':'sonnet'},'bug-fix':{'model':'fable','effort':'ultra'},'coordinator':{'model':'claude-opus-5-6','effort':'xhigh'},'long-running':{'model':'claude-opus-5-6','effort':'high'}}},'codex':{'roles':{'judgment-and-prose':{'model':'gpt-small','effort':'ultra'}}}}))
         self.assertEqual(self.run_target('perf-issue'),{'role':'perf-issue','run':'claude-code','model':'haiku','effort':'low'})
         self.assertEqual(self.run_target('swarm-workers'),{'role':'swarm-workers','run':'claude-code'})
         self.assertEqual(self.run_target('hillclimb'),{'role':'hillclimb','run':'claude-code','effort':'xhigh'})
         self.assertEqual(self.run_target('judgment-and-prose'),{'role':'judgment-and-prose','run':'claude-code','model':'sonnet','effort':'xhigh'})
         self.assertEqual(self.run_target('bug-fix'),{'role':'bug-fix','run':'claude-code','model':'fable','effort':'xhigh'})
+        self.assertEqual(self.run_target('coordinator'),{'role':'coordinator','run':'claude-code','model':'claude-opus-5-6','effort':'xhigh'})
         self.assertEqual(self.run_target('long-running'),{'role':'long-running','run':'claude-code','model':'claude-opus-5-6','effort':'high'})
         self.assertEqual(self.run_target('judgment-and-prose',parent='codex'),{'role':'judgment-and-prose','run':'codex','model':'gpt-small','serviceTier':'priority','effort':'xhigh'})
 
