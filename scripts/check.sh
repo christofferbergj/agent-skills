@@ -83,15 +83,14 @@ logs=$(mktemp -d)
 # the tests clean up the processes they started; what remains is killed.
 stop_lanes() {
   trap '' HUP INT TERM
-  local pid try
-  for pid in $(jobs -p); do
-    kill -INT -- "-$pid" 2>/dev/null || continue
-    for try in {1..50}; do
-      kill -0 -- "-$pid" 2>/dev/null || break
-      sleep 0.1
-    done
-    kill -KILL -- "-$pid" 2>/dev/null || true
+  local groups try
+  groups=$(jobs -p | sed 's/^/-/')
+  kill -INT -- $groups 2>/dev/null || true
+  for try in {1..50}; do
+    kill -0 -- $groups 2>/dev/null || break
+    sleep 0.1
   done
+  kill -KILL -- $groups 2>/dev/null || true
   rm -rf "$logs"
 }
 trap stop_lanes EXIT
