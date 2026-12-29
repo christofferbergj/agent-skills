@@ -22,7 +22,7 @@ The **project folder**, `~/.local/state/coordinator/<project>/`, holds `project.
 
 For an explicit choice in an existing chat, compare the driver, model and only the specified options. On a mismatch, name the selection to pick in T3 and wait for the user to switch or keep the current one before starting.
 
-**On Start only.** Pin the thread with `t3_thread_organize` `pin`, rename it `◆ <project>` with `t3_thread_update` `rename`, and take its id from the `currentThreadId` that `t3_thread_list` returns and its `link` from `t3_thread_read` on that id. Run `scripts/project.py <folder> init` with the goal, its proof, this thread's link, and the target repository's checkout, then write `standing-rules.md`.
+**On Start only.** Pin the thread with `t3_thread_organize` `pin`, rename it `◆ <project>` with `t3_thread_update` `rename`, and take its id from the `currentThreadId` that `t3_thread_list` returns and its `link` from `t3_thread_read` on that id with `limit: 1`. Run `scripts/project.py <folder> init` with the goal, its proof, this thread's link, and the target repository's checkout, then write `standing-rules.md`.
 
 **Complete when:** `project.md` names the goal, its proof, and this thread's link, `standing-rules.md` holds the chat's rules, and the thread is pinned under its `◆` title.
 
