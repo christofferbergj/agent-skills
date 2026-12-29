@@ -536,10 +536,11 @@ def _checks(ref: str) -> dict[str, int] | None:
 
 
 def _header(lines: list[str], field: str) -> str:
-    """A `Field: value` from the line under the title, up to the next ` · `."""
+    """The Coordinator or Checkout value from the line under the title, which holds only those
+    two. It splits at ` · Checkout: ` alone, since a thread title or a path can hold a ` · `."""
     line = next((text for text in lines if text.startswith("Coordinator:")), "")
-    match = re.search(rf"(?:^| · ){field}: (.*?)(?= · |$)", line)
-    return match.group(1).strip() if match else ""
+    coordinator, _, checkout = line[len("Coordinator:"):].partition(" · Checkout: ")
+    return {"Coordinator": coordinator, "Checkout": checkout}[field].strip()
 
 
 def _workers(lines: list[str]) -> tuple[list[dict[str, str]], list[str]]:

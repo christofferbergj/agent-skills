@@ -654,6 +654,14 @@ class Tick(unittest.TestCase):
                          "#12 resolved through the origin of a checkout path with a space")
         self.assertEqual(list(self.state()["threads"]), ["w1"])
 
+    def test_middle_dots_in_the_coordinator_title_and_checkout_path_keep_both_readable(self):
+        moved = self.checkout.rename(self.root / "app · Copy: local")
+        self.write_project(rows={"<t3-thread://v2/env/lead>": "[◆ demo · Phase: 2](t3-thread://v2/env/lead)",
+                                 str(self.checkout): str(moved)})
+        self.tick("--send")
+        self.assertEqual(list(self.state()["threads"]), ["w1"])
+        self.assertIn("acme/app#12", self.state()["prs"])
+
     def test_a_watches_line_that_says_none_names_no_pr(self):
         self.write_project(rows={"- Watches: #12 (build), acme/app#7 (the user)": "- Watches: none (#7 unwatched at handback)"})
         self.tick("--send")
