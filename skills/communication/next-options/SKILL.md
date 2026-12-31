@@ -42,7 +42,7 @@ When the user's answer is needed while your own work runs, say in one line what 
 - **Do it yourself**: an option is never a step for the user while a CLI, MCP server, or computer control could do it. Hand over only credentials, payment, or physical actions, and say why.
 - **Waiting**: when the next step waits on CI, bots, builds, or other threads, do independent work in scope first.
 - **Manual checks**: before ending a PR watch turn, run `node ~/.agents/skills/next-options/scripts/pr-waiting-on.ts <PR>` (or this skill's copy). Count a required review an App owes as `running` until it answers the head in a review or comment, then redo the verdict. On any `person`, stop the watch (`unwatch_pull_request` in T3 Code), link what only the user can clear and end with options. On `threads`, address them within the user's grant, or offer to. Ignore `info` for waiting. On `ready`, merge only through a workflow that holds the go, such as /babysit-and-ship.
-- **Leave out** filler such as `stop` or `something else`; found work for a rare, minor fault or unnoticeable gain (name it as open), unless its fix is simple and adds nothing to maintain; and any option passed over twice in a row, even a past `a`, though never /babysit-and-ship.
+- **Leave out** filler such as `stop` or `something else`; found work for a rare, minor fault or unnoticeable gain (name it as open), unless its fix is simple and adds nothing to maintain; and any option passed over in both of the last two lists, even a past `a`, though never /babysit-and-ship.
 
 ## Answers
 
