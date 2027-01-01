@@ -90,7 +90,7 @@ End with /next-options: `a` runs the first one, and the user can name another in
 >
 > **Next**
 >
-> - **`a` → Run Implicit state machines on `src/checkout/form.tsx`** · _recommended_
+> - **`a` → Run Implicit state machines** · _recommended_
 
 The findings above show the format. They aren't findings to reuse.
 
