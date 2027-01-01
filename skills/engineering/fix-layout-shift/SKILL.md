@@ -78,7 +78,7 @@ Without a browser, use the DevTools Performance panel (Layout Shifts track) and 
 
 ### Phase 3 — Record the shifts after interaction
 
-Run every main flow from Phase 1 as a `flow` in the config. Keep credential entry out of every recording: a signed-in flow starts from the saved session, and its steps end by waiting for something only a signed-in user sees, so a session lost midway fails the flow. Shifts during a flow are flagged `afterInput` when they land within 500ms of an input; those are often expected (Hard Rule 3), so judge each one: did the user ask for this movement, right now?
+Run every main flow from Phase 1 as a `flow` in the config. Keep credential entry out of every recording: a signed-in flow starts from the saved session, and its steps end by waiting for something only a signed-in user sees, so a session lost midway fails the flow. The script lets the page settle after the last step, and a session lost then still passes, so in every run, see signed-in content in the last frames of that flow's video too. A flow that ends on a sign-in form doesn't count, even when the run exits 0. Shifts during a flow are flagged `afterInput` when they land within 500ms of an input; those are often expected (Hard Rule 3), so judge each one: did the user ask for this movement, right now?
 
 Then check the cases the script can't drive for you. Each one is a shift users hit after the page has loaded:
 

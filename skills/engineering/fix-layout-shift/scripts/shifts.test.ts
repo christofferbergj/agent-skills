@@ -480,15 +480,17 @@ test("fails a page that lands on another origin", () => {
   assert.match(result.stdout, /Landed on https:\/\/id\.example\.com\/ instead of \//);
 });
 
-for (const [route, landed] of [
-  ["/#/projects", "\\/#\\/login instead of \\/#\\/projects"],
-  ["/", "\\/#\\/login instead of \\/;"],
+for (const [route, login] of [
+  ["/#/projects", "/#/login"],
+  ["/", "/#/login"],
+  ["/#!/projects", "/#!/login"],
+  ["/", "/#!/login"],
 ]) {
-  test(`fails ${route} when a hash router lands it on its sign-in page`, () => {
+  test(`fails ${route} when a hash router lands it on ${login}`, () => {
     const { result } = failedRun(`routes: ["${route}"]`, {
-      pages: { "/": { landsOn: "/#/login?token=secret" } },
+      pages: { "/": { landsOn: `${login}?token=secret` } },
     });
-    assert.match(result.stdout, new RegExp(`Landed on ${landed}`));
+    assert.ok(result.stdout.includes(`Landed on ${login} instead of ${route};`), result.stdout);
     assert.doesNotMatch(result.stdout, /secret/);
   });
 }
@@ -504,7 +506,11 @@ test("fails a flow whose route lands on the sign-in page without driving it", ()
 for (const [route, landsOn] of [
   ["/projects", "/projects/?tab=all#top"],
   ["/", "/#/?tab=all"],
+  ["/", "/#/#top"],
+  ["/", "/#!/"],
   ["/#/projects", "/#/projects/"],
+  ["/#/projects", "/#/projects#top"],
+  ["/#!/projects", "/#!/projects/?tab=all#top"],
 ]) {
   test(`measures ${route} when it lands on ${landsOn}, the same page`, () => {
     const dir = project({ "shifts.config.cjs": config(`routes: ["${route}"]`) });
