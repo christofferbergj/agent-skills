@@ -285,11 +285,7 @@ function watchLoads(page) {
 // can hold a token.
 function checkLanding(landed, asked) {
   // A hash route is "#/projects" or "#!/projects"; "#/" alone is the router's root.
-  const parts = (url) => [
-    url.origin === asked.origin ? "" : url.origin,
-    url.pathname,
-    url.hash.match(/^#!?\/[^?#]+/)?.[0] ?? "",
-  ];
+  const parts = (url) => [url.origin, url.pathname, url.hash.match(/^#!?\/[^?#]+/)?.[0] ?? ""];
   const address = (url) => parts(url).join("");
   const page = (url) =>
     parts(url)

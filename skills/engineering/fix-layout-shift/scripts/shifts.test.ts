@@ -469,23 +469,25 @@ test("fails a page that lands somewhere else, such as a sign-in page, and leaves
   const { result } = failedRun('routes: ["/projects"]', {
     pages: { "/projects": { landsOn: "/login?token=secret" } },
   });
-  assert.match(result.stdout, /! \/projects mobile: .*\(Landed on \/login instead of \/projects/);
+  assert.match(
+    result.stdout,
+    /! \/projects mobile: .*\(Landed on \S+\/login instead of \S+\/projects;/,
+  );
   assert.doesNotMatch(result.stdout, /secret/);
 });
 
-test("fails a page that lands on another origin", () => {
-  const { result } = failedRun('routes: ["/"]', {
-    pages: { "/": { landsOn: "https://id.example.com/" } },
+// The message tells the agent to list the address it names, so that address has
+// to lead back to the page from any route.
+for (const [route, landsOn, named] of [
+  ["/", "https://id.example.com/", "https://id.example.com/"],
+  ["https://app.example.com/", "/dashboard", "https://app.example.com/dashboard"],
+  ["/", "/app/#!/projects/?tab=all#top", "http://localhost:3000/app/#!/projects/"],
+]) {
+  test(`fails ${route} when it lands on ${landsOn}, and names ${named}`, () => {
+    const { result } = failedRun(`routes: ["${route}"]`, { pages: { "*": { landsOn } } });
+    assert.ok(result.stdout.includes(`Landed on ${named} instead of `), result.stdout);
   });
-  assert.match(result.stdout, /Landed on https:\/\/id\.example\.com\/ instead of \//);
-});
-
-test("names the address a page landed on with its trailing slashes, so it can be listed as the route", () => {
-  const { result } = failedRun('routes: ["/"]', {
-    pages: { "/": { landsOn: "/app/#!/projects/?tab=all#top" } },
-  });
-  assert.ok(result.stdout.includes("Landed on /app/#!/projects/ instead of /;"), result.stdout);
-});
+}
 
 for (const [route, login] of [
   ["/#/projects", "/#/login"],
@@ -497,7 +499,9 @@ for (const [route, login] of [
     const { result } = failedRun(`routes: ["${route}"]`, {
       pages: { "/": { landsOn: `${login}?token=secret` } },
     });
-    assert.ok(result.stdout.includes(`Landed on ${login} instead of ${route};`), result.stdout);
+    const app = "http://localhost:3000";
+    const message = `Landed on ${app}${login} instead of ${app}${route};`;
+    assert.ok(result.stdout.includes(message), result.stdout);
     assert.doesNotMatch(result.stdout, /secret/);
   });
 }
@@ -507,7 +511,7 @@ test("fails a flow whose route lands on the sign-in page without driving it", ()
   const { result } = failedRun(`flows: { invite: { route: "/projects", ${steps} } }`, {
     pages: { "/projects": { landsOn: "/login" } },
   });
-  assert.match(result.stdout, /Landed on \/login instead of \/projects/);
+  assert.match(result.stdout, /Landed on \S+\/login instead of \S+\/projects;/);
 });
 
 for (const [route, landsOn] of [
