@@ -177,7 +177,7 @@ For a list or grid the user sees occasionally — not for a list they scroll pas
 
 ```css
 .item {
-  animation: fadeIn 300ms var(--ease-out) backwards; /* the first keyframe holds during the delay */
+  animation: fadeIn 300ms var(--ease-out) backwards;
 }
 
 .item:nth-child(2) {
@@ -198,7 +198,7 @@ For a list or grid the user sees occasionally — not for a list they scroll pas
 }
 ```
 
-Stagger is decorative — it must never block interaction while it plays.
+`backwards` holds the first frame during each delay. The item returns to its own styles when the entrance ends. Keeping even `translateY(0)` can make a fixed child scroll with the item. Stagger is decorative and must never block interaction.
 
 ---
 

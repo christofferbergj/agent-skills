@@ -229,6 +229,11 @@
           "directory": "skills/engineering/emil-design-eng"
         },
         {
+          "upstream": "skills/find-me-a-prompt",
+          "local": "find-me-a-prompt",
+          "directory": "skills/planning/find-me-a-prompt"
+        },
+        {
           "upstream": "skills/fix-layout-shift",
           "local": "fix-layout-shift",
           "directory": "skills/engineering/fix-layout-shift"
@@ -280,7 +285,7 @@
         "learn-taste": "User retirement after the 2026-12-27 usage audit: no session put it to work in a month"
       },
       "sharedRoot": ".",
-      "sharedReviewedThrough": "3ee2f065beba5b627beba0217d79d17b9c2a8423"
+      "sharedReviewedThrough": "f5ea3bc7340940483154e298c5c30905bad43b94"
     }
   },
   "owners": {

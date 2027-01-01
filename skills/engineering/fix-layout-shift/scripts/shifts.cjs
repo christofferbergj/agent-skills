@@ -8,13 +8,16 @@
 //   node shifts.cjs compare before after           -> out/layout-shift/compare/*.mp4
 //   node shifts.cjs login shifts.config.cjs        -> saves config.storageState
 //
+// Copy this file to a temporary directory outside the project, install
+// playwright-core there, and run it from the project root, where out/ goes.
+//
 // `login` opens a browser at baseURL for the user to sign in themselves, then
 // saves the session to the storageState file. The password stays in the
 // browser and never passes through this script or the agent running it.
 //
-// Needs `npm i -D playwright-core`, `npx playwright-core install ffmpeg` for
-// the videos, Google Chrome (CHROME_PATH= for another build), and a full ffmpeg
-// on the PATH for `compare`: Homebrew's or apt's, since Playwright's own build
+// Needs playwright-core, its ffmpeg (`playwright-core install ffmpeg`) for the
+// videos, Google Chrome (CHROME_PATH= for another build), and a full ffmpeg on
+// the PATH for `compare`: Homebrew's or apt's, since Playwright's own build
 // can't encode H.264.
 //
 // Config (shifts.config.cjs):
@@ -22,7 +25,8 @@
 //   module.exports = {
 //     baseURL: "http://localhost:3000",
 //     routes: ["/", "/pricing", "/projects"],
-//     storageState: "auth.json",          // optional: a signed-in session; login needs it
+//     storageState: "auth.json",          // optional: a signed-in session, beside this config; login needs it
+//     indexedDB: true,                    // optional: login saves IndexedDB too, for an app that keeps its login there
 //     network: "slow4g",                  // "slow4g" | "3g" | false
 //     settle: 3000,                       // ms to keep watching after the load settles
 //     widths: { mobile: [390, 844], desktop: [1440, 900] },  // optional
@@ -275,6 +279,36 @@ function watchLoads(page) {
   };
 }
 
+// A sign-in redirect answers 200, so a page that lands anywhere but its own
+// route would pass as that route. Queries, anchors, and trailing slashes may
+// differ; a hash router's path may not. The message leaves out the query, which
+// can hold a token.
+function checkLanding(landed, asked) {
+  // A hash route is "#/projects" or "#!/projects"; "#/" alone is the router's root.
+  const parts = (url) => [url.origin, url.pathname, url.hash.match(/^#!?\/[^?#]+/)?.[0] ?? ""];
+  const address = (url) => parts(url).join("");
+  const page = (url) =>
+    parts(url)
+      .map((part) => part.replace(/\/+$/, ""))
+      .join("");
+  if (page(landed) !== page(asked))
+    throw new Error(
+      `Landed on ${address(landed)} instead of ${address(asked)}; if that's the page to measure, list it as the route`,
+    );
+}
+
+// A config names its session file relative to its own folder, so the session
+// stays out of the project when the config does.
+function loadConfig(configPath) {
+  const config = require(path.resolve(configPath));
+  if (!config.baseURL) throw new Error("config.baseURL is required");
+  const { storageState } = config;
+  return {
+    ...config,
+    storageState: storageState && path.resolve(path.dirname(configPath), storageState),
+  };
+}
+
 // A failed row's one-line reason. It's never empty, because an empty reason
 // would pass the row, and the run, as clean.
 const reason = (e) =>
@@ -301,7 +335,7 @@ async function measure(browser, config, target, [widthName, [width, height]], di
     viewport: { width, height },
     isMobile: mobile,
     hasTouch: mobile,
-    storageState: config.storageState || undefined,
+    storageState: config.storageState,
     recordVideo: { dir: path.join(dir, ".tmp"), size: { width, height } },
   });
   const page = await ctx.newPage();
@@ -321,10 +355,12 @@ async function measure(browser, config, target, [widthName, [width, height]], di
   const settle = config.settle ?? 3000;
   let error = null;
   try {
-    await page.goto(new URL(route, config.baseURL).href, { waitUntil: "load", timeout: 120000 });
+    const asked = new URL(route, config.baseURL);
+    await page.goto(asked.href, { waitUntil: "load", timeout: 120000 });
     checkLoads();
     await page.waitForLoadState("networkidle", { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(settle);
+    checkLanding(new URL(page.url()), asked);
     if (steps) {
       await recorder.startFlow();
       await steps(page);
@@ -401,8 +437,7 @@ async function run(configPath, label) {
   // which stops compare from using an after run's older videos.
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
-  const config = require(path.resolve(configPath));
-  if (!config.baseURL) throw new Error("config.baseURL is required");
+  const config = loadConfig(configPath);
   const { chromium } = require("playwright-core");
 
   const targets = [
@@ -461,13 +496,12 @@ async function run(configPath, label) {
 
 async function login(configPath) {
   if (!configPath) throw new Error("usage: node shifts.cjs login <config>");
-  const config = require(path.resolve(configPath));
-  if (!config.baseURL) throw new Error("config.baseURL is required");
+  const config = loadConfig(configPath);
   if (!config.storageState)
     throw new Error(
       'Set storageState in the config, such as "auth.json", so run loads the session login saves',
     );
-  const file = path.resolve(config.storageState);
+  const file = config.storageState;
   const { chromium } = require("playwright-core");
   const browser = await chromium.launch({
     channel: process.env.CHROME_PATH ? undefined : "chrome",
@@ -481,7 +515,9 @@ async function login(configPath) {
   await new Promise((resolve) => process.stdin.once("data", resolve));
   // The session is a credential, so it's written to a new owner-only file in a
   // fresh folder, then moved over any older file, whose permissions may be wider.
-  const state = JSON.stringify(await ctx.storageState(), null, 2);
+  // Playwright throws on a database it can't serialize, so only on request.
+  const saved = await ctx.storageState({ indexedDB: config.indexedDB });
+  const state = JSON.stringify(saved, null, 2);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = fs.mkdtempSync(path.join(path.dirname(file), ".session-"));
   try {
@@ -491,7 +527,9 @@ async function login(configPath) {
     fs.rmSync(temp, { recursive: true, force: true });
   }
   await browser.close();
-  console.log(`Saved the session to ${path.relative(process.cwd(), file)}. Keep it out of git.`);
+  console.log(
+    `Saved the session to ${path.relative(process.cwd(), file)}. Keep it out of git, and delete it after the last run.`,
+  );
   process.exit(0);
 }
 
