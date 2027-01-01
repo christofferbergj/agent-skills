@@ -284,14 +284,20 @@ function watchLoads(page) {
 // differ; a hash router's path may not. The message leaves out the query, which
 // can hold a token.
 function checkLanding(landed, asked) {
-  const trim = (path) => path.replace(/\/+$/, "");
   // A hash route is "#/projects" or "#!/projects"; "#/" alone is the router's root.
-  const hashPath = (url) => trim(url.hash.match(/^#!?\/[^?#]+/)?.[0] ?? "");
-  const place = (url) =>
-    (url.origin === asked.origin ? "" : url.origin) + (trim(url.pathname) || "/") + hashPath(url);
-  if (place(landed) !== place(asked))
+  const parts = (url) => [
+    url.origin === asked.origin ? "" : url.origin,
+    url.pathname,
+    url.hash.match(/^#!?\/[^?#]+/)?.[0] ?? "",
+  ];
+  const address = (url) => parts(url).join("");
+  const page = (url) =>
+    parts(url)
+      .map((part) => part.replace(/\/+$/, ""))
+      .join("");
+  if (page(landed) !== page(asked))
     throw new Error(
-      `Landed on ${place(landed)} instead of ${place(asked)}; if that's the page to measure, list it as the route`,
+      `Landed on ${address(landed)} instead of ${address(asked)}; if that's the page to measure, list it as the route`,
     );
 }
 

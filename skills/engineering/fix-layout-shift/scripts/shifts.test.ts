@@ -480,6 +480,13 @@ test("fails a page that lands on another origin", () => {
   assert.match(result.stdout, /Landed on https:\/\/id\.example\.com\/ instead of \//);
 });
 
+test("names the address a page landed on with its trailing slashes, so it can be listed as the route", () => {
+  const { result } = failedRun('routes: ["/"]', {
+    pages: { "/": { landsOn: "/app/#!/projects/?tab=all#top" } },
+  });
+  assert.ok(result.stdout.includes("Landed on /app/#!/projects/ instead of /;"), result.stdout);
+});
+
 for (const [route, login] of [
   ["/#/projects", "/#/login"],
   ["/", "/#/login"],
