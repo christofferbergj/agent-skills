@@ -9,6 +9,7 @@
 //   supported: false                  no layout-shift entries
 //   pages: { "<path>" or "*": {
 //     status, method                  the navigation's response (200, GET)
+//     landsOn: "<path>"               the page a redirect, or the app's own router, ends on
 //     video: false                    the recording has no frames to save
 //     observer: false                 the page's observe() throws
 //     shifts: [{ t, value }]          entries the page's observer reports
@@ -51,6 +52,7 @@ function load(page, frame, { observer = true, shifts = [] }) {
 const newPage = () => {
   let onResponse;
   let frameless = false;
+  let current = "about:blank";
   const respond = ({ url, status, frame, navigation, method = "GET" }) =>
     onResponse?.({
       status: () => status,
@@ -61,6 +63,7 @@ const newPage = () => {
   const page = {
     inits: [],
     mainFrame: () => frames.main,
+    url: () => current,
     on: (_event, fn) => {
       onResponse = fn;
     },
@@ -74,6 +77,7 @@ const newPage = () => {
       const pages = spec.pages || {};
       const p = { ...pages["*"], ...pages[new URL(url).pathname] };
       frameless = p.video === false;
+      current = new URL(p.landsOn || url, url).href;
       if (p.iframeShifts) load(page, frames.iframe, { shifts: p.iframeShifts });
       load(page, frames.main, p);
       for (const m of p.calls || [])
@@ -110,15 +114,17 @@ module.exports = {
     launch: async () => {
       if (spec.chrome === false) throw new Error("Chrome unavailable");
       return {
-        newContext: async () => {
+        newContext: async ({ storageState } = {}) => {
           fail("newContext");
+          if (storageState) console.log("session loaded from", storageState);
           const ctx = {
             newPage: async () => (fail("newPage"), newPage()),
             newCDPSession: async () => ({ send: async () => {} }),
             close: async () => {
               if (contexts.includes(ctx)) contexts.splice(contexts.indexOf(ctx), 1);
             },
-            storageState: async () => ({
+            storageState: async ({ indexedDB = false } = {}) => ({
+              indexedDB,
               cookies: [{ name: "session", value: "signed-in" }],
               origins: [],
             }),

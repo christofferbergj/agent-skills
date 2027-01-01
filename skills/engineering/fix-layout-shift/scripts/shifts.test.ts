@@ -465,6 +465,47 @@ for (const [thrown, shown] of [
   });
 }
 
+test("fails a page that lands somewhere else, such as a sign-in page, and leaves its query out", () => {
+  const { result } = failedRun('routes: ["/projects"]', {
+    pages: { "/projects": { landsOn: "/login?token=secret" } },
+  });
+  assert.match(result.stdout, /! \/projects mobile: .*\(Landed on \/login instead of \/projects/);
+  assert.doesNotMatch(result.stdout, /secret/);
+});
+
+test("fails a page that lands on another origin", () => {
+  const { result } = failedRun('routes: ["/"]', {
+    pages: { "/": { landsOn: "https://id.example.com/" } },
+  });
+  assert.match(result.stdout, /Landed on https:\/\/id\.example\.com\/ instead of \//);
+});
+
+test("fails a hash route that lands on another hash route", () => {
+  const { result } = failedRun('routes: ["/#/projects"]', {
+    pages: { "/": { landsOn: "/#/login?token=secret" } },
+  });
+  assert.match(result.stdout, /Landed on \/#\/login instead of \/#\/projects/);
+  assert.doesNotMatch(result.stdout, /secret/);
+});
+
+test("fails a flow whose route lands on the sign-in page without driving it", () => {
+  const steps = 'steps: async () => { throw new Error("drove the sign-in page"); }';
+  const { result } = failedRun(`flows: { invite: { route: "/projects", ${steps} } }`, {
+    pages: { "/projects": { landsOn: "/login" } },
+  });
+  assert.match(result.stdout, /Landed on \/login instead of \/projects/);
+});
+
+test("measures a page that only gains a query, a hash, or a trailing slash", () => {
+  const dir = project({ "shifts.config.cjs": config('routes: ["/projects"]') });
+  const result = cli(
+    dir,
+    ["run", "shifts.config.cjs", "before"],
+    fake({ pages: { "/projects": { landsOn: "/projects/?tab=all#top" } } }),
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
 test("turns a failure outside the page into a failed row of the report", () => {
   const { dir } = failedRun('routes: ["/"]', { failAt: "newContext" });
   assert.match(report(dir, "before.incomplete"), /\*\*Error:\*\* newContext failed/);
@@ -537,6 +578,33 @@ test("login replaces an older session with one only its owner can read", () => {
   assert.deepEqual(saved.cookies, [{ name: "session", value: "signed-in" }]);
   assert.deepEqual(readdirSync(dir).sort(), ["auth.json", "node_modules", "shifts.config.cjs"]);
 });
+
+test("keeps the session beside the config, not in the project the script runs from", () => {
+  const dir = project({
+    "outside/shifts.config.cjs": config('storageState: "auth.json", routes: ["/"]'),
+  });
+  const file = join(dir, "outside/auth.json");
+  const login = cli(dir, ["login", "outside/shifts.config.cjs"], {}, "\n");
+  assert.equal(login.status, 0, login.stderr);
+  assert.equal(existsSync(file), true);
+  assert.equal(existsSync(join(dir, "auth.json")), false);
+  const run = cli(dir, ["run", "outside/shifts.config.cjs", "before"]);
+  assert.equal(run.status, 0, run.stderr);
+  assert.ok(run.stdout.includes(`session loaded from ${file}`), run.stdout);
+  assert.equal(existsSync(join(dir, "out/layout-shift/before/report.md")), true);
+});
+
+for (const [fields, saved] of [
+  ['storageState: "auth.json"', false],
+  ['storageState: "auth.json", indexedDB: true', true],
+] as const) {
+  test(`login ${saved ? "saves" : "leaves out"} IndexedDB with { ${fields} }`, () => {
+    const dir = project({ "shifts.config.cjs": config(fields) });
+    const result = cli(dir, ["login", "shifts.config.cjs"], {}, "\n");
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(readFileSync(join(dir, "auth.json"), "utf8")).indexedDB, saved);
+  });
+}
 
 test("login creates the folders its storageState path names", () => {
   const dir = project({
