@@ -1,0 +1,6 @@
+interface:
+  display_name: "Find Me a Prompt"
+  short_description: "Find a collected prompt worth running on a project"
+  default_prompt: "Use $find-me-a-prompt to find which collected prompts are worth running on this project."
+policy:
+  allow_implicit_invocation: false
