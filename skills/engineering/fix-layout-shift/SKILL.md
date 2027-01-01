@@ -40,13 +40,13 @@ Two failure modes, and the first is worse:
 
 List every route and the main flows through them. Read the router (file-based routes, route config, sitemap) for the routes. For flows, find the things users actually do: sign in, create the main object, edit it, search, filter, paginate, submit forms, open dialogs, switch tabs.
 
-Note which pages need auth or seed data, and take the first way in that works:
+Note which pages need auth or seed data, and take the first way in that works. A session goes in `<dir>/auth.json`, in the temporary directory Phase 2 sets up, never in the repo:
 
-1. A seed script, a local auth bypass, or a session file the project already has.
-2. The project's agent sign-in, which /setup-agent-sign-in sets up. Run its login script, then `agent-browser --session <name> state save <dir>/auth.json`, with the temporary directory from Phase 2. That file holds no IndexedDB, so an app that keeps its login there needs the next way.
-3. Where a browser window can open, ask the user to run `node <dir>/shifts.cjs login <dir>/shifts.config.cjs` from their own terminal. It opens a browser at the app, they sign in themselves, and it saves the session to the config's `storageState` file, so no password passes through you (Hard Rule 7).
+1. What the project already has: a seed script, a local auth bypass, or a session file, which you copy there.
+2. The project's agent sign-in, which /setup-agent-sign-in sets up. Run its login script, then `agent-browser --session <name> state save <dir>/auth.json`. That file holds no IndexedDB, so an app that keeps its login there needs the next way.
+3. Where a browser window can open, ask the user to run `node <dir>/shifts.cjs login <dir>/shifts.config.cjs` from their own terminal. It opens a browser at the app, they sign in themselves, and it saves the session, so no password passes through you (Hard Rule 7).
 
-Leave a route none of these reaches out of the config, and report it as untested. A shift test of the logged-out page alone misses most of the app.
+Playwright doesn't restore `sessionStorage`, so an app that keeps its login there needs the auth bypass. Leave a route none of these reaches out of the config, and report it as untested. A shift test of the logged-out page alone misses most of the app.
 
 **Completion criterion:** every route is listed, every main flow is written as a sequence of steps, and any route you can't reach is marked untested with the reason.
 
@@ -60,23 +60,25 @@ npm install --save-exact --ignore-scripts playwright-core@1.66.1
 ./node_modules/.bin/playwright-core install ffmpeg
 ```
 
-That ffmpeg is Playwright's own build, for recording video. Make sure a full ffmpeg is also on the PATH for Phase 6 (Homebrew's or apt's; Playwright's build can't encode H.264). Write the config described at the top of the script, start the app, and run from the project root, where the report goes:
+That ffmpeg is Playwright's own build, for recording video. Make sure a full ffmpeg is also on the PATH for Phase 6 (Homebrew's or apt's; Playwright's build can't encode H.264). Write the config described at the top of the script, with Phase 3's flows, and start the app. Run everything from the project root, where the reports go.
+
+With a session, check it first: measure one protected route on its own, with a second config and the label `signed-in`, and see signed-in content in its video. Then run the whole config:
 
 ```bash
 node <dir>/shifts.cjs run <dir>/shifts.config.cjs before
 ```
 
-It loads each route on Slow 4G with the cache disabled, 4× CPU throttling on mobile, records every shift with its time, size, and the elements that moved (from where to where), outlines each moving element in red on the video, and writes `out/layout-shift/before/report.md` plus one video per route and width. If it exits 1, fix what it reports, in the config or the app, and run it again. A page that `Landed on` the sign-in page wasn't measured: its session is missing or has expired. When the app means to redirect, such as `/` to `/en`, list the page it lands on.
+It loads each route on Slow 4G with the cache disabled, 4× CPU throttling on mobile, records every shift with its time, size, and the elements that moved (from where to where), outlines each moving element in red on the video, and writes `out/layout-shift/before/report.md` plus one video per route and width. If it exits 1, fix what it reports, in the config or the app, and run it again. A page that `Landed on` the sign-in page wasn't measured: its session is missing, has expired, or didn't carry over. When the app means to redirect, such as `/` to `/en`, list the page it lands on. When that page gets a new address each time, reach it in a flow that starts elsewhere.
 
-Delete the session file once no run still needs it: after Phase 6, or after Phase 3 in `audit only`. Keep the script and config until Phase 6 is done.
+Delete `<dir>/auth.json` once no run still needs it: after Phase 6, or after Phase 3 in `audit only`. Keep the rest of the directory until Phase 6 is done. A later `fix 1, 3` signs in again by Phase 1.
 
 Without a browser, use the DevTools Performance panel (Layout Shifts track) and the "Layout Shift Regions" rendering option, or reason from the code using [CATALOG.md](CATALOG.md), and say which findings you measured and which you inferred. When you can't run the app in any browser, every step that runs, records, or watches it (the videos, Phase 3's flows, Phase 6's after run, and the before/after CLS) can't be done: report each one as not done, naming what it would have checked, and that report meets the step's completion criterion.
 
-**Completion criterion:** every reachable route has a report at both widths, and you've watched every video, not just read the numbers (Hard Rule 5). A video of a sign-in form on a signed-in route's own URL doesn't count: fix the session and run it again.
+**Completion criterion:** every reachable route has a report at both widths, and you've watched every video, not just read the numbers (Hard Rule 5). A video of a sign-in form on a signed-in route doesn't count.
 
 ### Phase 3 — Record the shifts after interaction
 
-Run every main flow from Phase 1 as a `flow` in the config. Keep credential entry out of every recording: a signed-in flow starts from the saved session. Shifts during a flow are flagged `afterInput` when they land within 500ms of an input; those are often expected (Hard Rule 3), so judge each one: did the user ask for this movement, right now?
+Run every main flow from Phase 1 as a `flow` in the config. Keep credential entry out of every recording: a signed-in flow starts from the saved session, and its steps end by waiting for something only a signed-in user sees, so a session lost midway fails the flow. Shifts during a flow are flagged `afterInput` when they land within 500ms of an input; those are often expected (Hard Rule 3), so judge each one: did the user ask for this movement, right now?
 
 Then check the cases the script can't drive for you. Each one is a shift users hit after the page has loaded:
 
@@ -88,7 +90,7 @@ Then check the cases the script can't drive for you. Each one is a shift users h
 - Scroll to the bottom of every infinite list and wait. Does the content you were reading move?
 - Leave the app open past a toast, a "new version" banner, or a cookie notice.
 
-**Completion criterion:** every reachable flow has run in the `before` run, recorded before any fix, and every item above has been checked on every surface that has it.
+**Completion criterion:** every reachable flow has run, and every item above has been checked on every surface that has it.
 
 ### Phase 4 — Diagnose
 
@@ -117,7 +119,7 @@ node <dir>/shifts.cjs compare before after
 
 Without the script, record both states with the same throttling in DevTools and say so.
 
-**Completion criterion:** the session file is deleted, every fixed shift is gone in the after video, and every new shift is fixed, or written up for Part 3 when its cause sits outside the code.
+**Completion criterion:** no `<dir>/auth.json` is left, every fixed shift is gone in the after video, and every new shift is fixed, or written up for Part 3 when its cause sits outside the code.
 
 ## Required Output Format
 

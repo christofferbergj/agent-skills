@@ -280,25 +280,31 @@ function watchLoads(page) {
 }
 
 // A sign-in redirect answers 200, so a page that lands anywhere but its own
-// route would pass as that route. Queries and trailing slashes may differ, and a
-// hash counts only when it's a hash router's path. The message leaves out the
-// query, which can hold a token.
+// route would pass as that route. Queries, anchors, and trailing slashes may
+// differ; a hash router's path may not. The message leaves out the query, which
+// can hold a token.
 function checkLanding(landed, asked) {
-  const hashPath = (url) => (/^#!?\//.test(url.hash) ? url.hash.split("?")[0] : "");
+  const trim = (path) => path.replace(/\/+$/, "");
+  const hashPath = (url) => (/^#\/[^?]/.test(url.hash) ? trim(url.hash.split("?")[0]) : "");
   const place = (url) =>
-    (url.origin === asked.origin ? "" : url.origin) +
-    (url.pathname.replace(/\/+$/, "") || "/") +
-    (hashPath(asked) && hashPath(url));
+    (url.origin === asked.origin ? "" : url.origin) + (trim(url.pathname) || "/") + hashPath(url);
   if (place(landed) !== place(asked))
     throw new Error(
       `Landed on ${place(landed)} instead of ${place(asked)}; if that's the page to measure, list it as the route`,
     );
 }
 
-// The session file, which a config names relative to its own folder, so it
+// A config names its session file relative to its own folder, so the session
 // stays out of the project when the config does.
-const sessionFile = (configPath, config) =>
-  config.storageState && path.resolve(path.dirname(configPath), config.storageState);
+function loadConfig(configPath) {
+  const config = require(path.resolve(configPath));
+  if (!config.baseURL) throw new Error("config.baseURL is required");
+  const { storageState } = config;
+  return {
+    ...config,
+    storageState: storageState && path.resolve(path.dirname(configPath), storageState),
+  };
+}
 
 // A failed row's one-line reason. It's never empty, because an empty reason
 // would pass the row, and the run, as clean.
@@ -326,7 +332,7 @@ async function measure(browser, config, target, [widthName, [width, height]], di
     viewport: { width, height },
     isMobile: mobile,
     hasTouch: mobile,
-    storageState: config.sessionFile,
+    storageState: config.storageState,
     recordVideo: { dir: path.join(dir, ".tmp"), size: { width, height } },
   });
   const page = await ctx.newPage();
@@ -428,9 +434,7 @@ async function run(configPath, label) {
   // which stops compare from using an after run's older videos.
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
-  const config = { ...require(path.resolve(configPath)) };
-  if (!config.baseURL) throw new Error("config.baseURL is required");
-  config.sessionFile = sessionFile(configPath, config) || undefined;
+  const config = loadConfig(configPath);
   const { chromium } = require("playwright-core");
 
   const targets = [
@@ -489,13 +493,12 @@ async function run(configPath, label) {
 
 async function login(configPath) {
   if (!configPath) throw new Error("usage: node shifts.cjs login <config>");
-  const config = require(path.resolve(configPath));
-  if (!config.baseURL) throw new Error("config.baseURL is required");
+  const config = loadConfig(configPath);
   if (!config.storageState)
     throw new Error(
       'Set storageState in the config, such as "auth.json", so run loads the session login saves',
     );
-  const file = sessionFile(configPath, config);
+  const file = config.storageState;
   const { chromium } = require("playwright-core");
   const browser = await chromium.launch({
     channel: process.env.CHROME_PATH ? undefined : "chrome",
@@ -510,7 +513,7 @@ async function login(configPath) {
   // The session is a credential, so it's written to a new owner-only file in a
   // fresh folder, then moved over any older file, whose permissions may be wider.
   // Playwright throws on a database it can't serialize, so only on request.
-  const saved = await ctx.storageState({ indexedDB: config.indexedDB === true });
+  const saved = await ctx.storageState({ indexedDB: config.indexedDB });
   const state = JSON.stringify(saved, null, 2);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = fs.mkdtempSync(path.join(path.dirname(file), ".session-"));

@@ -480,13 +480,18 @@ test("fails a page that lands on another origin", () => {
   assert.match(result.stdout, /Landed on https:\/\/id\.example\.com\/ instead of \//);
 });
 
-test("fails a hash route that lands on another hash route", () => {
-  const { result } = failedRun('routes: ["/#/projects"]', {
-    pages: { "/": { landsOn: "/#/login?token=secret" } },
+for (const [route, landed] of [
+  ["/#/projects", "\\/#\\/login instead of \\/#\\/projects"],
+  ["/", "\\/#\\/login instead of \\/;"],
+]) {
+  test(`fails ${route} when a hash router lands it on its sign-in page`, () => {
+    const { result } = failedRun(`routes: ["${route}"]`, {
+      pages: { "/": { landsOn: "/#/login?token=secret" } },
+    });
+    assert.match(result.stdout, new RegExp(`Landed on ${landed}`));
+    assert.doesNotMatch(result.stdout, /secret/);
   });
-  assert.match(result.stdout, /Landed on \/#\/login instead of \/#\/projects/);
-  assert.doesNotMatch(result.stdout, /secret/);
-});
+}
 
 test("fails a flow whose route lands on the sign-in page without driving it", () => {
   const steps = 'steps: async () => { throw new Error("drove the sign-in page"); }';
@@ -496,15 +501,18 @@ test("fails a flow whose route lands on the sign-in page without driving it", ()
   assert.match(result.stdout, /Landed on \/login instead of \/projects/);
 });
 
-test("measures a page that only gains a query, a hash, or a trailing slash", () => {
-  const dir = project({ "shifts.config.cjs": config('routes: ["/projects"]') });
-  const result = cli(
-    dir,
-    ["run", "shifts.config.cjs", "before"],
-    fake({ pages: { "/projects": { landsOn: "/projects/?tab=all#top" } } }),
-  );
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-});
+for (const [route, landsOn] of [
+  ["/projects", "/projects/?tab=all#top"],
+  ["/", "/#/?tab=all"],
+  ["/#/projects", "/#/projects/"],
+]) {
+  test(`measures ${route} when it lands on ${landsOn}, the same page`, () => {
+    const dir = project({ "shifts.config.cjs": config(`routes: ["${route}"]`) });
+    const pages = { "*": { landsOn } };
+    const result = cli(dir, ["run", "shifts.config.cjs", "before"], fake({ pages }));
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  });
+}
 
 test("turns a failure outside the page into a failed row of the report", () => {
   const { dir } = failedRun('routes: ["/"]', { failAt: "newContext" });
