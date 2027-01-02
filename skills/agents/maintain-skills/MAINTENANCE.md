@@ -84,7 +84,7 @@ git -C "$CHECKOUT" archive "${CANDIDATE}:$UP" | tar -x -C "$RUN/upstream/$LOCAL"
 diff -rU0 -x UPSTREAM.md -x agents -x LICENSE "$RUN/upstream/$LOCAL" "$LOCAL"
 ```
 
-Every hunk and `Only in` line left is a divergence that a library-wide adaptation or the skill's record must explain. Then compare each source file outside `UP`, named in the record or inside a directory it names, except a license, with the local file it maps to. Pass a file, never a directory: `git show` on a directory prints only its file names. Leave out the `oxfmt` step for a file type it doesn't support:
+Every hunk and `Only in` line left is a divergence that a library-wide adaptation or the skill's record must explain. Then compare each non-license file outside `UP` that the record maps to a local file with that file. Pass a file, never a directory: `git show` on a directory prints only its file names. Leave out the `oxfmt` step for a file type it doesn't support:
 
 ```bash
 git -C "$CHECKOUT" show "${CANDIDATE}:<file>" | node_modules/.bin/oxfmt --stdin-filepath <local file> | diff -U0 - <local file>
