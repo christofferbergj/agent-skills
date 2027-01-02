@@ -72,6 +72,24 @@ To compare one group again, pass `--source <group-key> --upstream <checkout> --c
 
 Each skill gets `unchanged`, `changed`, `removed`, or `blocked`, with the changed files and `since`, the revision it was compared from. With `--resume`, a skill whose files are unchanged since a checkpoint that reviewed it is compared from that checkpoint's candidate and marked `carriedForward`, so decided and held changes do not return. For each catalog source, `suites` lists added, removed, possibly moved, and excluded upstream skills, and `sharedInputs` lists changed shared files since `sharedReviewedThrough` or the resumed checkpoint. A source without a catalog entry, such as OpenClaw, compares only the paths its record lists; it has no added-skill detection, because its record tracks those files alone. A `blocked` skill keeps its position; missing history never resets one.
 
+### Fidelity diff
+
+For [the fidelity check](references/ADAPTATION.md#fidelity-check), format upstream's copy before comparing, because a plain diff buries the divergences in table padding and emphasis markers. Extract it at the local path beside a copy of `.prettierignore`, so files this repository leaves unformatted stay as upstream wrote them. From the library worktree, with the group's `checkout` and `candidate`, the skill's upstream directory as `UP`, and its local one as `LOCAL`, relative to the worktree because the formatter would rewrite the skill itself at an absolute path:
+
+```bash
+mkdir -p "$RUN/upstream/$LOCAL"
+cp .prettierignore "$RUN/upstream/"
+git -C "$CHECKOUT" archive "${CANDIDATE}:$UP" | tar -x -C "$RUN/upstream/$LOCAL"
+(cd "$RUN/upstream" && "$OLDPWD/node_modules/.bin/oxfmt" "$LOCAL")
+diff -rU0 -x UPSTREAM.md -x agents -x LICENSE "$RUN/upstream/$LOCAL" "$LOCAL"
+```
+
+Every hunk and `Only in` line left is a divergence that a library-wide adaptation or the skill's record must explain. Then, for each non-license upstream file that the record maps to a local file, and that is outside `UP` or has another name here, compare the two separately. Pass a file, never a directory: `git show` on a directory prints only its file names. Leave out the `oxfmt` step for a file type it doesn't support:
+
+```bash
+git -C "$CHECKOUT" show "${CANDIDATE}:<file>" | node_modules/.bin/oxfmt --stdin-filepath <local file> | diff -U0 - <local file>
+```
+
 ### Checkpoint and prune
 
 `checkpoint` records coverage without touching source records. Save it only after delivery is verified, or at the end of a quiet run, so an interrupted run's work stays open:
