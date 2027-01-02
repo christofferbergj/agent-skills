@@ -74,19 +74,17 @@ Each skill gets `unchanged`, `changed`, `removed`, or `blocked`, with the change
 
 ### Fidelity diff
 
-For [the fidelity check](references/ADAPTATION.md#fidelity-check), format upstream's copy before comparing, because a plain diff buries the divergences in table padding and emphasis markers. From the library worktree, with the group's `checkout` and `candidate`, the skill's upstream directory as `UP`, and its local one as `LOCAL`:
+For [the fidelity check](references/ADAPTATION.md#fidelity-check), format upstream's copy before comparing, because a plain diff buries the divergences in table padding and emphasis markers. Extract it at the local path beside a copy of `.prettierignore`, so files this repository leaves unformatted stay as upstream wrote them. From the library worktree, with the group's `checkout` and `candidate`, the skill's upstream directory as `UP`, and its local one as `LOCAL`:
 
 ```bash
-mkdir -p "$RUN/upstream"
-git -C "$CHECKOUT" archive "$CANDIDATE" "$UP" | tar -x -C "$RUN/upstream"
-node_modules/.bin/oxfmt "$RUN/upstream/$UP"
-diff -rU0 -x UPSTREAM.md -x agents -x LICENSE "$RUN/upstream/$UP" "$LOCAL"
+mkdir -p "$RUN/upstream/$LOCAL"
+cp .prettierignore "$RUN/upstream/"
+git -C "$CHECKOUT" archive "${CANDIDATE}:$UP" | tar -x -C "$RUN/upstream/$LOCAL"
+(cd "$RUN/upstream" && "$OLDPWD/node_modules/.bin/oxfmt" "$LOCAL")
+diff -rU0 -x UPSTREAM.md -x agents -x LICENSE "$RUN/upstream/$LOCAL" "$LOCAL"
 ```
 
-Every hunk left is a divergence that a library-wide adaptation or the skill's record must explain. Two kinds of text need their own comparison:
-
-- **Text from another upstream path**, which `compare` lists under `upstream`: repeat the commands for each directory, and diff a file against the local file the record maps it to.
-- **A file in `.prettierignore`** keeps upstream's own formatting, so formatting upstream's copy creates differences. Compare it unformatted: `git -C "$CHECKOUT" show "${CANDIDATE}:$UP/<file>" | diff - "$LOCAL/<file>"`.
+Every hunk left is a divergence that a library-wide adaptation or the skill's record must explain. Compare text from each other path `compare` lists under `upstream` with the local file the record maps it to, as in `git -C "$CHECKOUT" show "${CANDIDATE}:<path>" | node_modules/.bin/oxfmt --stdin-filepath <local file> | diff -U0 - <local file>`.
 
 ### Checkpoint and prune
 
