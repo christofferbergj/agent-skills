@@ -74,7 +74,7 @@ Each skill gets `unchanged`, `changed`, `removed`, or `blocked`, with the change
 
 ### Fidelity diff
 
-For [the fidelity check](references/ADAPTATION.md#fidelity-check), format upstream's copy before comparing, because a plain diff buries the divergences in table padding and emphasis markers. Extract it at the local path beside a copy of `.prettierignore`, so files this repository leaves unformatted stay as upstream wrote them. From the library worktree, with the group's `checkout` and `candidate`, the skill's upstream directory as `UP`, and its local one as `LOCAL`:
+For [the fidelity check](references/ADAPTATION.md#fidelity-check), format upstream's copy before comparing, because a plain diff buries the divergences in table padding and emphasis markers. Extract it at the local path beside a copy of `.prettierignore`, so files this repository leaves unformatted stay as upstream wrote them. From the library worktree, with the group's `checkout` and `candidate`, the skill's upstream directory as `UP`, and its local one as `LOCAL`, relative to the worktree because the formatter would rewrite the skill itself at an absolute path:
 
 ```bash
 mkdir -p "$RUN/upstream/$LOCAL"
@@ -84,7 +84,7 @@ git -C "$CHECKOUT" archive "${CANDIDATE}:$UP" | tar -x -C "$RUN/upstream/$LOCAL"
 diff -rU0 -x UPSTREAM.md -x agents -x LICENSE "$RUN/upstream/$LOCAL" "$LOCAL"
 ```
 
-Every hunk and `Only in` line left is a divergence that a library-wide adaptation or the skill's record must explain. Then compare each non-license file outside `UP` that the record maps to a local file with that file. Pass a file, never a directory: `git show` on a directory prints only its file names. Leave out the `oxfmt` step for a file type it doesn't support:
+Every hunk and `Only in` line left is a divergence that a library-wide adaptation or the skill's record must explain. Then, for each non-license upstream file that the record maps to a local file, and that is outside `UP` or has another name here, compare the two separately. Pass a file, never a directory: `git show` on a directory prints only its file names. Leave out the `oxfmt` step for a file type it doesn't support:
 
 ```bash
 git -C "$CHECKOUT" show "${CANDIDATE}:<file>" | node_modules/.bin/oxfmt --stdin-filepath <local file> | diff -U0 - <local file>
