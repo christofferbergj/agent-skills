@@ -84,7 +84,7 @@ git -C "$CHECKOUT" archive "${CANDIDATE}:$UP" | tar -x -C "$RUN/upstream/$LOCAL"
 diff -rU0 -x UPSTREAM.md -x agents -x LICENSE "$RUN/upstream/$LOCAL" "$LOCAL"
 ```
 
-Every hunk left is a divergence that a library-wide adaptation or the skill's record must explain. Compare text from each other path `compare` lists under `upstream` with the local file the record maps it to, as in `git -C "$CHECKOUT" show "${CANDIDATE}:<path>" | node_modules/.bin/oxfmt --stdin-filepath <local file> | diff -U0 - <local file>`.
+Every hunk and `Only in` line left is a divergence that a library-wide adaptation or the skill's record must explain. Compare text from each other path `compare` lists under `upstream` with the local file the record maps it to, as in `git -C "$CHECKOUT" show "${CANDIDATE}:<path>" | node_modules/.bin/oxfmt --stdin-filepath <local file> | diff -U0 - <local file>`.
 
 ### Checkpoint and prune
 
