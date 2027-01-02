@@ -72,6 +72,22 @@ To compare one group again, pass `--source <group-key> --upstream <checkout> --c
 
 Each skill gets `unchanged`, `changed`, `removed`, or `blocked`, with the changed files and `since`, the revision it was compared from. With `--resume`, a skill whose files are unchanged since a checkpoint that reviewed it is compared from that checkpoint's candidate and marked `carriedForward`, so decided and held changes do not return. For each catalog source, `suites` lists added, removed, possibly moved, and excluded upstream skills, and `sharedInputs` lists changed shared files since `sharedReviewedThrough` or the resumed checkpoint. A source without a catalog entry, such as OpenClaw, compares only the paths its record lists; it has no added-skill detection, because its record tracks those files alone. A `blocked` skill keeps its position; missing history never resets one.
 
+### Fidelity diff
+
+For [the fidelity check](references/ADAPTATION.md#fidelity-check), format upstream's copy before comparing, because a plain diff buries the divergences in table padding and emphasis markers. From the library worktree, with the group's `checkout` and `candidate`, the skill's upstream directory as `UP`, and its local one as `LOCAL`:
+
+```bash
+mkdir -p "$RUN/upstream"
+git -C "$CHECKOUT" archive "$CANDIDATE" "$UP" | tar -x -C "$RUN/upstream"
+node_modules/.bin/oxfmt "$RUN/upstream/$UP"
+diff -rU0 -x UPSTREAM.md -x agents -x LICENSE "$RUN/upstream/$UP" "$LOCAL"
+```
+
+Every hunk left is a divergence that a library-wide adaptation or the skill's record must explain. Two kinds of text need their own comparison:
+
+- **Text from another upstream path**, which `compare` lists under `upstream`: repeat the commands for each directory, and diff a file against the local file the record maps it to.
+- **A file in `.prettierignore`** keeps upstream's own formatting, so formatting upstream's copy creates differences. Compare it unformatted: `git -C "$CHECKOUT" show "${CANDIDATE}:$UP/<file>" | diff - "$LOCAL/<file>"`.
+
 ### Checkpoint and prune
 
 `checkpoint` records coverage without touching source records. Save it only after delivery is verified, or at the end of a quiet run, so an interrupted run's work stays open:
